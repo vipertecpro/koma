@@ -27,6 +27,11 @@ pub fn stamps() -> Throttle {
     Throttle::per_minute(10).and(Limit::per_day(100)).bucket("stamps")
 }
 
+/// Posting: a busy fan live-posting an episode stays well inside it; a spam script doesn't.
+pub fn posts() -> Throttle {
+    Throttle::per_minute(5).and(Limit::per_day(100)).bucket("posts")
+}
+
 pub fn watchlist() -> Throttle {
     Throttle::per_minute(60).bucket("watchlist")
 }

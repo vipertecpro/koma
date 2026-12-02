@@ -1,0 +1,4 @@
+Server running at `http://127.0.0.1:8090`. Press Ctrl+C to stop.
+2026-12-02T21:55:44.309871Z  WARN request{id=d39fab1a9f1413cc894af44f9468cec1 method=GET path=/p/6045 route="/p/{post}"}: vite: Vite entry not found in the manifest entry="resources/js/pages/posts/Show.tsx"
+2026-12-02T21:55:44.320614Z  WARN request{id=637fea6f5f1f1cbe8c7812eeb35032de method=GET path=/p/6045 route="/p/{post}"}: vite: Vite entry not found in the manifest entry="resources/js/pages/posts/Show.tsx"
+[698,984 more lines removed before committing: the same warning for every request to /p/6045. The built manifest didn't have resources/js/pages/posts/Show.tsx yet, so this run's post numbers include logging a warning per request.]

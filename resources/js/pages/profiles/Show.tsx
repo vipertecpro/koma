@@ -1,13 +1,14 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Avatar, Button, EmptyState, Hanko, Icon, Portrait, buttonClass, formatCount, seriesTheme } from '@koma/ui';
+import { Avatar, Button, Hanko, Icon, Portrait, buttonClass, formatCount, seriesTheme } from '@koma/ui';
 
+import { NoPosts, PostList } from '@/components/Post';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import AppLayout from '@/layouts/AppLayout';
-import type { CharacterSpotlight, Profile, SharedProps } from '@/types';
+import type { CharacterSpotlight, Post, Profile, SharedProps } from '@/types';
 
 /**
  * A fan's profile: cover, name, the people around them, the character they hold dearest, and
- * (from milestone 3) their posts.
+ * their posts, newest first.
  */
 export default function Show({
     profile,
@@ -15,12 +16,16 @@ export default function Show({
     is_self,
     oshi,
     stamps,
+    posts,
+    older,
 }: {
     profile: Profile;
     following: boolean;
     is_self: boolean;
     oshi: CharacterSpotlight | null;
     stamps: number;
+    posts: Post[];
+    older: number | null;
 }) {
     const { auth } = usePage<SharedProps>().props;
 
@@ -151,13 +156,34 @@ export default function Show({
                         Watchlist
                     </Link>
                 </nav>
-                <div className="mt-6">
-                    <EmptyState title="No posts yet">
-                        Posts, fan art and clips arrive in milestone 3.{' '}
-                        {is_self
-                            ? 'Until then, fill in your watchlist.'
-                            : `Until then, see what ${profile.name.split(' ')[0]} is watching.`}
-                    </EmptyState>
+                <div className="mt-6 max-w-[760px]">
+                    <PostList
+                        posts={posts}
+                        older={older}
+                        empty={
+                            <NoPosts
+                                title="No posts yet"
+                                action={
+                                    is_self ? (
+                                        <Link href="/create" className={buttonClass('primary', '', 'sm')}>
+                                            Write your first post
+                                        </Link>
+                                    ) : (
+                                        <Link
+                                            href={`/@${profile.handle}/watchlist`}
+                                            className={buttonClass('secondary', '', 'sm')}
+                                        >
+                                            See what {profile.name.split(' ')[0]} is watching
+                                        </Link>
+                                    )
+                                }
+                            >
+                                {is_self
+                                    ? 'Reactions, theories and fan art you post show up here.'
+                                    : `When ${profile.name.split(' ')[0]} posts, it shows up here.`}
+                            </NoPosts>
+                        }
+                    />
                 </div>
             </div>
         </AppLayout>

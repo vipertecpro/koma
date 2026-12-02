@@ -76,9 +76,11 @@ parse_args() {
 
 # The invented and the imported catalogues have different slugs, so scenarios say
 # {series} (the most-watched series) and {character} (its lead) and we look them up.
+# {post} is the newest open post, and {busy_series}/{busy_episode} the episode fans have
+# posted about most, so the discussion feed is measured at its fullest.
 resolve_path() {
-    local path="$1" url series character
-    if [[ "$path" != *"{series}"* && "$path" != *"{character}"* ]]; then
+    local path="$1" url series character post busy
+    if [[ "$path" != *"{"* ]]; then
         echo "$path"
         return
     fi
@@ -87,8 +89,15 @@ resolve_path() {
     character="$(psql "$url" -Atc "SELECT c.slug FROM character_series cs \
         JOIN characters c ON c.id = cs.character_id WHERE cs.series_id = \
         (SELECT id FROM series ORDER BY watchers_count DESC, id LIMIT 1) ORDER BY cs.position LIMIT 1")"
+    post="$(psql "$url" -Atc "SELECT id FROM posts WHERE removed_at IS NULL AND NOT spoiler ORDER BY id DESC LIMIT 1")"
+    busy="$(psql "$url" -Atc "SELECT s.slug || ' ' || p.episode_number FROM posts p JOIN series s ON s.id = p.series_id \
+        WHERE p.removed_at IS NULL AND p.episode_number IS NOT NULL \
+        GROUP BY s.slug, p.episode_number ORDER BY count(*) DESC, s.slug LIMIT 1")"
     path="${path//\{series\}/$series}"
-    echo "${path//\{character\}/${character:-none}}"
+    path="${path//\{character\}/${character:-none}}"
+    path="${path//\{post\}/${post:-0}}"
+    path="${path//\{busy_series\}/${busy% *}}"
+    echo "${path//\{busy_episode\}/${busy##* }}"
 }
 
 # Prints "name method path expected" for each selected scenario, in file order.

@@ -14,7 +14,7 @@ pub struct Role {
 
 use laravel::auth::{Access, policy};
 
-use crate::models::User;
+use crate::models::{Post, User};
 use crate::support::permission::{self, Permission};
 
 /// What staff may do in The Desk. Abilities answer 404 rather than 403 for The Desk itself, so
@@ -67,6 +67,27 @@ impl DeskPolicy {
             match permission::rank(user.id).await? > permission::rank(person.id).await? {
                 true => Access::allow(),
                 false => Access::deny(format!("@{} holds a role at or above yours.", person.handle)),
+            },
+        )
+    }
+
+    pub async fn view_posts(user: &User) -> laravel::Result<Access> {
+        DeskPolicy::holds(user, Permission::ContentModerate).await
+    }
+
+    /// Removing or restoring a post. Like moderating its author, only someone who outranks them
+    /// may, so a moderator can't take down an admin's post or their own.
+    pub async fn remove_post(user: &User, post: &Post) -> laravel::Result<Access> {
+        let held = DeskPolicy::holds(user, Permission::ContentModerate).await?;
+
+        if !held.allowed() {
+            return Ok(held);
+        }
+
+        Ok(
+            match permission::rank(user.id).await? > permission::rank(post.user_id).await? {
+                true => Access::allow(),
+                false => Access::deny("The author holds a role at or above yours."),
             },
         )
     }

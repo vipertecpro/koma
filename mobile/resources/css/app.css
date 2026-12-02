@@ -326,6 +326,84 @@ a {
 .section .k-section-head {
     margin-bottom: 0;
 }
+.section__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.section__head > .k-eyebrow {
+    margin: 0;
+}
+.section > .k-hint {
+    margin: -4px 0 0;
+}
+
+/* ---------- Posts ---------- */
+
+.k-post-list .k-post {
+    padding: 14px;
+}
+.k-post__pictures[data-count='1'] {
+    max-height: 70vh;
+}
+.composer {
+    display: grid;
+    gap: 14px;
+    padding: 14px;
+}
+.composer__row {
+    display: grid;
+}
+.composer__text {
+    width: 100%;
+    min-height: 140px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--k-text);
+    font: inherit;
+    font-size: 17px;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+}
+.composer__text::placeholder {
+    color: var(--k-text-3);
+}
+.composer__about {
+    margin: 0;
+}
+.composer__switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--k-line);
+}
+.composer__switch > span {
+    display: grid;
+    gap: 2px;
+    font-size: 14px;
+}
+.composer__switch > span > span {
+    color: var(--k-text-2);
+    font-size: 12.5px;
+}
+.composer__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--k-line);
+}
+.composer__actions .k-counter {
+    margin-left: auto;
+}
+.composer .k-composer__tray {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 
 .k-facts .fact--wide {
     grid-column: 1 / -1;

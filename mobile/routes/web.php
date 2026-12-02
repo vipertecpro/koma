@@ -12,6 +12,7 @@ use App\Http\Controllers\LockController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\OshiController;
 use App\Http\Controllers\PlaceStampController;
+use App\Http\Controllers\PostController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SeriesController;
 use App\Http\Controllers\SessionController;
@@ -55,6 +56,11 @@ Route::middleware(['signed-in', 'unlocked'])->group(function () {
     Route::put('/series/{slug}/watchlist', [WatchlistEntryController::class, 'update'])->name('watchlist.update');
     Route::get('/series/{slug}/episodes/{number}', [EpisodeController::class, 'show'])->name('episodes.show');
     Route::post('/series/{slug}/episodes/{number}/watched', [WatchedEpisodeController::class, 'store'])->name('episodes.watched');
+
+    Route::get('/create', [PostController::class, 'create'])->name('posts.create');
+    Route::post('/posts', [PostController::class, 'store'])->name('posts.store');
+    Route::get('/p/{post}', [PostController::class, 'show'])->whereNumber('post')->name('posts.show');
+    Route::delete('/p/{post}', [PostController::class, 'destroy'])->whereNumber('post')->name('posts.destroy');
 
     Route::get('/characters/{slug}', [CharacterController::class, 'show'])->name('characters.show');
     Route::put('/characters/{slug}/oshi', [OshiController::class, 'update'])->name('oshi.update');

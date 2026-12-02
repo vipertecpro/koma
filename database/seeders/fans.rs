@@ -40,6 +40,14 @@ impl Profile {
         20
     }
 
+    /// The average number of posts each fan has written. Most write none; a few write dozens.
+    pub fn posts_per_fan(self) -> f64 {
+        match self {
+            Profile::Dev => 3.0,
+            Profile::Showcase => 0.5,
+        }
+    }
+
     /// The average number of people each fan follows.
     pub fn follows_per_fan(self) -> u64 {
         match self {

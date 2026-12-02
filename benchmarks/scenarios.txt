@@ -27,3 +27,8 @@ episode        GET     /series/{series}/ep/1               200
 character      GET     /characters/{character}             200
 # 推し and pilgrimage: the fan card draws its QR code as SVG on every request
 fan_card       GET     /@demo/card                         200
+# D1: posts. A post page (one joined query, then its pictures) and the busiest episode's
+# discussion through the spoiler shield. The app's feeds read the same way but sit behind a
+# per-fan limit of 120 requests a minute, so one load-testing client would only measure that.
+post           GET     /p/{post}                           200
+episode_talk   GET     /series/{busy_series}/ep/{busy_episode}  200

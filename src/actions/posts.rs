@@ -1,0 +1,502 @@
+//! Posts: publishing them with pictures, reading them back through the spoiler shield, and
+//! taking them down. Everything that shows a post (profiles, episode pages, the post page, the
+//! app and The Desk) reads it through `hydrate`, so the shield's rule can't be skipped by one of
+//! them.
+
+use image::codecs::jpeg::JpegEncoder;
+use image::imageops::{self, FilterType};
+use laravel::db;
+use laravel::storage;
+use laravel::time::Timestamp;
+use serde::Serialize;
+
+use crate::actions::avatars;
+use crate::actions::spoilers::{self, Progress};
+use crate::models::{Post, User};
+
+pub const MAX_BODY: usize = 2_000;
+pub const MAX_PICTURES: usize = 4;
+/// Fan art is often tall; 2,048 pixels keeps it sharp on a phone without storing a camera's 48 MP.
+const MAX_SIDE: u32 = 2_048;
+const PAGE: i64 = 20;
+
+/// A picture ready to store. It has been decoded and encoded again, so camera metadata such as
+/// GPS location is gone, and anything that only claimed to be a picture has been refused.
+pub struct Picture {
+    jpeg: Vec<u8>,
+    width: u32,
+    height: u32,
+    colour: String,
+    alt: String,
+}
+
+/// Shrinks an upload to fit 2,048 pixels and re-encodes it as a JPEG, noting its average colour
+/// for the placeholder shown while it loads. None when it isn't a picture Koma can read.
+pub async fn prepare(bytes: Vec<u8>, alt: String) -> laravel::Result<Option<Picture>> {
+    let picture = laravel::task::spawn_blocking(move || {
+        let image = avatars::decode(&bytes).ok()?;
+        let image = match image.width() > MAX_SIDE || image.height() > MAX_SIDE {
+            true => image.resize(MAX_SIDE, MAX_SIDE, FilterType::Lanczos3),
+            false => image,
+        };
+        let rgb = image.to_rgb8();
+        let [r, g, b] = imageops::thumbnail(&rgb, 1, 1).get_pixel(0, 0).0;
+
+        let mut jpeg = Vec::new();
+        JpegEncoder::new_with_quality(&mut jpeg, 85).encode_image(&rgb).ok()?;
+
+        Some(Picture {
+            jpeg,
+            width: rgb.width(),
+            height: rgb.height(),
+            colour: format!("#{r:02x}{g:02x}{b:02x}"),
+            alt: alt.trim().chars().take(300).collect(),
+        })
+    })
+    .await?;
+
+    Ok(picture)
+}
+
+/// What a fan wrote, already checked: the series and episode exist and the text fits.
+pub struct Draft {
+    pub body: String,
+    pub series_id: Option<i64>,
+    pub episode_number: Option<i32>,
+    pub spoiler: bool,
+    pub pictures: Vec<Picture>,
+}
+
+/// Stores the pictures, then writes the post and its pictures in one transaction. If the write
+/// fails, the stored files are deleted again, so nothing is left behind.
+pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
+    let disk = storage::disk("public")?;
+    let mut paths = Vec::with_capacity(draft.pictures.len());
+    for picture in &draft.pictures {
+        let path = format!("posts/{}.jpg", laravel::str::random(32).to_lowercase());
+        disk.put(&path, picture.jpeg.clone()).await?;
+        paths.push(path);
+    }
+
+    let user_id = author.id;
+    let body = draft.body.as_str();
+    let (series_id, episode_number, spoiler) = (draft.series_id, draft.episode_number, draft.spoiler);
+    let images_count = draft.pictures.len() as i16;
+
+    let written = db::transaction(async |_| {
+        let id = db::query!(
+            "INSERT INTO posts (user_id, body, series_id, episode_number, spoiler, images_count, created_at, updated_at) \
+             VALUES ({user_id}, {body}, {series_id}, {episode_number}, {spoiler}, {images_count}, now(), now()) \
+             RETURNING id"
+        )
+        .scalar::<i64>()
+        .await?
+        .ok_or_else(|| laravel::abort(500))?;
+
+        for (position, (picture, path)) in draft.pictures.iter().zip(&paths).enumerate() {
+            let position = position as i16;
+            let (width, height) = (picture.width as i32, picture.height as i32);
+            let (alt, colour) = (&picture.alt, &picture.colour);
+            db::query!(
+                "INSERT INTO post_images (post_id, position, path, width, height, alt, colour) \
+                 VALUES ({id}, {position}, {path}, {width}, {height}, {alt}, {colour})"
+            )
+            .statement()
+            .await?;
+        }
+
+        Ok(id)
+    })
+    .await;
+
+    if written.is_err() {
+        for path in &paths {
+            disk.delete(path).await?;
+        }
+    }
+
+    written
+}
+
+/// The author deleting their own post. The rows go first, then the files.
+pub async fn delete(post: &Post) -> laravel::Result<()> {
+    let id = post.id;
+    let paths = db::query!("SELECT path FROM post_images WHERE post_id = {id}")
+        .select_as::<String>()
+        .await?;
+    db::query!("DELETE FROM posts WHERE id = {id}").delete().await?;
+
+    for path in paths {
+        avatars::delete(&path).await?;
+    }
+
+    Ok(())
+}
+
+/// Staff taking a post down. It stays in the database, so it can be restored, and its author
+/// still sees it with the reason. False when it was already removed.
+pub async fn remove(staff: &User, post: &Post, reason: &str) -> laravel::Result<bool> {
+    let (id, staff_id) = (post.id, staff.id);
+    let changed = db::query!(
+        "UPDATE posts SET removed_at = now(), removed_by = {staff_id}, removal_reason = {reason}, updated_at = now() \
+         WHERE id = {id} AND removed_at IS NULL"
+    )
+    .update()
+    .await?;
+
+    Ok(changed == 1)
+}
+
+pub async fn restore(post: &Post) -> laravel::Result<bool> {
+    let id = post.id;
+    let changed = db::query!(
+        "UPDATE posts SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, updated_at = now() \
+         WHERE id = {id} AND removed_at IS NOT NULL"
+    )
+    .update()
+    .await?;
+
+    Ok(changed == 1)
+}
+
+/// Removes control characters and the invisible marks that reverse text direction (which can
+/// disguise a link), and trims the ends. Line breaks stay.
+pub fn clean(body: &str) -> String {
+    body.replace("\r\n", "\n")
+        .chars()
+        .filter(|c| (!c.is_control() || *c == '\n') && !matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// A post as pages and the app show it.
+#[derive(Clone, Debug, Serialize)]
+pub struct PostCard {
+    pub id: i64,
+    pub author: Author,
+    /// Empty while the post is covered by the spoiler shield: covered text never leaves the
+    /// server, so it can't leak into a link preview or the page source.
+    pub body: Option<String>,
+    pub pictures: Vec<PostPicture>,
+    pub pictures_count: i16,
+    pub series: Option<PostSeries>,
+    pub episode: Option<i32>,
+    pub spoiler: bool,
+    pub covered: bool,
+    pub posted_at: String,
+    pub is_own: bool,
+    /// Shown only to the author and to staff.
+    pub removed: Option<Removal>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Author {
+    pub name: String,
+    pub handle: String,
+    pub avatar_url: Option<String>,
+    pub verified: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PostPicture {
+    pub url: String,
+    pub width: i32,
+    pub height: i32,
+    pub alt: String,
+    pub colour: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PostSeries {
+    pub slug: String,
+    pub title: String,
+    pub theme_colour: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Removal {
+    pub at: String,
+    pub reason: Option<String>,
+}
+
+/// One page of posts and the cursor for the next, newest first.
+#[derive(Clone, Debug, Serialize)]
+pub struct Feed {
+    pub posts: Vec<PostCard>,
+    pub next: Option<i64>,
+}
+
+/// Who is looking, which decides what the shield covers and whether removed posts show.
+#[derive(Clone, Copy)]
+pub enum Reader {
+    Fan(Option<i64>),
+    Staff,
+}
+
+/// One post, if this reader may see it. `reveal` uncovers a spoiler the reader chose to see.
+pub async fn find(id: i64, reader: Reader, reveal: bool) -> laravel::Result<Option<PostCard>> {
+    Ok(hydrate(&[id], reader, reveal).await?.into_iter().next())
+}
+
+pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
+    let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
+    let ids = db::query!(
+        "SELECT id FROM posts WHERE user_id = {author_id} AND removed_at IS NULL AND id < {before} \
+         ORDER BY id DESC LIMIT {limit}"
+    )
+    .select_as::<i64>()
+    .await?;
+
+    feed(ids, reader).await
+}
+
+pub async fn about_episode(series_id: i64, episode: i32, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
+    let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
+    let ids = db::query!(
+        "SELECT id FROM posts WHERE series_id = {series_id} AND episode_number = {episode} \
+         AND removed_at IS NULL AND id < {before} ORDER BY id DESC LIMIT {limit}"
+    )
+    .select_as::<i64>()
+    .await?;
+
+    feed(ids, reader).await
+}
+
+/// The Desk's list: live or removed posts, optionally by one author. Banned authors' posts are
+/// included, since staff may need to review them.
+pub async fn for_desk(removed: bool, author_id: Option<i64>, before: Option<i64>) -> laravel::Result<Feed> {
+    let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
+    let ids = match (removed, author_id) {
+        (false, None) => {
+            db::query!("SELECT id FROM posts WHERE removed_at IS NULL AND id < {before} ORDER BY id DESC LIMIT {limit}")
+                .select_as::<i64>()
+                .await?
+        }
+        (true, None) => {
+            db::query!(
+                "SELECT id FROM posts WHERE removed_at IS NOT NULL AND id < {before} ORDER BY id DESC LIMIT {limit}"
+            )
+            .select_as::<i64>()
+            .await?
+        }
+        (false, Some(author)) => {
+            db::query!(
+                "SELECT id FROM posts WHERE user_id = {author} AND removed_at IS NULL AND id < {before} \
+                 ORDER BY id DESC LIMIT {limit}"
+            )
+            .select_as::<i64>()
+            .await?
+        }
+        (true, Some(author)) => {
+            db::query!(
+                "SELECT id FROM posts WHERE user_id = {author} AND removed_at IS NOT NULL AND id < {before} \
+                 ORDER BY id DESC LIMIT {limit}"
+            )
+            .select_as::<i64>()
+            .await?
+        }
+    };
+
+    feed(ids, Reader::Staff).await
+}
+
+async fn feed(mut ids: Vec<i64>, reader: Reader) -> laravel::Result<Feed> {
+    let next = (ids.len() as i64 > PAGE).then(|| ids[PAGE as usize - 1]);
+    ids.truncate(PAGE as usize);
+
+    Ok(Feed {
+        posts: hydrate(&ids, reader, false).await?,
+        next,
+    })
+}
+
+#[derive(db::FromRow)]
+struct Row {
+    id: i64,
+    user_id: i64,
+    body: String,
+    episode_number: Option<i32>,
+    spoiler: bool,
+    images_count: i16,
+    removed_at: Option<Timestamp>,
+    removal_reason: Option<String>,
+    created_at: Timestamp,
+    author_name: String,
+    author_handle: String,
+    author_avatar: Option<String>,
+    author_verified: bool,
+    series_slug: Option<String>,
+    series_title: Option<String>,
+    series_colour: Option<String>,
+    spoiler_window_days: Option<i32>,
+    aired_at: Option<Timestamp>,
+    watched: Option<i32>,
+    watch_status: Option<String>,
+}
+
+#[derive(db::FromRow)]
+struct PictureRow {
+    post_id: i64,
+    path: String,
+    width: i32,
+    height: i32,
+    alt: String,
+    colour: String,
+}
+
+/// Loads posts by id, in the order given, with what the shield needs: the episode's air date
+/// and the reader's own progress through the series, in the same query.
+async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<Vec<PostCard>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let (viewer, staff) = match reader {
+        Reader::Fan(viewer) => (viewer, false),
+        Reader::Staff => (None, true),
+    };
+    // One array parameter rather than one per id, and no optional filters: the same statement
+    // text for every page, so Postgres can settle on one cached plan instead of planning each
+    // request again. Planning this join costs ten times what running it does. The LIMIT never
+    // cuts anything (each post appears once); it tells the planner how few rows to expect, so
+    // the cached plan still looks right for a single post and doesn't lose to a fresh one.
+    let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let reader_id = viewer.unwrap_or(0);
+    let limit = ids.len() as i64;
+    let rows = match staff {
+        false => {
+            db::query!(
+                "SELECT p.id, p.user_id, p.body, p.episode_number, p.spoiler, p.images_count, p.removed_at, \
+                    p.removal_reason, p.created_at, u.name AS author_name, u.handle AS author_handle, \
+                    u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
+                    s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
+                    s.spoiler_window_days, e.aired_at, w.progress AS watched, w.status AS watch_status \
+             FROM posts p \
+             JOIN users u ON u.id = p.user_id \
+             LEFT JOIN series s ON s.id = p.series_id \
+             LEFT JOIN episodes e ON e.series_id = p.series_id AND e.number = p.episode_number \
+             LEFT JOIN watchlist_entries w ON w.series_id = p.series_id AND w.user_id = {reader_id} \
+             WHERE p.id = ANY(string_to_array({list}, ',')::bigint[]) AND u.banned_at IS NULL \
+             LIMIT {limit}"
+            )
+            .select_as::<Row>()
+            .await?
+        }
+        // Staff see banned authors' posts too, and never through anyone's watchlist.
+        true => {
+            db::query!(
+                "SELECT p.id, p.user_id, p.body, p.episode_number, p.spoiler, p.images_count, p.removed_at, \
+                    p.removal_reason, p.created_at, u.name AS author_name, u.handle AS author_handle, \
+                    u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
+                    s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
+                    s.spoiler_window_days, e.aired_at, NULL::int AS watched, NULL::text AS watch_status \
+             FROM posts p \
+             JOIN users u ON u.id = p.user_id \
+             LEFT JOIN series s ON s.id = p.series_id \
+             LEFT JOIN episodes e ON e.series_id = p.series_id AND e.number = p.episode_number \
+             WHERE p.id = ANY(string_to_array({list}, ',')::bigint[]) \
+             LIMIT {limit}"
+            )
+            .select_as::<Row>()
+            .await?
+        }
+    };
+
+    let pictures = db::query!(
+        "SELECT post_id, path, width, height, alt, colour FROM post_images \
+         WHERE post_id = ANY(string_to_array({list}, ',')::bigint[]) ORDER BY post_id, position"
+    )
+    .select_as::<PictureRow>()
+    .await?;
+
+    let now = laravel::now().timestamp();
+    let mut cards = Vec::with_capacity(rows.len());
+    for id in ids {
+        let Some(row) = rows.iter().find(|row| row.id == *id) else {
+            continue;
+        };
+        let is_own = viewer == Some(row.user_id);
+        // A removed post exists only for its author and for staff.
+        if row.removed_at.is_some() && !is_own && !staff {
+            continue;
+        }
+        let covered = !reveal && !staff && !is_own && is_covered(row, now);
+
+        cards.push(PostCard {
+            id: row.id,
+            author: Author {
+                name: row.author_name.clone(),
+                handle: row.author_handle.clone(),
+                avatar_url: row.author_avatar.as_ref().map(|path| format!("/storage/{path}")),
+                verified: row.author_verified,
+            },
+            body: (!covered).then(|| row.body.clone()),
+            pictures: match covered {
+                true => Vec::new(),
+                false => pictures
+                    .iter()
+                    .filter(|picture| picture.post_id == row.id)
+                    .map(|picture| PostPicture {
+                        url: format!("/storage/{}", picture.path),
+                        width: picture.width,
+                        height: picture.height,
+                        alt: picture.alt.clone(),
+                        colour: picture.colour.clone(),
+                    })
+                    .collect(),
+            },
+            pictures_count: row.images_count,
+            series: row
+                .series_slug
+                .clone()
+                .zip(row.series_title.clone())
+                .map(|(slug, title)| PostSeries {
+                    slug,
+                    title,
+                    theme_colour: row.series_colour.clone(),
+                }),
+            episode: row.episode_number,
+            spoiler: row.spoiler,
+            covered,
+            posted_at: iso(row.created_at),
+            is_own,
+            removed: row.removed_at.map(|at| Removal {
+                at: iso(at),
+                reason: row.removal_reason.clone(),
+            }),
+        });
+    }
+
+    Ok(cards)
+}
+
+/// A spoiler about an episode follows the episode rule; one about a whole series stays covered
+/// until the reader has finished it; one about nothing in the catalogue stays covered until the
+/// reader asks to see it.
+fn is_covered(row: &Row, now: Timestamp) -> bool {
+    if !row.spoiler {
+        return false;
+    }
+
+    let progress = row.watched.map(|watched| Progress {
+        watched,
+        completed: row.watch_status.as_deref() == Some("completed"),
+    });
+
+    match (row.series_slug.is_some(), row.episode_number) {
+        (true, Some(episode)) => spoilers::is_covered(
+            progress,
+            episode,
+            row.aired_at,
+            row.spoiler_window_days.unwrap_or(30),
+            now,
+        ),
+        (true, None) => !progress.is_some_and(|progress| progress.completed),
+        (false, _) => true,
+    }
+}
+
+fn iso(at: Timestamp) -> String {
+    at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+}

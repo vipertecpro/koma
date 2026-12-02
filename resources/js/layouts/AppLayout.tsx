@@ -84,7 +84,17 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             <Icon name="search" />
                         </Link>
                         {me ? (
-                            <AccountMenu />
+                            <>
+                                <Link
+                                    href="/create"
+                                    className={buttonClass('primary', 'hidden md:inline-flex', 'sm')}
+                                    aria-current={isCurrent('/create')}
+                                >
+                                    <Icon name="edit" size={15} />
+                                    Post
+                                </Link>
+                                <AccountMenu />
+                            </>
                         ) : (
                             <>
                                 <Link href="/login" className={buttonClass('ghost', '', 'sm')}>
@@ -109,9 +119,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             {me ? (
                 <nav
                     aria-label="Main"
-                    className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-[color-mix(in_oklab,var(--k-bg)_86%,transparent)] pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+                    className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-[color-mix(in_oklab,var(--k-bg)_86%,transparent)] pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
                 >
-                    {[...primary, { href: `/@${me.handle}`, label: 'Profile', icon: 'user' as const }].map((item) => (
+                    {[
+                        ...primary.slice(0, 2),
+                        { href: '/create', label: 'Post', icon: 'plus' as const },
+                        ...primary.slice(2),
+                        { href: `/@${me.handle}`, label: 'Profile', icon: 'user' as const },
+                    ].map((item) => (
                         <Link
                             key={item.href}
                             href={item.href}
@@ -124,7 +139,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             }
                             className="grid min-h-14 place-items-center gap-0.5 pt-2 pb-1 text-[11px] font-medium text-subtle no-underline aria-[current=page]:text-fg"
                         >
-                            <Icon name={item.icon} size={22} />
+                            {item.href === '/create' ? (
+                                <span className="grid h-7 w-11 place-items-center rounded-full bg-[var(--k-accent-fill)] text-[var(--k-on-accent)]">
+                                    <Icon name="plus" size={19} strokeWidth={2.2} />
+                                </span>
+                            ) : (
+                                <Icon name={item.icon} size={22} />
+                            )}
                             {item.label}
                         </Link>
                     ))}

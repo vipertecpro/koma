@@ -204,3 +204,26 @@ export interface PlaceLine {
     stamps_count: number;
     stamped: boolean;
 }
+export interface PostPicture {
+    url: string;
+    width: number;
+    height: number;
+    alt: string;
+    colour: string;
+}
+
+/** A post as Koma sends it. Covered posts arrive without their text or pictures. */
+export interface Post {
+    id: number;
+    author: { name: string; handle: string; avatar_url: string | null; verified: boolean };
+    body: string | null;
+    pictures: PostPicture[];
+    pictures_count: number;
+    series: { slug: string; title: string; theme_colour: string | null } | null;
+    episode: number | null;
+    spoiler: boolean;
+    covered: boolean;
+    posted_at: string;
+    is_own: boolean;
+    removed: { at: string; reason: string | null } | null;
+}

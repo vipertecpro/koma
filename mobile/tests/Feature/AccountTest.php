@@ -21,6 +21,7 @@ class AccountTest extends TestCase
     public function test_me_shows_the_signed_in_fans_profile(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/me' => Http::response([
                 'me' => $this->apiMe(),
                 'profile' => $this->apiProfile([

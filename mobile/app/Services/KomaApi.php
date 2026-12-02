@@ -12,6 +12,7 @@ use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -369,6 +370,117 @@ class KomaApi
         $body = $this->json(fn () => $this->authorized()->post($this->seriesPath($slug, "episodes/{$number}/watched")));
 
         return $this->expectArray($body, 'entry');
+    }
+
+    /**
+     * One page of $handle's posts, newest first. Spoilers the fan hasn't reached arrive covered:
+     * without their text or pictures.
+     *
+     * @return array{posts: list<array<string, mixed>>, next: int|null}
+     */
+    public function userPosts(string $handle, ?int $before = null): array
+    {
+        return $this->feed(fn () => $this->authorized()->get(
+            $this->userPath($handle, 'posts'),
+            array_filter(['before' => $before]),
+        ));
+    }
+
+    /**
+     * One page of the posts about an episode, newest first, covered the same way.
+     *
+     * @return array{posts: list<array<string, mixed>>, next: int|null}
+     */
+    public function episodePosts(string $slug, int $number, ?int $before = null): array
+    {
+        return $this->feed(fn () => $this->authorized()->get(
+            $this->seriesPath($slug, "episodes/{$number}/posts"),
+            array_filter(['before' => $before]),
+        ));
+    }
+
+    /**
+     * One post. $reveal uncovers a spoiler the fan chose to read anyway.
+     *
+     * @return array<string, mixed>
+     */
+    public function post(int $id, bool $reveal = false): array
+    {
+        return $this->postRecord($this->json(fn () => $this->authorized()->get("/api/v1/posts/{$id}", array_filter(['show' => $reveal ? '1' : null]))));
+    }
+
+    /**
+     * Publishes a post. Pictures go up as they are; the server re-encodes them, which strips
+     * their location. A rejected field (an unreadable picture, an episode that doesn't exist)
+     * is an InvalidInput naming it.
+     *
+     * @param  list<UploadedFile>  $photos
+     * @param  list<string>  $alts
+     * @return array<string, mixed> The new post.
+     */
+    public function publish(string $body, array $photos, array $alts, ?string $series, ?int $episode, bool $spoiler): array
+    {
+        $parts = [['name' => 'body', 'contents' => $body]];
+
+        foreach ($photos as $index => $photo) {
+            $parts[] = ['name' => 'photos[]', 'contents' => fopen($photo->getRealPath(), 'r'), 'filename' => 'picture-'.($index + 1)];
+            $parts[] = ['name' => 'alts[]', 'contents' => $alts[$index] ?? ''];
+        }
+        if ($series !== null) {
+            $parts[] = ['name' => 'series', 'contents' => $series];
+        }
+        if ($series !== null && $episode !== null) {
+            $parts[] = ['name' => 'episode', 'contents' => (string) $episode];
+        }
+        if ($spoiler) {
+            $parts[] = ['name' => 'spoiler', 'contents' => '1'];
+        }
+
+        return $this->postRecord($this->json(fn () => $this->authorized()->asMultipart()->post('/api/v1/posts', $parts)));
+    }
+
+    public function deletePost(int $id): void
+    {
+        $this->send(fn () => $this->authorized()->delete("/api/v1/posts/{$id}"));
+    }
+
+    /**
+     * @param  Closure(): Response  $call
+     * @return array{posts: list<array<string, mixed>>, next: int|null}
+     */
+    private function feed(Closure $call): array
+    {
+        $body = $this->json($call);
+
+        return [
+            'posts' => array_map(fn (array $post) => $this->postRecord($post), $this->records($body, 'posts')),
+            'next' => is_int($body['next'] ?? null) ? $body['next'] : null,
+        ];
+    }
+
+    /**
+     * A post with its author's avatar and its pictures on the API's host, like person() does.
+     *
+     * @param  array<string, mixed>  $post
+     * @return array<string, mixed>
+     */
+    private function postRecord(array $post): array
+    {
+        if (! is_int($post['id'] ?? null)) {
+            throw new ApiFailed('bad_payload', 200);
+        }
+
+        $post['author'] = $this->person(is_array($post['author'] ?? null) ? $post['author'] : []);
+        $post['pictures'] = array_values(array_map(function ($picture) {
+            $picture = is_array($picture) ? $picture : [];
+            if (is_string($picture['url'] ?? null) && str_starts_with($picture['url'], '/')) {
+                $picture['url'] = $this->baseUrl().$picture['url'];
+            }
+
+            return $picture;
+        }, is_array($post['pictures'] ?? null) ? $post['pictures'] : []));
+
+        return $post;
     }
 
     /**

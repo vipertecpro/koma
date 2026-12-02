@@ -3,6 +3,7 @@ pub mod bulk;
 pub mod catalogue;
 pub mod fans;
 mod names;
+pub mod posts;
 
 use laravel::db::seeder;
 use laravel::model::create;

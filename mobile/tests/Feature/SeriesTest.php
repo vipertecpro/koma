@@ -159,6 +159,7 @@ class SeriesTest extends TestCase
     public function test_a_covered_episode_keeps_its_discussion_shielded(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/series/starlight-relay' => Http::response($this->detail(
                 entry: ['series_id' => 1, 'status' => 'watching', 'progress' => 1, 'score' => null],
                 covered: [2, 3],
@@ -182,6 +183,7 @@ class SeriesTest extends TestCase
     public function test_a_watched_episode_is_not_shielded(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/series/starlight-relay' => Http::response($this->detail(
                 entry: ['series_id' => 1, 'status' => 'watching', 'progress' => 1, 'score' => null],
                 covered: [2, 3],

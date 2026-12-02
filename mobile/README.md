@@ -8,7 +8,7 @@ The rest of the repository is the web app, built with Laravel for Rust. The two 
 design system, `packages/ui` (`@koma/ui`). Its tokens, fonts and React components look the same
 in a desktop browser and on a phone.
 
-The app now covers milestones M0 to M2:
+The app now covers milestones M0 to M2 and posts:
 
 - Home: a greeting, and an "API status" panel that shows whether the app can reach Koma's Rust
   API. Guests see it too, so a phone can check its connection before anyone signs in.
@@ -18,6 +18,9 @@ The app now covers milestones M0 to M2:
   and an episode page whose discussion stays under the spoiler shield until you've seen it.
 - 推し, birthdays and pilgrimage: make a character your 推し, wish them a happy birthday on the
   day, see who was born today, stamp the real places a story is set in, and show your fan card.
+- Posts: write one with up to four pictures (each with alt text), tag the series and episode,
+  mark it as a spoiler, and read posts on episode pages, profiles and Me. Covered spoilers open
+  only when you ask.
 
 Every screen except Home and Sign in needs a signed-in fan; guests are sent to Sign in. A tab bar
 at the bottom switches between Home, Series and Me. Each later milestone adds its own mobile

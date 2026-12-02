@@ -1,8 +1,9 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Backdrop, Button, Icon, Poster, SpoilerShield, buttonClass, seriesTheme } from '@koma/ui';
+import { Backdrop, Button, Icon, Poster, buttonClass, seriesTheme } from '@koma/ui';
 
+import { NoPosts, PostList } from '@/components/Post';
 import AppLayout from '@/layouts/AppLayout';
-import type { EpisodeLine, SeriesCard, SharedProps, WatchlistEntry } from '@/types';
+import type { EpisodeLine, Post, SeriesCard, SharedProps, WatchlistEntry } from '@/types';
 
 interface Props {
     series: SeriesCard;
@@ -11,10 +12,15 @@ interface Props {
     previous: number | null;
     next: number | null;
     entry: WatchlistEntry | null;
+    posts: Post[];
+    older: number | null;
 }
 
-/** An episode's page. Its discussion stays under the spoiler shield until you've seen it. */
-export default function Episode({ series, episode, covered, previous, next, entry }: Props) {
+/**
+ * An episode's page and what fans have posted about it. Posts marked as spoilers stay under the
+ * shield until you've seen the episode; the rest are open to everyone.
+ */
+export default function Episode({ series, episode, covered, previous, next, entry, posts, older }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const base = `/series/${series.slug}/ep`;
     const watched = entry ? entry.status === 'completed' || entry.progress >= episode.number : false;
@@ -99,25 +105,53 @@ export default function Episode({ series, episode, covered, previous, next, entr
                     </div>
                 </section>
 
-                <div className="k-page grid max-w-[860px] gap-4">
+                <div className="k-page grid max-w-[760px] gap-4">
                     <div className="k-section-head mb-0">
                         <h2>Discussion</h2>
-                        <span className="text-xs text-subtle">{covered ? 'Covered for you' : 'Open'}</span>
+                        {auth.user ? (
+                            <Link
+                                href={`/create?series=${series.slug}&ep=${episode.number}`}
+                                className={buttonClass('primary', '', 'sm')}
+                            >
+                                <Icon name="edit" size={15} />
+                                Post about it
+                            </Link>
+                        ) : null}
                     </div>
-                    {covered ? (
-                        <SpoilerShield label={`${series.title} episode ${episode.number}`}>
-                            <Thread />
-                        </SpoilerShield>
-                    ) : (
-                        <div className="k-card">
-                            <Thread />
-                        </div>
-                    )}
-                    <p className="m-0 text-sm text-subtle">
+                    <p className="m-0 flex items-start gap-2 text-sm text-subtle">
+                        <Icon name="shield" size={16} className="mt-0.5 shrink-0" />
                         {covered
-                            ? 'Covered because your watchlist says you haven’t seen this yet. It opens when you mark it watched, or a month after it airs.'
-                            : 'Open: you’ve seen it, or it aired long enough ago.'}
+                            ? 'Spoilers are covered for you until you mark this watched, or a month after it airs.'
+                            : watched
+                              ? 'You’ve seen this, so spoilers about it are open.'
+                              : 'This aired a while ago, so spoilers about it are open to everyone.'}
                     </p>
+                    <PostList
+                        posts={posts}
+                        older={older}
+                        empty={
+                            <NoPosts
+                                title={`Nothing about episode ${episode.number} yet`}
+                                action={
+                                    auth.user ? (
+                                        <Link
+                                            href={`/create?series=${series.slug}&ep=${episode.number}`}
+                                            className={buttonClass('secondary', '', 'sm')}
+                                        >
+                                            Start the discussion
+                                        </Link>
+                                    ) : (
+                                        <Link href="/join" className={buttonClass('secondary', '', 'sm')}>
+                                            Join to post
+                                        </Link>
+                                    )
+                                }
+                            >
+                                Reactions, theories and fan art about this episode collect here, behind the spoiler
+                                shield.
+                            </NoPosts>
+                        }
+                    />
 
                     <nav className="mt-6 grid grid-cols-2 gap-3" aria-label="Episodes">
                         {previous ? (
@@ -138,17 +172,5 @@ export default function Episode({ series, episode, covered, previous, next, entr
                 </div>
             </div>
         </AppLayout>
-    );
-}
-
-function Thread() {
-    return (
-        <div className="grid min-h-48 place-items-center gap-2 p-8 text-center">
-            <Icon name="message" size={28} className="text-subtle" />
-            <p className="m-0 font-medium">The episode thread opens with posts in milestone 3.</p>
-            <p className="m-0 max-w-[44ch] text-sm text-muted">
-                Reactions, theories and clips about this episode will live here, behind the same shield.
-            </p>
-        </div>
     );
 }

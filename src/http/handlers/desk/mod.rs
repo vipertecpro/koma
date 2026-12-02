@@ -6,6 +6,8 @@ pub mod catalogue_places;
 pub mod overview;
 pub mod people;
 pub mod person_sessions;
+pub mod post_removals;
+pub mod posts;
 pub mod role_assignments;
 pub mod roles;
 pub mod suspensions;

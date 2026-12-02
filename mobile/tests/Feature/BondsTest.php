@@ -160,6 +160,7 @@ class BondsTest extends TestCase
     public function test_the_app_lock_asks_again_after_ten_minutes_away(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
         ]);
 

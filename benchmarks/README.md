@@ -92,6 +92,16 @@ Add a line to `scenarios.txt` (name, method, path, expected status) and a budget
 `budgets.json`. A scenario whose route doesn't answer with the expected status is
 skipped and reported rather than measured: load-testing a 404 page tells you nothing.
 
+The app's API isn't load-tested here. Every request it answers needs a fan's token, and each
+fan may make 120 a minute, so a single client hammering it measures the rate limiter: after
+the first 120, every answer is a 429. Its reads go through the same code as the web pages
+(`posts::hydrate`, for example), which these scenarios do measure.
+
+Paths can use placeholders looked up in the database when the run starts, so the same file
+works with any seed: `{series}` (the most-watched series), `{character}` (its lead),
+`{post}` (the newest open post), and `{busy_series}`/`{busy_episode}` (the episode with the
+most posts).
+
 ## Reading oha's output
 
 [oha](https://github.com/hatoo/oha) keeps a fixed number of connections (`-c 50`) busy

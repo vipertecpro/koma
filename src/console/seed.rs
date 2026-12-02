@@ -7,6 +7,7 @@ use crate::seeders::bonds;
 use crate::seeders::bulk::{self, Keep};
 use crate::seeders::catalogue;
 use crate::seeders::fans::{self, Profile};
+use crate::seeders::posts;
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 pub enum SeedProfile {
@@ -114,7 +115,18 @@ pub async fn seed(
         bonded.stamps,
         started.elapsed().as_secs_f64()
     ));
-    vacuum("series, episodes, characters, character_series, watchlist_entries, places, place_stamps, users").await?;
+
+    let started = Instant::now();
+    let posted = posts::seed(total, profile.posts_per_fan(), seed).await?;
+    console.success(format!(
+        "{} posts, {} of them spoilers and {} taken down by a moderator, in {:.2}s.",
+        posted.posts,
+        posted.spoilers,
+        posted.removed,
+        started.elapsed().as_secs_f64()
+    ));
+    vacuum("series, episodes, characters, character_series, watchlist_entries, places, place_stamps, users, posts")
+        .await?;
 
     Ok(())
 }

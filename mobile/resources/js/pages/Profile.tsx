@@ -3,10 +3,21 @@ import { Button, Icon } from '@koma/ui';
 import { useState } from 'react';
 
 import AppShell from '../components/AppShell';
+import { NoPosts, PostList } from '../components/Post';
 import ProfileCard from '../components/ProfileCard';
-import type { Profile as Fan } from '../types';
+import type { Profile as Fan, Post } from '../types';
 
-export default function Profile({ profile, following }: { profile: Fan; following: boolean }) {
+export default function Profile({
+    profile,
+    following,
+    posts,
+    older,
+}: {
+    profile: Fan;
+    following: boolean;
+    posts: Post[];
+    older: number | null;
+}) {
     const [busy, setBusy] = useState(false);
 
     function toggleFollow() {
@@ -41,6 +52,17 @@ export default function Profile({ profile, following }: { profile: Fan; followin
                     </Button>
                 }
             />
+
+            <section className="section" aria-labelledby="posts">
+                <h2 id="posts" className="k-eyebrow">
+                    Posts
+                </h2>
+                <PostList
+                    posts={posts}
+                    older={older}
+                    empty={<NoPosts title="No posts yet">When {profile.name.split(' ')[0]} posts, it shows up here.</NoPosts>}
+                />
+            </section>
         </AppShell>
     );
 }

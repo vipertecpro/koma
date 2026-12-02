@@ -1,14 +1,27 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Button, Card, Icon } from '@koma/ui';
+import { Button, Card, Icon, buttonClass } from '@koma/ui';
 import { useState } from 'react';
 
 import AppShell from '../components/AppShell';
+import { NoPosts, PostList } from '../components/Post';
 import ProfileCard from '../components/ProfileCard';
 import ScanButton from '../components/ScanButton';
 import { BIOMETRIC_DONE, askBiometric, useNativeEvent } from '../native';
-import type { Me as SignedIn, Profile, SharedProps } from '../types';
+import type { Me as SignedIn, Post, Profile, SharedProps } from '../types';
 
-export default function Me({ me, profile, locked }: { me: SignedIn; profile: Profile; locked: boolean }) {
+export default function Me({
+    me,
+    profile,
+    locked,
+    posts,
+    older,
+}: {
+    me: SignedIn;
+    profile: Profile;
+    locked: boolean;
+    posts: Post[];
+    older: number | null;
+}) {
     const { native } = usePage<SharedProps>().props;
     const [signingOut, setSigningOut] = useState(false);
 
@@ -34,6 +47,23 @@ export default function Me({ me, profile, locked }: { me: SignedIn; profile: Pro
             </Link>
 
             <ScanButton block />
+
+            <section className="section" aria-labelledby="my-posts">
+                <div className="section__head">
+                    <h2 id="my-posts" className="k-eyebrow">
+                        Your posts
+                    </h2>
+                    <Link href="/create" className={buttonClass('primary', '', 'sm')}>
+                        <Icon name="edit" size={15} />
+                        New post
+                    </Link>
+                </div>
+                <PostList
+                    posts={posts}
+                    older={older}
+                    empty={<NoPosts title="Nothing posted yet">Reactions, theories and fan art you post show up here and on your profile.</NoPosts>}
+                />
+            </section>
 
             <Card title="On this phone">
                 <dl className="rows">

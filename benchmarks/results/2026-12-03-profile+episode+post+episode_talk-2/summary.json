@@ -1,0 +1,260 @@
+{
+  "date": "2026-12-03T03:53:41+0530",
+  "scenario_set": "profile+episode+post+episode_talk",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "Battery Power",
+    "load_average": "6.24 12.62 12.68",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.4",
+    "oha": "oha 1.16.0",
+    "git_commit": "a330cf6",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T03:47:18"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "built"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 23408
+  },
+  "scenarios": [
+    {
+      "name": "profile",
+      "method": "GET",
+      "path": "/@demo",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 8160.555643747381,
+        "p50_ms": 6.038250000000001,
+        "p95_ms": 7.102916,
+        "p99_ms": 7.851708
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 68848,
+      "runs": [
+        {
+          "rps": 8505.810137492008,
+          "p50_ms": 5.851542,
+          "p95_ms": 6.643417,
+          "p99_ms": 7.195125,
+          "statuses": {
+            "200": 85113
+          },
+          "errors": 0
+        },
+        {
+          "rps": 8160.555643747381,
+          "p50_ms": 6.038250000000001,
+          "p95_ms": 7.169625,
+          "p99_ms": 8.077459000000001,
+          "statuses": {
+            "200": 81669
+          },
+          "errors": 0
+        },
+        {
+          "rps": 8040.695662875124,
+          "p50_ms": 6.157292,
+          "p95_ms": 7.102916,
+          "p99_ms": 7.851708,
+          "statuses": {
+            "200": 80453
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/profile-run1.json",
+        "raw/profile-run2.json",
+        "raw/profile-run3.json"
+      ]
+    },
+    {
+      "name": "episode",
+      "method": "GET",
+      "path": "/series/spirited-away/ep/1",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 16953.282260012256,
+        "p50_ms": 2.920375,
+        "p95_ms": 3.4881249999999997,
+        "p99_ms": 3.859333
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 70064,
+      "runs": [
+        {
+          "rps": 16953.282260012256,
+          "p50_ms": 2.920375,
+          "p95_ms": 3.4881249999999997,
+          "p99_ms": 3.859333,
+          "statuses": {
+            "200": 169603
+          },
+          "errors": 0
+        },
+        {
+          "rps": 16871.409476141187,
+          "p50_ms": 2.9285409999999996,
+          "p95_ms": 3.552375,
+          "p99_ms": 4.047167,
+          "statuses": {
+            "200": 168786
+          },
+          "errors": 0
+        },
+        {
+          "rps": 17109.46272458634,
+          "p50_ms": 2.9025000000000003,
+          "p95_ms": 3.414084,
+          "p99_ms": 3.7355,
+          "statuses": {
+            "200": 171188
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/episode-run1.json",
+        "raw/episode-run2.json",
+        "raw/episode-run3.json"
+      ]
+    },
+    {
+      "name": "post",
+      "method": "GET",
+      "path": "/p/6045",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 21206.24795489232,
+        "p50_ms": 2.339083,
+        "p95_ms": 2.784084,
+        "p99_ms": 3.1181249999999996
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 70432,
+      "runs": [
+        {
+          "rps": 21206.24795489232,
+          "p50_ms": 2.339083,
+          "p95_ms": 2.784084,
+          "p99_ms": 3.1181249999999996,
+          "statuses": {
+            "200": 212125
+          },
+          "errors": 0
+        },
+        {
+          "rps": 21561.3466765667,
+          "p50_ms": 2.314375,
+          "p95_ms": 2.6790410000000002,
+          "p99_ms": 2.955167,
+          "statuses": {
+            "200": 215696
+          },
+          "errors": 0
+        },
+        {
+          "rps": 20159.178525263585,
+          "p50_ms": 2.4369579999999997,
+          "p95_ms": 3.0902920000000003,
+          "p99_ms": 3.5547500000000003,
+          "statuses": {
+            "200": 201686
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/post-run1.json",
+        "raw/post-run2.json",
+        "raw/post-run3.json"
+      ]
+    },
+    {
+      "name": "episode_talk",
+      "method": "GET",
+      "path": "/series/the-animatrix/ep/8",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 9740.607847857442,
+        "p50_ms": 5.0668750000000005,
+        "p95_ms": 6.026417,
+        "p99_ms": 6.6680410000000006
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 73040,
+      "runs": [
+        {
+          "rps": 8593.272358292063,
+          "p50_ms": 5.633875,
+          "p95_ms": 7.580917,
+          "p99_ms": 9.181750000000001,
+          "statuses": {
+            "200": 85984
+          },
+          "errors": 0
+        },
+        {
+          "rps": 9740.607847857442,
+          "p50_ms": 5.0668750000000005,
+          "p95_ms": 6.026417,
+          "p99_ms": 6.6680410000000006,
+          "statuses": {
+            "200": 97470
+          },
+          "errors": 0
+        },
+        {
+          "rps": 9784.379435581846,
+          "p50_ms": 5.058,
+          "p95_ms": 5.953291999999999,
+          "p99_ms": 6.601041,
+          "statuses": {
+            "200": 97893
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/episode_talk-run1.json",
+        "raw/episode_talk-run2.json",
+        "raw/episode_talk-run3.json"
+      ]
+    }
+  ]
+}

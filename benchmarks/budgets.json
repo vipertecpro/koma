@@ -53,6 +53,14 @@
         "fan_card": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "post": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "episode_talk": {
+            "p95_ms": 60,
+            "min_rps": 1000
         }
     }
 }

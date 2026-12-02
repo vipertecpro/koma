@@ -16,6 +16,13 @@ class ProfileController extends Controller
             return redirect()->route('me');
         }
 
-        return Inertia::render('Profile', $api->profile($handle));
+        $profile = $api->profile($handle);
+        $feed = $api->userPosts($handle, $request->integer('before') ?: null);
+
+        return Inertia::render('Profile', [
+            ...$profile,
+            'posts' => Inertia::merge($feed['posts']),
+            'older' => $feed['next'],
+        ]);
     }
 }

@@ -1,4 +1,4 @@
-//! The spoiler shield's one rule, in one place. Posts (M3) and episode pages ask it the same
+//! The spoiler shield's one rule, in one place. Posts and episode pages ask it the same
 //! question: has this fan seen this episode yet?
 
 use laravel::time::Timestamp;

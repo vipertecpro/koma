@@ -2,8 +2,8 @@
 
 Milestone 2 gives Koma something to talk about: a catalogue of anime series with their episodes
 (real ones from open data, see [chapter 06](06-real-catalogue-and-characters.md), or invented ones), a watchlist on every fan's profile, and the **spoiler shield**, the one rule that decides
-whether something about an episode stays covered for you. Posts arrive in milestone 3 and reuse the
-same rule, so it's built and tested on its own first.
+whether something about an episode stays covered for you. Posts
+([chapter 09](09-posts.md)) reuse the same rule, so it's built and tested on its own first.
 
 ## The tables
 

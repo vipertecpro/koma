@@ -15,10 +15,11 @@ pub enum Permission {
     RolesManage,
     AuditView,
     CatalogueEdit,
+    ContentModerate,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 7] = [
+    pub const ALL: [Permission; 8] = [
         Permission::DeskView,
         Permission::PeopleView,
         Permission::PeopleModerate,
@@ -26,6 +27,7 @@ impl Permission {
         Permission::RolesManage,
         Permission::AuditView,
         Permission::CatalogueEdit,
+        Permission::ContentModerate,
     ];
 
     pub fn name(self) -> &'static str {
@@ -37,6 +39,7 @@ impl Permission {
             Permission::RolesManage => "roles.manage",
             Permission::AuditView => "audit.view",
             Permission::CatalogueEdit => "catalogue.edit",
+            Permission::ContentModerate => "content.moderate",
         }
     }
 
@@ -49,6 +52,7 @@ impl Permission {
             Permission::RolesManage => "Change roles and who holds them",
             Permission::AuditView => "Read the audit log",
             Permission::CatalogueEdit => "Edit the series catalogue",
+            Permission::ContentModerate => "Remove and restore posts",
         }
     }
 

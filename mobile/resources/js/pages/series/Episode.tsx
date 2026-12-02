@@ -1,9 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Backdrop, Button, EmptyState, Icon, Poster, SpoilerShield, buttonClass, seriesTheme } from '@koma/ui';
+import { Backdrop, Button, Icon, Poster, buttonClass, seriesTheme } from '@koma/ui';
 import { useState } from 'react';
 
 import AppShell from '../../components/AppShell';
-import type { EpisodeLine, SeriesCard } from '../../types';
+import { NoPosts, PostList } from '../../components/Post';
+import type { EpisodeLine, Post, SeriesCard } from '../../types';
 
 /**
  * One episode, in its series' colour: the number set large behind the title, the way to mark it
@@ -16,6 +17,8 @@ export default function Episode({
     covered,
     previous,
     next,
+    posts,
+    older,
 }: {
     series: SeriesCard;
     episode: EpisodeLine;
@@ -23,6 +26,8 @@ export default function Episode({
     covered: boolean;
     previous: number | null;
     next: number | null;
+    posts: Post[];
+    older: number | null;
 }) {
     const [marking, setMarking] = useState(false);
     const pad = (number: number) => String(number).padStart(2, '0');
@@ -34,12 +39,6 @@ export default function Episode({
             { preserveScroll: true, onStart: () => setMarking(true), onFinish: () => setMarking(false) },
         );
     }
-
-    const discussion = (
-        <EmptyState title="Discussion opens soon">
-            Episode {episode.number}'s discussion arrives in milestone 3. Until then, there is nothing to spoil.
-        </EmptyState>
-    );
 
     return (
         <AppShell title={`Episode ${episode.number}`} back={`/series/${series.slug}`} immersive>
@@ -106,14 +105,34 @@ export default function Episode({
                 </section>
 
                 <section className="section" aria-labelledby="discussion">
-                    <h2 id="discussion" className="k-eyebrow">
-                        Discussion
-                    </h2>
-                    {covered ? (
-                        <SpoilerShield label={`Episode ${episode.number}`}>{discussion}</SpoilerShield>
-                    ) : (
-                        discussion
-                    )}
+                    <div className="section__head">
+                        <h2 id="discussion" className="k-eyebrow">
+                            Discussion
+                        </h2>
+                        <Link
+                            href={`/create?series=${series.slug}&ep=${episode.number}`}
+                            className={buttonClass('primary', '', 'sm')}
+                        >
+                            <Icon name="edit" size={15} />
+                            Post
+                        </Link>
+                    </div>
+                    <p className="k-hint">
+                        {covered
+                            ? 'Spoilers stay covered until you mark this watched, or a month after it airs.'
+                            : watched
+                              ? 'You’ve seen this, so spoilers about it are open.'
+                              : 'This aired a while ago, so spoilers about it are open to everyone.'}
+                    </p>
+                    <PostList
+                        posts={posts}
+                        older={older}
+                        empty={
+                            <NoPosts title={`Nothing about episode ${episode.number} yet`}>
+                                Be the first: reactions, theories and fan art collect here, behind the spoiler shield.
+                            </NoPosts>
+                        }
+                    />
                 </section>
 
                 <nav className="ep-nav" aria-label="Episodes">

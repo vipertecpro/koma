@@ -103,4 +103,17 @@ abstract class TestCase extends BaseTestCase
             'bio' => null,
         ];
     }
+
+    /**
+     * Empty post feeds, for screens that list posts beside what a test is about.
+     *
+     * @return array<string, mixed>
+     */
+    protected function noPosts(): array
+    {
+        return [
+            'api.koma.example/api/v1/users/*/posts*' => Http::response(['posts' => [], 'next' => null]),
+            'api.koma.example/api/v1/series/*/episodes/*/posts*' => Http::response(['posts' => [], 'next' => null]),
+        ];
+    }
 }

@@ -797,7 +797,474 @@ a:focus-visible > .k-poster img {
     background-size: 6px 6px;
 }
 
-/* ---------- Reactions (posts, from milestone 3) ---------- */
+/* ---------- Posts ---------- */
+
+.k-post-list {
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r-lg);
+    background: var(--k-surface);
+    overflow: hidden;
+}
+.k-post-list > .k-post + .k-post {
+    border-top: 1px solid var(--k-line);
+}
+.k-post {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px;
+    animation: k-post-in var(--k-slow) var(--k-ease-out) both;
+}
+.k-post[data-large] {
+    grid-template-columns: 48px minmax(0, 1fr);
+    padding: 20px;
+}
+@keyframes k-post-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+.k-post__avatar {
+    align-self: start;
+    border-radius: 999px;
+}
+.k-post__main {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+}
+.k-post__head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 24px;
+}
+.k-post__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    color: var(--k-text);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.k-post__name:hover > span {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.k-post__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--k-text-3);
+    font-size: 13.5px;
+}
+.k-post__time {
+    color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.k-post__time:hover {
+    color: var(--k-text);
+}
+.k-post__menu {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin: -4px -6px -4px auto;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--k-text-3);
+    cursor: pointer;
+    transition:
+        background var(--k-fast) var(--k-ease),
+        color var(--k-fast) var(--k-ease);
+}
+.k-post__menu:hover {
+    background: var(--k-danger-soft);
+    color: var(--k-danger);
+}
+.k-post__menu:focus-visible {
+    outline: none;
+    box-shadow: var(--k-focus);
+}
+/* Long names, handles and titles end in an ellipsis rather than pushing the row onto two lines.
+   Written here rather than as utility classes so the app, which has no Tailwind, gets it too. */
+.k-post__name > span:first-child,
+.k-post__meta > span:first-child,
+.k-post__about > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.k-post__confirm-label {
+    color: var(--k-text-3);
+    font-size: 12px;
+}
+/* A feed: the posts, then "Show older posts" centred beneath them. */
+.k-post-feed {
+    display: grid;
+    gap: 12px;
+}
+.k-post-feed > .k-button {
+    justify-self: center;
+}
+.k-post__confirm {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+}
+.k-post__text {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.k-post[data-large] .k-post__text {
+    font-size: 17px;
+}
+.k-post__removed {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--k-r);
+    background: var(--k-danger-soft);
+    color: var(--k-danger);
+    font-size: 13.5px;
+}
+.k-post__removed svg {
+    flex: none;
+    margin-top: 2px;
+}
+.k-post__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.k-post__about {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    height: 26px;
+    padding: 0 10px 0 8px;
+    border: 1px solid color-mix(in oklab, var(--k-series, var(--k-accent)) 34%, transparent);
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--k-series, var(--k-accent)) 10%, transparent);
+    color: var(--k-text);
+    font-size: 12.5px;
+    font-weight: 500;
+    text-decoration: none;
+    transition: border-color var(--k-fast) var(--k-ease);
+}
+.k-post__about:hover {
+    border-color: var(--k-series, var(--k-accent));
+}
+.k-post__dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--k-series, var(--k-accent));
+}
+
+/* One picture keeps its shape (up to a tall phone screenshot); two sit side by side; three put
+ * the first one tall on the left; four make a square grid. */
+.k-post__pictures {
+    display: grid;
+    gap: 4px;
+    overflow: hidden;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r-lg);
+}
+.k-post__pictures[data-count='1'] {
+    max-height: 560px;
+}
+.k-post__pictures[data-count='2'] {
+    grid-template-columns: 1fr 1fr;
+    aspect-ratio: 16 / 9;
+}
+.k-post__pictures[data-count='3'],
+.k-post__pictures[data-count='4'] {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    aspect-ratio: 16 / 9;
+}
+.k-post__pictures[data-count='3'] > :first-child {
+    grid-row: span 2;
+}
+.k-post__picture {
+    position: relative;
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    cursor: zoom-in;
+}
+.k-post__pictures[data-count='1'] > .k-post__picture {
+    max-height: 560px;
+}
+.k-post__picture img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform var(--k-slow) var(--k-ease-out);
+}
+.k-post__picture:hover img {
+    transform: scale(1.02);
+}
+.k-post__picture:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 3px var(--k-accent);
+}
+
+/* A covered spoiler: hazard tape in the series' colour above and below a note. */
+.k-tape {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    padding: 26px 16px 24px;
+    overflow: hidden;
+    border-radius: var(--k-r-lg);
+    background:
+        radial-gradient(var(--k-tone) 1px, transparent 1.3px) 0 0 / 5px 5px,
+        color-mix(in oklab, var(--k-series, var(--k-accent)) 8%, var(--k-surface-2));
+    text-align: center;
+}
+.k-tape::before,
+.k-tape::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 8px;
+    background: repeating-linear-gradient(
+        -45deg,
+        var(--k-series, var(--k-accent)) 0 10px,
+        color-mix(in oklab, var(--k-text) 88%, transparent) 10px 20px
+    );
+    opacity: 0.85;
+}
+.k-tape::before {
+    top: 0;
+}
+.k-tape::after {
+    bottom: 0;
+}
+.k-tape__jp {
+    font-family: var(--k-font-mincho, var(--k-font-jp));
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: color-mix(in oklab, var(--k-series, var(--k-accent)) 70%, var(--k-text));
+}
+.k-tape__title {
+    font-size: 14px;
+    font-weight: 600;
+}
+.k-tape__hint {
+    color: var(--k-text-2);
+    font-size: 12.5px;
+}
+.k-tape__reveal {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    height: 32px;
+    padding: 0 14px;
+    border: 1px solid var(--k-line-strong);
+    border-radius: 999px;
+    background: var(--k-surface);
+    color: var(--k-text);
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+    transition: border-color var(--k-fast) var(--k-ease);
+}
+.k-tape__reveal:hover {
+    border-color: var(--k-series, var(--k-accent));
+}
+
+.k-lightbox {
+    max-width: min(96vw, 1400px);
+    max-height: 94dvh;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+}
+.k-lightbox::backdrop {
+    background: rgb(8 9 12 / 0.86);
+    backdrop-filter: blur(6px);
+}
+.k-lightbox[open] {
+    animation: k-post-in var(--k-slow) var(--k-ease-out);
+}
+.k-lightbox img {
+    display: block;
+    max-width: min(96vw, 1400px);
+    max-height: 86dvh;
+    width: auto;
+    height: auto;
+    border-radius: var(--k-r);
+}
+.k-lightbox__alt {
+    max-width: 70ch;
+    margin: 10px auto 0;
+    color: rgb(255 255 255 / 0.82);
+    font-size: 13.5px;
+    text-align: center;
+}
+.k-lightbox__close {
+    position: fixed;
+    top: max(16px, env(safe-area-inset-top));
+    right: 16px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.14);
+    color: #fff;
+    cursor: pointer;
+}
+
+/* The composer: a picture tray and a counter that warns as the limit nears. */
+.k-composer__tray {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+}
+.k-composer__thumb {
+    position: relative;
+    display: grid;
+    gap: 6px;
+}
+.k-composer__thumb img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r);
+    background: var(--k-surface-2);
+}
+.k-composer__remove {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(8 9 12 / 0.7);
+    color: #fff;
+    cursor: pointer;
+}
+.k-counter {
+    font-family: var(--k-font-mono);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--k-text-3);
+}
+.k-counter[data-state='near'] {
+    color: var(--k-warn);
+}
+.k-counter[data-state='over'] {
+    color: var(--k-danger);
+    font-weight: 600;
+}
+.k-switch {
+    position: relative;
+    flex: none;
+    width: 42px;
+    height: 24px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--k-surface-3);
+    cursor: pointer;
+    transition: background var(--k-fast) var(--k-ease);
+}
+.k-switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: var(--k-shadow-1);
+    transition: transform var(--k-fast) var(--k-ease-out);
+}
+.k-switch[aria-checked='true'] {
+    background: var(--k-warn);
+}
+.k-switch[aria-checked='true']::after {
+    transform: translateX(18px);
+}
+.k-switch:focus-visible {
+    outline: none;
+    box-shadow: var(--k-focus);
+}
+.k-picker {
+    position: relative;
+}
+.k-picker__list {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    display: grid;
+    max-height: 320px;
+    margin: 0;
+    padding: 6px;
+    overflow-y: auto;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r-lg);
+    background: var(--k-surface);
+    box-shadow: var(--k-shadow-pop);
+    list-style: none;
+}
+.k-picker__option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px;
+    border: 0;
+    border-radius: var(--k-r);
+    background: transparent;
+    color: var(--k-text);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+.k-picker__option[aria-selected='true'],
+.k-picker__option:hover {
+    background: var(--k-surface-2);
+}
+
+/* ---------- Reactions (posts, from day 3) ---------- */
 
 .k-reaction {
     display: inline-flex;

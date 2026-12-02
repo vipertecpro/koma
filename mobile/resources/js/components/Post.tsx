@@ -1,0 +1,298 @@
+import { Link, router } from '@inertiajs/react';
+import { Avatar, Button, EmptyState, Icon, seriesTheme } from '@koma/ui';
+import { Fragment, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+
+import VerifiedBadge from './VerifiedBadge';
+import type { Post, PostPicture } from '../types';
+
+/** "now", "5m", "3h", "2d", then a date: short enough for a post's header. */
+export function timeAgo(iso: string, now = Date.now()): string {
+    const seconds = Math.max(0, (now - Date.parse(iso)) / 1000);
+    if (seconds < 60) return 'now';
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+    if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`;
+    if (seconds < 7 * 86_400) return `${Math.floor(seconds / 86_400)}d`;
+
+    const date = new Date(iso);
+    return date.toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        ...(date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }),
+    });
+}
+
+const URL_PATTERN = /(https?:\/\/[^\s<>"']+[^\s<>"'.,:;!?)\]])/g;
+
+/** Post text with its web addresses as links. React escapes the rest, so nothing else is markup. */
+export function PostText({ text }: { text: string }) {
+    const parts = text.split(URL_PATTERN);
+
+    return (
+        <p className="k-post__text">
+            {parts.map((part, index) =>
+                index % 2 === 1 ? (
+                    <a
+                        key={index}
+                        href={part}
+                        rel="nofollow ugc noopener noreferrer"
+                        target="_blank"
+                        className="k-link"
+                    >
+                        {shorten(part)}
+                    </a>
+                ) : (
+                    <Fragment key={index}>{part}</Fragment>
+                ),
+            )}
+        </p>
+    );
+}
+
+function shorten(url: string): string {
+    const bare = url.replace(/^https?:\/\/(www\.)?/, '');
+    return bare.length > 42 ? `${bare.slice(0, 40)}…` : bare;
+}
+
+export function PostCard({ post, large = false }: { post: Post; large?: boolean }) {
+    const about = post.series ? (
+        <Link
+            href={post.episode ? `/series/${post.series.slug}/episodes/${post.episode}` : `/series/${post.series.slug}`}
+            className="k-post__about"
+            style={seriesTheme(post.series.theme_colour)}
+        >
+            <span className="k-post__dot" aria-hidden="true" />
+            <span className="truncate">{post.series.title}</span>
+            {post.episode ? <span className="k-num shrink-0">· Ep {post.episode}</span> : null}
+        </Link>
+    ) : null;
+
+    return (
+        <article className="k-post" data-large={large || undefined} aria-labelledby={`post-${post.id}-author`}>
+            <Link href={`/@${post.author.handle}`} className="k-post__avatar" tabIndex={-1} aria-hidden="true">
+                <Avatar src={post.author.avatar_url} name={post.author.name} size={large ? 48 : 40} />
+            </Link>
+            <div className="k-post__main">
+                <header className="k-post__head">
+                    <Link href={`/@${post.author.handle}`} className="k-post__name" id={`post-${post.id}-author`}>
+                        <span className="truncate">{post.author.name}</span>
+                        {post.author.verified ? <VerifiedBadge size={15} /> : null}
+                    </Link>
+                    <span className="k-post__meta">
+                        <span className="truncate">@{post.author.handle}</span>
+                        <span aria-hidden="true">·</span>
+                        <Link href={`/p/${post.id}`} className="k-post__time">
+                            <time dateTime={post.posted_at} title={new Date(post.posted_at).toLocaleString()}>
+                                {timeAgo(post.posted_at)}
+                            </time>
+                        </Link>
+                    </span>
+                    {post.is_own ? <OwnMenu post={post} /> : null}
+                </header>
+
+                {post.removed ? (
+                    <p className="k-post__removed" role="status">
+                        <Icon name="shield" size={15} />
+                        <span>
+                            Only you can see this: Koma's moderators removed it
+                            {post.removed.reason ? ` (“${post.removed.reason}”)` : ''}.
+                        </span>
+                    </p>
+                ) : null}
+
+                {post.covered ? (
+                    <Tape post={post} />
+                ) : (
+                    <>
+                        {post.body ? <PostText text={post.body} /> : null}
+                        {post.pictures.length > 0 ? <Pictures pictures={post.pictures} /> : null}
+                    </>
+                )}
+
+                {about || post.spoiler ? (
+                    <footer className="k-post__foot">
+                        {about}
+                        {post.spoiler && !post.covered ? (
+                            <span className="k-chip k-chip--warn">
+                                <Icon name="eyeOff" size={13} />
+                                Spoiler
+                            </span>
+                        ) : null}
+                    </footer>
+                ) : null}
+            </div>
+        </article>
+    );
+}
+
+/**
+ * A covered spoiler: hazard tape in the series' colour, and nothing of the post underneath,
+ * because the server didn't send it. Reading it is a deliberate step to the post's own page.
+ */
+function Tape({ post }: { post: Post }) {
+    const what = post.series
+        ? `${post.series.title}${post.episode ? ` episode ${post.episode}` : ''}`
+        : 'something you may not have seen';
+
+    return (
+        <div className="k-tape" style={seriesTheme(post.series?.theme_colour)}>
+            <span className="k-tape__jp" lang="ja">
+                ネタバレ注意
+            </span>
+            <span className="k-tape__title">Spoiler for {what}</span>
+            <span className="k-tape__hint">
+                {post.pictures_count > 0
+                    ? `Text and ${post.pictures_count === 1 ? 'a picture' : `${post.pictures_count} pictures`}, covered until you've seen it.`
+                    : "Covered until you've seen it."}
+            </span>
+            <Link href={`/p/${post.id}?show=1`} className="k-tape__reveal" preserveScroll>
+                <Icon name="eye" size={15} />
+                Show anyway
+            </Link>
+        </div>
+    );
+}
+
+/** One to four pictures, laid out by count, each opening full size in a dialog. */
+function Pictures({ pictures }: { pictures: PostPicture[] }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const [open, setOpen] = useState<PostPicture | null>(null);
+    const single = pictures.length === 1 ? pictures[0] : null;
+
+    const show = (picture: PostPicture) => {
+        setOpen(picture);
+        dialog.current?.showModal();
+    };
+
+    return (
+        <>
+            <div className="k-post__pictures" data-count={pictures.length}>
+                {pictures.map((picture, index) => (
+                    <button
+                        key={picture.url}
+                        type="button"
+                        className="k-post__picture"
+                        style={{
+                            backgroundColor: picture.colour,
+                            ...(single ? { aspectRatio: `${Math.max(picture.width / picture.height, 0.75)}` } : {}),
+                        }}
+                        onClick={() => show(picture)}
+                        aria-label={picture.alt ? `Open picture: ${picture.alt}` : `Open picture ${index + 1}`}
+                    >
+                        <img
+                            src={picture.url}
+                            alt={picture.alt}
+                            width={picture.width}
+                            height={picture.height}
+                            loading="lazy"
+                            decoding="async"
+                        />
+                    </button>
+                ))}
+            </div>
+            <dialog
+                ref={dialog}
+                className="k-lightbox"
+                onClose={() => setOpen(null)}
+                onClick={(event) => {
+                    if (event.target === event.currentTarget) dialog.current?.close();
+                }}
+            >
+                {open ? (
+                    <>
+                        <img src={open.url} alt={open.alt} width={open.width} height={open.height} />
+                        {open.alt ? <p className="k-lightbox__alt">{open.alt}</p> : null}
+                    </>
+                ) : null}
+                <form method="dialog">
+                    <button type="submit" className="k-lightbox__close" aria-label="Close">
+                        <Icon name="x" size={20} />
+                    </button>
+                </form>
+            </dialog>
+        </>
+    );
+}
+
+/** Delete, confirmed in place: a browser confirm() box would block the whole page. */
+function OwnMenu({ post }: { post: Post }) {
+    const [confirming, setConfirming] = useState(false);
+    const [busy, setBusy] = useState(false);
+
+    if (confirming) {
+        return (
+            <span className="k-post__confirm">
+                <span className="k-post__confirm-label">Delete for good?</span>
+                <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+                    Keep
+                </Button>
+                <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={busy}
+                    onClick={() => {
+                        setBusy(true);
+                        router.delete(`/p/${post.id}`, { onFinish: () => setBusy(false) });
+                    }}
+                >
+                    Delete
+                </Button>
+            </span>
+        );
+    }
+
+    return (
+        <button
+            type="button"
+            className="k-post__menu"
+            onClick={() => setConfirming(true)}
+            aria-label="Delete this post"
+            title="Delete"
+        >
+            <Icon name="trash" size={16} />
+        </button>
+    );
+}
+
+/** A list of posts that grows in place: the next page is merged onto the end. */
+export function PostList({ posts, older, empty }: { posts: Post[]; older: number | null; empty: ReactNode }) {
+    const [loading, setLoading] = useState(false);
+
+    if (posts.length === 0) {
+        return <>{empty}</>;
+    }
+
+    return (
+        <div className="k-post-feed">
+            <div className="k-post-list">
+                {posts.map((post) => (
+                    <PostCard key={post.id} post={post} />
+                ))}
+            </div>
+            {older ? (
+                <Button
+                    variant="secondary"
+                    disabled={loading}
+                    onClick={() =>
+                        router.reload({
+                            only: ['posts', 'older'],
+                            data: { before: older },
+                            onStart: () => setLoading(true),
+                            onFinish: () => setLoading(false),
+                        })
+                    }
+                >
+                    {loading ? 'Loading…' : 'Show older posts'}
+                </Button>
+            ) : null}
+        </div>
+    );
+}
+
+export function NoPosts({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+    return (
+        <EmptyState title={title} action={action}>
+            {children}
+        </EmptyState>
+    );
+}

@@ -10,7 +10,7 @@ use crate::http::handlers::desk;
 use crate::http::handlers::settings;
 use crate::http::handlers::{
     birthday_wishes, characters, connections, design, episodes, fan_cards, follows, home, landing, onboarding, oshi,
-    profiles, series, watched_episodes, watchlist_entries, watchlists,
+    posts, profiles, series, series_lookup, watched_episodes, watchlist_entries, watchlists,
 };
 use crate::http::middleware::{desk_access, onboarded};
 use crate::http::throttles;
@@ -56,6 +56,14 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).middleware(onboarded).group(|route| {
         route.get("/home", home::show);
+
+        route.get("/create", posts::create);
+        route.get("/create/series", series_lookup::index);
+        route
+            .post("/posts", posts::store)
+            .middleware(throttles::posts())
+            .middleware(LimitUploads::megabytes(45));
+        route.delete("/p/{post}", posts::destroy);
 
         route
             .put("/series/{series:slug}/watchlist", watchlist_entries::update)
@@ -131,6 +139,9 @@ pub fn routes(route: &mut Router) {
             route.post("/roles/{role}/members", desk::role_assignments::store);
             route.delete("/roles/{role}/members/{user}", desk::role_assignments::destroy);
             route.get("/audit", desk::audit::index);
+            route.get("/posts", desk::posts::index);
+            route.post("/posts/{post}/removal", desk::post_removals::store);
+            route.delete("/posts/{post}/removal", desk::post_removals::destroy);
             route.get("/catalogue", desk::catalogue::index);
             route.get("/catalogue/new", desk::catalogue::create);
             route.post("/catalogue", desk::catalogue::store);
@@ -148,6 +159,7 @@ pub fn routes(route: &mut Router) {
     route.get("/series/{series:slug}", series::show);
     route.get("/series/{series:slug}/ep/{number}", episodes::show);
     route.get("/characters/{character:slug}", characters::show);
+    route.get("/p/{post}", posts::show);
 
     route.get("/@{user:handle}", profiles::show);
     route.get("/@{user:handle}/watchlist", watchlists::show);

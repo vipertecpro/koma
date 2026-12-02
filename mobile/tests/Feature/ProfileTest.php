@@ -12,6 +12,7 @@ class ProfileTest extends TestCase
     public function test_a_fans_profile_shows_whether_you_follow_them(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/users/hikari' => Http::response(['profile' => $this->apiProfile(), 'following' => true]),
         ]);
 

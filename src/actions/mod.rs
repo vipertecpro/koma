@@ -6,6 +6,7 @@ pub mod discovery;
 pub mod follows;
 pub mod oshi;
 pub mod pilgrimage;
+pub mod posts;
 pub mod spoilers;
 pub mod tokens;
 pub mod two_factor;
