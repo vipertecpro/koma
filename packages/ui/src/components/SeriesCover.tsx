@@ -61,6 +61,11 @@ export function SeriesCover({
     );
 }
 
+/** How a series' format is written for people: `tv` is "TV", `ova` is "OVA", `movie` is "Movie". */
+export function formatName(format: string): string {
+    return format === 'movie' ? 'Movie' : format.toUpperCase();
+}
+
 /** The eight scenes. Each is a few shapes in ink, paper and one accent colour. */
 function scene(kind: number, seed: number, accent: string, native?: string | null): ReactNode {
     const ink = { stroke: 'var(--k-ink)' };
