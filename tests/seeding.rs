@@ -77,3 +77,144 @@ fn follow_rows_never_repeat_a_pair_or_follow_yourself() {
 
     assert!(seen.len() > 30_000, "expected about 40,000 follows, got {}", seen.len());
 }
+
+#[test]
+fn the_catalogue_is_deterministic_and_starts_with_starfall_academy() {
+    use app::seeders::catalogue::SeriesSpec;
+
+    let first = SeriesSpec::generate(1, 2026);
+    assert_eq!(first.title, "Starfall Academy");
+    assert_eq!(first.slug, "starfall-academy");
+    assert_eq!(first.native, "星降り学園");
+    assert_eq!((first.format, first.status, first.episodes), ("tv", "airing", 24));
+
+    let opening_words: HashSet<String> = (1..=24)
+        .map(|id| {
+            SeriesSpec::generate(id, 2026)
+                .title
+                .split(' ')
+                .next()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        opening_words.len(),
+        24,
+        "the most popular series should not share a first word"
+    );
+    assert_eq!(
+        SeriesSpec::generate(77, 2026).title,
+        SeriesSpec::generate(77, 2026).title
+    );
+
+    let slugs: HashSet<String> = (1..=3_000).map(|id| SeriesSpec::generate(id, 2026).slug).collect();
+    assert_eq!(slugs.len(), 3_000);
+
+    let titles: HashSet<String> = (1..=3_000).map(|id| SeriesSpec::generate(id, 2026).title).collect();
+    assert_eq!(titles.len(), 3_000, "every generated title is different");
+
+    let newest_endings: HashSet<String> = (2_951..=3_000)
+        .map(|id| {
+            SeriesSpec::generate(id, 2026)
+                .title
+                .rsplit(' ')
+                .next()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert!(
+        newest_endings.len() >= 4,
+        "the newest series shouldn't all end the same way"
+    );
+
+    let titles: HashSet<&str> = (1..=30)
+        .map(|number| app::seeders::catalogue::episode_title(1, number))
+        .collect();
+    assert_eq!(titles.len(), 30, "a series doesn't repeat an episode title");
+}
+
+#[test]
+fn the_demo_account_gets_the_same_watchlist_every_time() {
+    let episodes = vec![24, 12, 13, 1, 12, 25, 12, 10, 12, 1, 2, 24];
+    let rows = app::seeders::catalogue::watchlist_rows(0..2, &episodes, 3, &mut Rng::new(5));
+    let demo: Vec<&str> = rows.lines().filter(|line| line.starts_with("1\t")).collect();
+
+    assert!(
+        demo[0].starts_with("1\t1\twatching\t18\t"),
+        "Starfall Academy is half-watched: {}",
+        demo[0]
+    );
+    assert!(
+        demo.iter().any(|line| line.starts_with("1\t4\tcompleted\t1\t")),
+        "a one-episode watch counts as completed"
+    );
+    for line in &demo {
+        let columns: Vec<&str> = line.split('\t').collect();
+        let (series, progress): (usize, i32) = (columns[1].parse().unwrap(), columns[3].parse().unwrap());
+        if matches!(columns[2], "paused" | "dropped") {
+            assert!(
+                progress < episodes[series - 1],
+                "a dropped series stops short of the end: {line}"
+            );
+        }
+    }
+    for status in ["watching", "completed", "planned", "paused", "dropped"] {
+        assert!(
+            demo.iter().any(|line| line.contains(&format!("\t{status}\t"))),
+            "{status} is on show"
+        );
+    }
+}
+
+#[test]
+fn watchlist_rows_respect_each_series_episode_count() {
+    let episodes = vec![12, 1, 24, 6];
+    let rows = app::seeders::catalogue::watchlist_rows(0..500, &episodes, 3, &mut Rng::new(5));
+    let mut pairs = HashSet::new();
+
+    for line in rows.lines() {
+        let columns: Vec<&str> = line.split('\t').collect();
+        let series: usize = columns[1].parse().unwrap();
+        let progress: i32 = columns[3].parse().unwrap();
+
+        assert!(progress <= episodes[series - 1]);
+        assert!(pairs.insert((columns[0].to_owned(), series)));
+    }
+}
+
+async fn schema_of(table: &str) -> Vec<String> {
+    let table = table.to_owned();
+    let mut definitions: Vec<String> = laravel::db::query!(
+        "SELECT pg_get_indexdef(indexrelid) FROM pg_index WHERE indrelid = {table}::regclass \
+         UNION ALL SELECT conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = {table}::regclass"
+    )
+    .select()
+    .await
+    .unwrap()
+    .iter()
+    .map(|row| row.try_get::<String>(0).unwrap())
+    .collect();
+    definitions.sort();
+    definitions
+}
+
+#[laravel::test]
+async fn bulk_loading_puts_back_every_index_and_key(_app: laravel::testing::prelude::Application) {
+    use app::seeders::bulk::{Keep, without_indexes};
+
+    let users = schema_of("users").await;
+    let follows = schema_of("follows").await;
+
+    let dropped = without_indexes(&[("users", Keep::PrimaryKey), ("follows", Keep::Nothing)], async {
+        Ok((schema_of("users").await.len(), schema_of("follows").await.len()))
+    })
+    .await
+    .unwrap();
+
+    assert!(dropped.0 < users.len(), "users kept every index during the load");
+    assert!(dropped.1 < follows.len(), "follows kept every index during the load");
+    assert_eq!(schema_of("users").await, users);
+    assert_eq!(schema_of("follows").await, follows);
+}

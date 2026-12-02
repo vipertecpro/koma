@@ -207,3 +207,32 @@ async fn people_who_have_not_finished_joining_are_sent_to_the_right_step(app: Ap
     assert!(new.onboarded_at.is_some());
     assert_eq!(new.favourite_genres.0, vec!["Mecha".to_string()]);
 }
+
+#[laravel::test]
+async fn redirects_stay_on_https_behind_a_local_proxy_only(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    let login = [("email", user.email.as_str()), ("password", "password")];
+
+    let proxied = app
+        .post("/login")
+        .with_ip([127, 0, 0, 1])
+        .header("X-Forwarded-Proto", "https")
+        .header("X-Forwarded-Host", "koma.test")
+        .form(login)
+        .await;
+    let location = proxied.header("location").unwrap_or_default().to_owned();
+    assert!(location.starts_with("https://"), "redirected to {location}");
+
+    let spoofed = app
+        .post("/login")
+        .with_ip([203, 0, 113, 7])
+        .header("X-Forwarded-Proto", "https")
+        .header("X-Forwarded-Host", "evil.test")
+        .form(login)
+        .await;
+    let location = spoofed.header("location").unwrap_or_default().to_owned();
+    assert!(
+        !location.contains("evil.test"),
+        "trusted a remote client's headers: {location}"
+    );
+}

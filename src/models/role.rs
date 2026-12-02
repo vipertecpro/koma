@@ -49,6 +49,10 @@ impl DeskPolicy {
     pub async fn view_audit(user: &User) -> laravel::Result<Access> {
         DeskPolicy::holds(user, Permission::AuditView).await
     }
+
+    pub async fn edit_catalogue(user: &User) -> laravel::Result<Access> {
+        DeskPolicy::holds(user, Permission::CatalogueEdit).await
+    }
 }
 
 impl DeskPolicy {

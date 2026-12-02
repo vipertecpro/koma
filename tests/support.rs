@@ -1,9 +1,10 @@
 //! Shared helpers for the feature tests. Each test file includes it with `mod support;`.
 #![allow(dead_code)]
 
-use app::models::User;
+use app::models::{Episode, Series, User};
 use laravel::db;
-use laravel::model::update;
+use laravel::model::{create, update};
+use laravel::time::{Timestamp, ToSpan};
 use totp_rs::{Algorithm, Secret, TOTP};
 
 /// Gives `user` a staff role by its slug, such as "moderator".
@@ -46,4 +47,24 @@ pub fn code_now(secret: &str, account: &str) -> String {
     .unwrap()
     .generate_current()
     .unwrap()
+}
+
+/// A finished series whose episodes all aired `days_ago` days ago (`None`: not aired yet).
+pub async fn series_with_episodes(count: i32, days_ago: Option<i64>) -> Series {
+    let series = create!(Series::factory() { episodes_count: count }).await.unwrap();
+    let aired_at: Option<Timestamp> = days_ago.map(|days| laravel::now().timestamp() - (days * 24).hours());
+
+    for number in 1..=count {
+        create!(Episode {
+            series_id: series.id,
+            number,
+            title: format!("Episode {number}"),
+            aired_at,
+            duration_minutes: 24,
+        })
+        .await
+        .unwrap();
+    }
+
+    series
 }

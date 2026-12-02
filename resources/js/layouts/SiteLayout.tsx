@@ -16,6 +16,12 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
                     </Link>
                     <nav aria-label="Main" className="ml-auto flex items-center gap-1 text-sm font-medium">
                         <Link
+                            href="/series"
+                            className="px-3 py-2 text-pencil no-underline hover:bg-marker hover:text-on-marker"
+                        >
+                            Series
+                        </Link>
+                        <Link
                             href="/design"
                             className="hidden px-3 py-2 text-pencil no-underline hover:bg-marker hover:text-on-marker sm:inline"
                         >

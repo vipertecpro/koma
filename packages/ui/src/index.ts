@@ -9,3 +9,4 @@ export { Timesheet } from './components/Timesheet';
 export { ToneImage } from './components/ToneImage';
 export { panelCut, peelTape, pop, prefersReducedMotion } from './motion';
 export { TextArea, TextField } from './components/Field';
+export { SeriesCover } from './components/SeriesCover';

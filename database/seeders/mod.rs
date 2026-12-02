@@ -1,3 +1,5 @@
+pub mod bulk;
+pub mod catalogue;
 pub mod fans;
 mod names;
 

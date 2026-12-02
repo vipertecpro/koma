@@ -50,3 +50,32 @@ export interface PersonSummary {
     verified: boolean;
     bio: string | null;
 }
+
+export interface SeriesCard {
+    id: number;
+    slug: string;
+    title: string;
+    title_native: string | null;
+    format: 'tv' | 'movie' | 'ova' | 'ona';
+    status: 'airing' | 'finished' | 'upcoming';
+    season: string | null;
+    year: number | null;
+    studio: string | null;
+    genres: string[];
+    episodes_count: number;
+    watchers_count: number;
+}
+
+export interface EpisodeLine {
+    number: number;
+    title: string;
+    aired: string | null;
+    duration_minutes: number;
+}
+
+export interface WatchlistEntry {
+    series_id: number;
+    status: 'watching' | 'completed' | 'planned' | 'paused' | 'dropped';
+    progress: number;
+    score: number | null;
+}

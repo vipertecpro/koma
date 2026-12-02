@@ -16,3 +16,4 @@
 .env
 /.cargo/config.local.toml
 .env.testing
+/screenshots

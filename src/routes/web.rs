@@ -8,7 +8,10 @@ use crate::http::handlers::auth::{
 };
 use crate::http::handlers::desk;
 use crate::http::handlers::settings;
-use crate::http::handlers::{connections, design, follows, home, landing, onboarding, profiles};
+use crate::http::handlers::{
+    connections, design, episodes, follows, home, landing, onboarding, profiles, series, watched_episodes,
+    watchlist_entries, watchlists,
+};
 use crate::http::middleware::{desk_access, onboarded};
 
 pub fn routes(route: &mut Router) {
@@ -53,6 +56,10 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).middleware(onboarded).group(|route| {
         route.get("/home", home::show);
 
+        route.put("/series/{series:slug}/watchlist", watchlist_entries::update);
+        route.delete("/series/{series:slug}/watchlist", watchlist_entries::destroy);
+        route.post("/series/{series:slug}/ep/{number}/watched", watched_episodes::store);
+
         route.post("/@{user:handle}/follow", follows::store);
         route.delete("/@{user:handle}/follow", follows::destroy);
 
@@ -91,10 +98,21 @@ pub fn routes(route: &mut Router) {
             route.post("/roles/{role}/members", desk::role_assignments::store);
             route.delete("/roles/{role}/members/{user}", desk::role_assignments::destroy);
             route.get("/audit", desk::audit::index);
+            route.get("/catalogue", desk::catalogue::index);
+            route.get("/catalogue/new", desk::catalogue::create);
+            route.post("/catalogue", desk::catalogue::store);
+            route.get("/catalogue/{series:slug}", desk::catalogue::edit);
+            route.put("/catalogue/{series:slug}", desk::catalogue::update);
+            route.post("/catalogue/{series:slug}/episodes", desk::catalogue_episodes::store);
         });
     });
 
+    route.get("/series", series::index);
+    route.get("/series/{series:slug}", series::show);
+    route.get("/series/{series:slug}/ep/{number}", episodes::show);
+
     route.get("/@{user:handle}", profiles::show);
+    route.get("/@{user:handle}/watchlist", watchlists::show);
     route.get("/@{user:handle}/followers", connections::followers);
     route.get("/@{user:handle}/following", connections::following);
 

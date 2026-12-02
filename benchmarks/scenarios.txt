@@ -11,3 +11,12 @@ up          GET     /up             200
 meta        GET     /api/v1/meta    200
 landing     GET     /               200
 design      GET     /design         200
+# M1: a public profile (one indexed lookup by handle)
+profile        GET     /@demo                              200
+followers      GET     /@demo/followers                    200
+# M2: the catalogue, its three indexes, and the spoiler-checked episode page
+series         GET     /series                             200
+series_search  GET     /series?q=academy                   200
+series_genre   GET     /series?genre=Mecha                 200
+series_show    GET     /series/starfall-academy            200
+episode        GET     /series/starfall-academy/ep/1       200

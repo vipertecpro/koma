@@ -6,9 +6,49 @@
         "Tighten them once real baselines exist, e.g. p95 at 2x the baseline and min_rps at half of it."
     ],
     "scenarios": {
-        "up": { "p95_ms": 25, "min_rps": 5000 },
-        "meta": { "p95_ms": 25, "min_rps": 5000 },
-        "landing": { "p95_ms": 60, "min_rps": 1000 },
-        "design": { "p95_ms": 60, "min_rps": 1000 }
+        "up": {
+            "p95_ms": 25,
+            "min_rps": 5000
+        },
+        "meta": {
+            "p95_ms": 25,
+            "min_rps": 5000
+        },
+        "landing": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "design": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "profile": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "followers": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "series": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "series_search": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "series_genre": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "series_show": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "episode": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        }
     }
 }

@@ -1,0 +1,631 @@
+{
+  "date": "2026-12-02T23:50:29+0530",
+  "scenario_set": "all",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "AC Power",
+    "load_average": "6.50 4.09 3.84",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.4",
+    "oha": "oha 1.16.0",
+    "git_commit": "7a06de7",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-02T23:44:20"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "vite-dev-server"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 23168
+  },
+  "scenarios": [
+    {
+      "name": "up",
+      "method": "GET",
+      "path": "/up",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 175927.4875073096,
+        "p50_ms": 0.257625,
+        "p95_ms": 0.516708,
+        "p99_ms": 0.760208
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 32416,
+      "runs": [
+        {
+          "rps": 175927.4875073096,
+          "p50_ms": 0.25775,
+          "p95_ms": 0.516708,
+          "p99_ms": 0.760208,
+          "statuses": {
+            "200": 1760049
+          },
+          "errors": 0
+        },
+        {
+          "rps": 177573.82030446947,
+          "p50_ms": 0.257625,
+          "p95_ms": 0.5025000000000001,
+          "p99_ms": 0.721458,
+          "statuses": {
+            "200": 1776160
+          },
+          "errors": 0
+        },
+        {
+          "rps": 168993.50312328647,
+          "p50_ms": 0.25254200000000004,
+          "p95_ms": 0.555875,
+          "p99_ms": 1.021625,
+          "statuses": {
+            "200": 1690655
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/up-run1.json",
+        "raw/up-run2.json",
+        "raw/up-run3.json"
+      ]
+    },
+    {
+      "name": "meta",
+      "method": "GET",
+      "path": "/api/v1/meta",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 137838.1089490626,
+        "p50_ms": 0.336625,
+        "p95_ms": 0.628084,
+        "p99_ms": 0.9129579999999999
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 38880,
+      "runs": [
+        {
+          "rps": 137838.1089490626,
+          "p50_ms": 0.336625,
+          "p95_ms": 0.628084,
+          "p99_ms": 0.9129579999999999,
+          "statuses": {
+            "200": 1378548
+          },
+          "errors": 0
+        },
+        {
+          "rps": 133565.59727088746,
+          "p50_ms": 0.343667,
+          "p95_ms": 0.65625,
+          "p99_ms": 0.989333,
+          "statuses": {
+            "200": 1336186
+          },
+          "errors": 0
+        },
+        {
+          "rps": 141496.77869057443,
+          "p50_ms": 0.329667,
+          "p95_ms": 0.604375,
+          "p99_ms": 0.8721249999999999,
+          "statuses": {
+            "200": 1415353
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/meta-run1.json",
+        "raw/meta-run2.json",
+        "raw/meta-run3.json"
+      ]
+    },
+    {
+      "name": "landing",
+      "method": "GET",
+      "path": "/",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 33766.12422489165,
+        "p50_ms": 1.464208,
+        "p95_ms": 1.7882079999999998,
+        "p99_ms": 2.000833
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 64720,
+      "runs": [
+        {
+          "rps": 33924.60945866379,
+          "p50_ms": 1.453375,
+          "p95_ms": 1.7882079999999998,
+          "p99_ms": 2.000833,
+          "statuses": {
+            "200": 339350
+          },
+          "errors": 0
+        },
+        {
+          "rps": 33766.12422489165,
+          "p50_ms": 1.464208,
+          "p95_ms": 1.7865,
+          "p99_ms": 1.9975829999999999,
+          "statuses": {
+            "200": 337774
+          },
+          "errors": 0
+        },
+        {
+          "rps": 33035.23264245612,
+          "p50_ms": 1.4746659999999998,
+          "p95_ms": 1.851125,
+          "p99_ms": 2.116417,
+          "statuses": {
+            "200": 330473
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/landing-run1.json",
+        "raw/landing-run2.json",
+        "raw/landing-run3.json"
+      ]
+    },
+    {
+      "name": "design",
+      "method": "GET",
+      "path": "/design",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 67895.20017572584,
+        "p50_ms": 0.7098329999999999,
+        "p95_ms": 1.190333,
+        "p99_ms": 1.6380839999999999
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 59312,
+      "runs": [
+        {
+          "rps": 67264.1730263153,
+          "p50_ms": 0.7098329999999999,
+          "p95_ms": 1.196625,
+          "p99_ms": 1.769333,
+          "statuses": {
+            "200": 672810
+          },
+          "errors": 0
+        },
+        {
+          "rps": 67895.20017572584,
+          "p50_ms": 0.712125,
+          "p95_ms": 1.190333,
+          "p99_ms": 1.621792,
+          "statuses": {
+            "200": 679122
+          },
+          "errors": 0
+        },
+        {
+          "rps": 68397.61055431643,
+          "p50_ms": 0.7053330000000001,
+          "p95_ms": 1.180083,
+          "p99_ms": 1.6380839999999999,
+          "statuses": {
+            "200": 684220
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/design-run1.json",
+        "raw/design-run2.json",
+        "raw/design-run3.json"
+      ]
+    },
+    {
+      "name": "profile",
+      "method": "GET",
+      "path": "/@demo",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 28185.78970840158,
+        "p50_ms": 1.714583,
+        "p95_ms": 2.254375,
+        "p99_ms": 2.619125
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 62432,
+      "runs": [
+        {
+          "rps": 29751.67453270562,
+          "p50_ms": 1.665459,
+          "p95_ms": 2.002167,
+          "p99_ms": 2.217917,
+          "statuses": {
+            "200": 297602
+          },
+          "errors": 0
+        },
+        {
+          "rps": 28185.78970840158,
+          "p50_ms": 1.714583,
+          "p95_ms": 2.30575,
+          "p99_ms": 2.7298750000000003,
+          "statuses": {
+            "200": 281946
+          },
+          "errors": 0
+        },
+        {
+          "rps": 28150.373830393622,
+          "p50_ms": 1.730375,
+          "p95_ms": 2.254375,
+          "p99_ms": 2.619125,
+          "statuses": {
+            "200": 281596
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/profile-run1.json",
+        "raw/profile-run2.json",
+        "raw/profile-run3.json"
+      ]
+    },
+    {
+      "name": "followers",
+      "method": "GET",
+      "path": "/@demo/followers",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 10754.59233437593,
+        "p50_ms": 4.564333,
+        "p95_ms": 5.614916999999999,
+        "p99_ms": 6.363333
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 71472,
+      "runs": [
+        {
+          "rps": 9867.384730647678,
+          "p50_ms": 4.848292,
+          "p95_ms": 6.798208,
+          "p99_ms": 7.8780410000000005,
+          "statuses": {
+            "200": 98739
+          },
+          "errors": 0
+        },
+        {
+          "rps": 10754.59233437593,
+          "p50_ms": 4.564333,
+          "p95_ms": 5.614916999999999,
+          "p99_ms": 6.363333,
+          "statuses": {
+            "200": 107612
+          },
+          "errors": 0
+        },
+        {
+          "rps": 11227.497984996739,
+          "p50_ms": 4.40975,
+          "p95_ms": 5.207542,
+          "p99_ms": 5.7718750000000005,
+          "statuses": {
+            "200": 112334
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/followers-run1.json",
+        "raw/followers-run2.json",
+        "raw/followers-run3.json"
+      ]
+    },
+    {
+      "name": "series",
+      "method": "GET",
+      "path": "/series",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 13789.290830948694,
+        "p50_ms": 3.536208,
+        "p95_ms": 4.295,
+        "p99_ms": 4.705
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 72144,
+      "runs": [
+        {
+          "rps": 14562.961899056801,
+          "p50_ms": 3.412667,
+          "p95_ms": 4.186792,
+          "p99_ms": 4.6453750000000005,
+          "statuses": {
+            "200": 145696
+          },
+          "errors": 0
+        },
+        {
+          "rps": 13789.290830948694,
+          "p50_ms": 3.596583,
+          "p95_ms": 4.295,
+          "p99_ms": 4.705,
+          "statuses": {
+            "200": 137950
+          },
+          "errors": 0
+        },
+        {
+          "rps": 13157.849379573716,
+          "p50_ms": 3.536208,
+          "p95_ms": 5.214333,
+          "p99_ms": 9.025542,
+          "statuses": {
+            "200": 132004
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series-run1.json",
+        "raw/series-run2.json",
+        "raw/series-run3.json"
+      ]
+    },
+    {
+      "name": "series_search",
+      "method": "GET",
+      "path": "/series?q=academy",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 10518.479564518415,
+        "p50_ms": 4.688791999999999,
+        "p95_ms": 5.673832999999999,
+        "p99_ms": 6.260125
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 64032,
+      "runs": [
+        {
+          "rps": 10518.479564518415,
+          "p50_ms": 4.688791999999999,
+          "p95_ms": 5.813375,
+          "p99_ms": 6.633959,
+          "statuses": {
+            "200": 105239
+          },
+          "errors": 0
+        },
+        {
+          "rps": 10467.828017233196,
+          "p50_ms": 4.708958,
+          "p95_ms": 5.673832999999999,
+          "p99_ms": 6.258417,
+          "statuses": {
+            "200": 104738
+          },
+          "errors": 0
+        },
+        {
+          "rps": 10666.08473909647,
+          "p50_ms": 4.621666,
+          "p95_ms": 5.592208,
+          "p99_ms": 6.260125,
+          "statuses": {
+            "200": 106723
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_search-run1.json",
+        "raw/series_search-run2.json",
+        "raw/series_search-run3.json"
+      ]
+    },
+    {
+      "name": "series_genre",
+      "method": "GET",
+      "path": "/series?genre=Mecha",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 11920.638269018302,
+        "p50_ms": 4.08625,
+        "p95_ms": 5.298292,
+        "p99_ms": 6.160209
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 64128,
+      "runs": [
+        {
+          "rps": 11920.638269018302,
+          "p50_ms": 4.08625,
+          "p95_ms": 5.298292,
+          "p99_ms": 6.160209,
+          "statuses": {
+            "200": 119271
+          },
+          "errors": 0
+        },
+        {
+          "rps": 12026.076806118333,
+          "p50_ms": 4.065833,
+          "p95_ms": 5.178707999999999,
+          "p99_ms": 5.983667,
+          "statuses": {
+            "200": 120317
+          },
+          "errors": 0
+        },
+        {
+          "rps": 11092.103123375684,
+          "p50_ms": 4.37675,
+          "p95_ms": 5.900541,
+          "p99_ms": 6.9485,
+          "statuses": {
+            "200": 110986
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_genre-run1.json",
+        "raw/series_genre-run2.json",
+        "raw/series_genre-run3.json"
+      ]
+    },
+    {
+      "name": "series_show",
+      "method": "GET",
+      "path": "/series/starfall-academy",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 17911.99228953306,
+        "p50_ms": 2.7555,
+        "p95_ms": 3.366041,
+        "p99_ms": 3.792792
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 62736,
+      "runs": [
+        {
+          "rps": 17911.99228953306,
+          "p50_ms": 2.7520420000000003,
+          "p95_ms": 3.4045,
+          "p99_ms": 3.792792,
+          "statuses": {
+            "200": 179192
+          },
+          "errors": 0
+        },
+        {
+          "rps": 17780.54134125039,
+          "p50_ms": 2.785125,
+          "p95_ms": 3.366041,
+          "p99_ms": 3.8036670000000004,
+          "statuses": {
+            "200": 177886
+          },
+          "errors": 0
+        },
+        {
+          "rps": 17952.828870374953,
+          "p50_ms": 2.7555,
+          "p95_ms": 3.348792,
+          "p99_ms": 3.720875,
+          "statuses": {
+            "200": 179608
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_show-run1.json",
+        "raw/series_show-run2.json",
+        "raw/series_show-run3.json"
+      ]
+    },
+    {
+      "name": "episode",
+      "method": "GET",
+      "path": "/series/starfall-academy/ep/1",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 21945.00133496892,
+        "p50_ms": 2.248375,
+        "p95_ms": 2.7363750000000002,
+        "p99_ms": 3.0968340000000003
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 62800,
+      "runs": [
+        {
+          "rps": 21650.00536378883,
+          "p50_ms": 2.2777079999999996,
+          "p95_ms": 2.78675,
+          "p99_ms": 3.132125,
+          "statuses": {
+            "200": 216600
+          },
+          "errors": 0
+        },
+        {
+          "rps": 22206.958717189173,
+          "p50_ms": 2.234292,
+          "p95_ms": 2.6735,
+          "p99_ms": 2.9975829999999997,
+          "statuses": {
+            "200": 222156
+          },
+          "errors": 0
+        },
+        {
+          "rps": 21945.00133496892,
+          "p50_ms": 2.248375,
+          "p95_ms": 2.7363750000000002,
+          "p99_ms": 3.0968340000000003,
+          "statuses": {
+            "200": 219524
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/episode-run1.json",
+        "raw/episode-run2.json",
+        "raw/episode-run3.json"
+      ]
+    }
+  ]
+}

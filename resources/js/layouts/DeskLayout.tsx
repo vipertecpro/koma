@@ -7,6 +7,7 @@ import Flash from '@/components/Flash';
 const sections = [
     { href: '/desk', label: 'Overview', exact: true },
     { href: '/desk/people', label: 'People' },
+    { href: '/desk/catalogue', label: 'Catalogue' },
     { href: '/desk/roles', label: 'Roles' },
     { href: '/desk/audit', label: 'Audit log' },
 ];

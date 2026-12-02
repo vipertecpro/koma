@@ -18,6 +18,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
     const items: { href: string; label: string; icon: IconName }[] = [
         { href: '/home', label: 'Home', icon: 'home' },
+        { href: '/series', label: 'Series', icon: 'series' },
         ...(me ? [{ href: `/@${me.handle}`, label: 'Profile', icon: 'profile' as const }] : []),
         { href: '/settings/profile', label: 'Settings', icon: 'settings' },
         ...(me?.is_staff ? [{ href: '/desk', label: 'The Desk', icon: 'desk' as const }] : []),

@@ -14,8 +14,8 @@ interface Props {
 const milestones = [
     { code: 'M0', name: 'Foundations', state: 'done' },
     { code: 'M1', name: 'Accounts and profiles', state: 'done' },
-    { code: 'M2', name: 'Series, watchlist, spoiler shield', state: 'next' },
-    { code: 'M3', name: 'Posts and feed', state: 'later' },
+    { code: 'M2', name: 'Series, watchlist, spoiler shield', state: 'done' },
+    { code: 'M3', name: 'Posts and feed', state: 'next' },
     { code: 'M4', name: 'Messages', state: 'later' },
     { code: 'M5', name: 'Voice and video calls', state: 'later' },
     { code: 'M6', name: 'Reels, stories, media', state: 'later' },
@@ -49,8 +49,8 @@ export default function Landing({ fans }: Props) {
                         <Link href="/join" className={buttonClass('spot')}>
                             Join Koma
                         </Link>
-                        <Link href="/design" className={buttonClass()}>
-                            See the design system
+                        <Link href="/series" className={buttonClass()}>
+                            Browse series
                         </Link>
                     </div>
                     <p className="mt-5 text-sm text-pencil">

@@ -541,3 +541,26 @@
     transition: none !important;
     scroll-behavior: auto !important;
 }
+
+/* Dense tables for The Desk: wrap one in .k-panel with overflow-x: auto. */
+.k-table {
+    width: 100%;
+    min-width: 640px;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+.k-table thead {
+    background: var(--k-raised);
+    color: var(--k-pencil);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-align: left;
+    text-transform: uppercase;
+}
+.k-table th,
+.k-table td {
+    padding: 8px 12px;
+}
+.k-table tbody tr {
+    border-top: 2px solid var(--k-raised);
+}

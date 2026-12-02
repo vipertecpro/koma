@@ -36,6 +36,10 @@ pub fn configure() -> ApplicationBuilder {
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
+            // Herd (and nginx on a server) terminate TLS on this machine and forward over loopback.
+            // Trusting only loopback keeps redirects on https:// without believing a remote client's
+            // X-Forwarded-* headers.
+            middleware.trust_proxies(["127.0.0.1", "::1"]);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(account_guard)

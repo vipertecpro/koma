@@ -28,6 +28,18 @@ impl Profile {
         }
     }
 
+    pub fn series(self) -> u64 {
+        match self {
+            Profile::Dev => 300,
+            Profile::Showcase => 3_000,
+        }
+    }
+
+    /// The average number of series on each fan's watchlist.
+    pub fn watchlist_per_fan(self) -> u64 {
+        20
+    }
+
     /// The average number of people each fan follows.
     pub fn follows_per_fan(self) -> u64 {
         match self {
@@ -67,17 +79,22 @@ pub struct Report {
     pub workers: usize,
 }
 
-/// Replaces every user with `total` generated fans, split across `workers` connections.
-/// `password` is an already-hashed password that every generated fan shares.
-pub async fn seed_users(total: u64, workers: usize, seed: u64, password: &str) -> laravel::Result<Report> {
-    let workers = workers.clamp(1, 32);
-    let connection = db::default_connection_for::<Postgres>()?;
-
-    connection
+/// Empties `users` and every table that points at it. Run it before dropping indexes: `CASCADE`
+/// finds those tables through their foreign keys.
+pub async fn clear() -> laravel::Result<()> {
+    db::default_connection_for::<Postgres>()?
         .query("TRUNCATE users, sessions RESTART IDENTITY CASCADE")
         .statement()
         .await?;
 
+    Ok(())
+}
+
+/// Writes `total` generated fans, split across `workers` connections. `password` is an
+/// already-hashed password that every generated fan shares.
+pub async fn seed_users(total: u64, workers: usize, seed: u64, password: &str) -> laravel::Result<Report> {
+    let workers = workers.clamp(1, 32);
+    let connection = db::default_connection_for::<Postgres>()?;
     let mut running = Vec::new();
 
     for (worker, range) in slices(total, workers).into_iter().enumerate() {
@@ -112,7 +129,6 @@ pub async fn seed_users(total: u64, workers: usize, seed: u64, password: &str) -
         .query("SELECT setval(pg_get_serial_sequence('users', 'id'), (SELECT max(id) FROM users))")
         .statement()
         .await?;
-    connection.query("ANALYZE users").statement().await?;
 
     Ok(Report { users: total, workers })
 }
@@ -171,24 +187,18 @@ pub async fn seed_follows(users: u64, per_fan: u64, workers: usize, seed: u64) -
         total += worker.await??;
     }
 
+    // Both counters in one pass: every UPDATE writes a new version of the row, so two
+    // statements would rewrite a million rows twice.
     connection
         .query(
-            "UPDATE users SET followers_count = counts.n FROM \
-             (SELECT followee_id, count(*) AS n FROM follows GROUP BY followee_id) AS counts \
-             WHERE users.id = counts.followee_id",
+            "UPDATE users SET followers_count = coalesce(fans.n, 0), following_count = coalesce(follows.n, 0) \
+             FROM (SELECT followee_id AS id, count(*) AS n FROM follows GROUP BY followee_id) AS fans \
+             FULL JOIN (SELECT follower_id AS id, count(*) AS n FROM follows GROUP BY follower_id) AS follows \
+             ON follows.id = fans.id \
+             WHERE users.id = coalesce(fans.id, follows.id)",
         )
         .statement()
         .await?;
-    connection
-        .query(
-            "UPDATE users SET following_count = counts.n FROM \
-             (SELECT follower_id, count(*) AS n FROM follows GROUP BY follower_id) AS counts \
-             WHERE users.id = counts.follower_id",
-        )
-        .statement()
-        .await?;
-    connection.query("ANALYZE users").statement().await?;
-    connection.query("ANALYZE follows").statement().await?;
 
     Ok(total)
 }

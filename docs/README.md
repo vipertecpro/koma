@@ -9,6 +9,7 @@ Read them in order, or jump to what you need. Each chapter points at the exact f
 | [02 Database roles and seeding at scale](02-database-roles-and-seeding.md) | Three least-privilege roles, and a million rows in seconds with COPY |
 | [03 A design system without a UI kit](03-design-system.md) | Tokens, layered component CSS, native motion, fonts |
 | [04 Accounts, profiles and The Desk](04-accounts-and-the-desk.md) | Codes, two-step sign-in, follows, tokens, roles, an audit log the app can't rewrite |
+| [05 Series, the watchlist and the spoiler shield](05-series-and-the-spoiler-shield.md) | Exact counters with one upsert, an index per filter, a rule tested on its own |
 | [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
 | [Security](../security/README.md) | What each scanner checks, and the latest reports |
 | [Mobile](../mobile/README.md) | The NativePHP app and how it shares the design system |

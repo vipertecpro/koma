@@ -3,7 +3,7 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::guards::ApiTokens;
-use crate::http::handlers::api::{connections, follows, health, me, meta, profiles, tokens};
+use crate::http::handlers::api::{connections, follows, health, me, meta, profiles, series, tokens};
 
 pub fn routes(route: &mut Router) {
     route.prefix("/v1").group(|route| {
@@ -21,6 +21,10 @@ pub fn routes(route: &mut Router) {
             route.delete("/users/{user:handle}/follow", follows::destroy);
             route.get("/users/{user:handle}/followers", connections::followers);
             route.get("/users/{user:handle}/following", connections::following);
+            route.get("/series", series::index);
+            route.get("/series/{series:slug}", series::show);
+            route.put("/series/{series:slug}/watchlist", series::update_entry);
+            route.post("/series/{series:slug}/episodes/{number}/watched", series::watched);
         });
     });
 }

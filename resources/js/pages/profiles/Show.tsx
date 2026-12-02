@@ -91,6 +91,9 @@ export default function Show({
                         <Link href={`/@${profile.handle}/following`} className="text-paper no-underline">
                             <b className="font-dot text-lg">{formatCount(profile.following_count)}</b> following
                         </Link>
+                        <Link href={`/@${profile.handle}/watchlist`} className="ml-auto text-paper no-underline">
+                            Watchlist →
+                        </Link>
                     </div>
                 </Panel>
 

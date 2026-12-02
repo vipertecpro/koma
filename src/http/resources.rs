@@ -96,3 +96,60 @@ impl Me {
         }
     }
 }
+
+use crate::models::{Episode, Series};
+
+/// A series as cards and lists show it.
+#[derive(Clone, Debug, Serialize)]
+pub struct SeriesCard {
+    pub id: i64,
+    pub slug: String,
+    pub title: String,
+    pub title_native: Option<String>,
+    pub format: String,
+    pub status: String,
+    pub season: Option<String>,
+    pub year: Option<i32>,
+    pub studio: Option<String>,
+    pub genres: Vec<String>,
+    pub episodes_count: i32,
+    pub watchers_count: i64,
+}
+
+impl From<&Series> for SeriesCard {
+    fn from(series: &Series) -> Self {
+        SeriesCard {
+            id: series.id,
+            slug: series.slug.clone(),
+            title: series.title.clone(),
+            title_native: series.title_native.clone(),
+            format: series.format.clone(),
+            status: series.status.clone(),
+            season: series.season.clone(),
+            year: series.year,
+            studio: series.studio.clone(),
+            genres: series.genres.0.clone(),
+            episodes_count: series.episodes_count,
+            watchers_count: series.watchers_count,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct EpisodeLine {
+    pub number: i32,
+    pub title: String,
+    pub aired: Option<String>,
+    pub duration_minutes: i32,
+}
+
+impl From<&Episode> for EpisodeLine {
+    fn from(episode: &Episode) -> Self {
+        EpisodeLine {
+            number: episode.number,
+            title: episode.title.clone(),
+            aired: episode.aired_at.map(|at| at.strftime("%-d %b %Y").to_string()),
+            duration_minutes: episode.duration_minutes,
+        }
+    }
+}

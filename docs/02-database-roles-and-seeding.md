@@ -63,9 +63,64 @@ scripts/db.sh koma:seed --profile showcase    # 1,000,000 fans
 scripts/db.sh koma:seed --users 250000 --workers 4 --seed 7
 ```
 
-On an Apple M5 with a release build: **1,000,000 fans in 7.65 s, 130,645 rows a second**, with
-every unique index in place. Later milestones load hundreds of millions of rows; they'll drop
-secondary indexes during the load and rebuild them afterwards.
+On an Apple M5 with a release build, the first version wrote **1,000,000 fans in 7.65 s, 130,645
+rows a second**, with every unique index in place.
+
+### Load first, index after
+
+That stopped being true once the tables grew real indexes. In milestone 1 the users table gained
+trigram indexes for search, and `follows` got a primary key, a second index and two foreign keys.
+Every row `COPY` wrote then meant a random insert into each index and two lookups in `users`.
+25 million follows took about 15 minutes, around 28,000 rows a second. Setting the follower counts
+took several more minutes, because `followers_count` is indexed: Postgres can't update such a row in
+place, so it writes a new entry into *every* index on `users` for each of the million rows.
+
+Postgres's own advice for bulk loads is to drop indexes and foreign keys first and recreate them
+afterwards. Building an index once from sorted data is far cheaper than a million random inserts,
+and re-adding a foreign key checks every row in a single join.
+[`database/seeders/bulk.rs`](../database/seeders/bulk.rs) does it without hard-coding a single
+index name:
+
+```rust
+bulk::without_indexes(&[("users", Keep::PrimaryKey), ("follows", Keep::Nothing)], async {
+    fans::seed_users(total, workers, seed, &password).await?;
+    fans::seed_follows(total, per_fan, workers, seed).await
+})
+.await?;
+```
+
+1. It reads each table's definitions from the catalog with `pg_get_indexdef` and
+   `pg_get_constraintdef`, so it always rebuilds exactly what the migrations created.
+2. It drops foreign keys, then plain indexes, then unique and primary keys. `users` keeps its
+   primary key, because other tables' foreign keys point at it.
+3. It runs the load. The counter update now touches a table with one index instead of eight.
+4. It rebuilds keys, then indexes, then foreign keys, on one connection with
+   `maintenance_work_mem = '1GB'` so sorts stay in memory. If a rebuild fails, the error lists the
+   statements still to run, so no definition is ever lost.
+
+Two details matter. Empty the tables *before* dropping the keys, because `TRUNCATE ... CASCADE`
+finds the tables to empty through their foreign keys. And finish with `VACUUM (ANALYZE)`, so the
+benchmarks run against tidy tables with fresh statistics.
+[`tests/seeding.rs`](../tests/seeding.rs) checks that every index and key comes back identical.
+
+Here is what it changed on the showcase profile, on an Apple M5 with a release build. Before, the
+25 million follows went in at about 28,000 rows a second, roughly 15 minutes, and each of the two
+counter updates ran for more than five minutes. Every changed row rewrote all eight `users` indexes,
+including the two trigram GIN indexes, because an update that changes an indexed column can't be a
+HOT update.
+
+| Step | Rows | Time |
+|---|---:|---:|
+| Fans | 1,000,000 | 9.2 s |
+| Follows, counters included | 24,978,765 | 76.0 s (328,801 rows/s) |
+| Rebuilding every `users` and `follows` index and key | | 84.7 s |
+| The catalogue, 3,000 series and 37,813 episodes | | 0.2 s |
+| Watchlist entries | 20,021,894 | 39.5 s (507,017 rows/s) |
+| Rebuilding the watchlist keys and indexes | | 52.0 s |
+| **The whole showcase seed** | **about 46 million** | **4 min 30 s** |
+
+The seeder never used more than 311 MB of memory. The rebuild isn't free, but it sorts each index
+once instead of updating it 25 million times.
 
 ## Counting a million rows cheaply
 
