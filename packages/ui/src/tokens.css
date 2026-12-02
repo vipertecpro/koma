@@ -40,6 +40,8 @@
     --k-warn: #f5b942;
     --k-warn-soft: rgb(245 185 66 / 0.12);
     --k-danger: #ff6b6b;
+    /* 朱 (shu), the vermilion of a hanko seal: stamps, and the mark of a fan's 推し. */
+    --k-shu: #ef5a48;
     --k-danger-soft: rgb(255 107 107 / 0.12);
 
     /* Screentone: the one manga texture we keep, used faintly on hero art and empty states. */
@@ -99,6 +101,7 @@
         --k-warn: #a86a00;
         --k-warn-soft: rgb(168 106 0 / 0.1);
         --k-danger: #d0312d;
+        --k-shu: #c8372d;
         --k-danger-soft: rgb(208 49 45 / 0.09);
         --k-tone: rgb(17 19 24 / 0.06);
         --k-series-ink-mix: 62%;
@@ -129,6 +132,7 @@
     --k-warn: #a86a00;
     --k-warn-soft: rgb(168 106 0 / 0.1);
     --k-danger: #d0312d;
+    --k-shu: #c8372d;
     --k-danger-soft: rgb(208 49 45 / 0.09);
     --k-tone: rgb(17 19 24 / 0.06);
     --k-series-ink-mix: 62%;

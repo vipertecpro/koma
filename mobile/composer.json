@@ -17,6 +17,11 @@
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "nativephp/mobile": "^4.9",
+        "nativephp/mobile-background-tasks": "^0.1.0",
+        "nativephp/mobile-biometrics": "^1.0",
+        "nativephp/mobile-geolocation": "^2.1",
+        "nativephp/mobile-local-notifications": "^0.1.0",
+        "nativephp/mobile-scanner": "^1.1",
         "nativephp/mobile-secure-storage": "^1.1",
         "nativephp/mobile-ui": "^0.11"
     },

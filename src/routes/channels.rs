@@ -1,5 +1,5 @@
 use laravel::broadcast::Channels;
 
-pub fn routes(channel: &mut Channels) {
-    channel.private("example-channel", async || true);
-}
+/// Who may listen on which private channel. Koma broadcasts nothing yet, so no channel exists and
+/// every subscription is refused; real-time features register theirs here.
+pub fn routes(_channel: &mut Channels) {}

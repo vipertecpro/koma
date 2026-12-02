@@ -157,6 +157,50 @@ async fn two_step_sign_in_asks_for_the_authenticator_code(app: Application) {
         .await
         .assert_redirect_to("/home")
         .assert_authenticated_as(&user);
+
+    // The same code, seen over a shoulder, doesn't work a second time.
+    let again = app
+        .post("/login")
+        .form([("email", "rin@example.test"), ("password", "correct horse battery")])
+        .await;
+    app.post("/login/two-step")
+        .with_cookies_from(&again)
+        .form([("code", code.as_str())])
+        .await
+        .assert_invalid(&["code"]);
+}
+
+#[laravel::test]
+async fn twenty_wrong_codes_lock_two_step_sign_in_from_any_address(app: Application) {
+    let mut user = create!(User::factory() { email: "kei@example.test", password: "correct horse battery" })
+        .await
+        .unwrap();
+    let secret = support::enable_two_factor(&mut user, &["aaaaa-bbbbb"]).await;
+    let login = app
+        .post("/login")
+        .form([("email", "kei@example.test"), ("password", "correct horse battery")])
+        .await;
+
+    // Five guesses a minute stays under the per-address limit; the account's own limit still
+    // adds them up.
+    for _ in 0..4 {
+        for _ in 0..5 {
+            app.post("/login/two-step")
+                .with_cookies_from(&login)
+                .form([("code", "000000")])
+                .await
+                .assert_invalid(&["code"]);
+        }
+        app.travel(61.seconds());
+    }
+
+    // The right code is refused too while the account is locked.
+    let code = support::code_now(&secret, "kei@example.test");
+    app.post("/login/two-step")
+        .with_cookies_from(&login)
+        .form([("code", code.as_str())])
+        .await
+        .assert_status(429);
 }
 
 #[laravel::test]

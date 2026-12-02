@@ -1,12 +1,15 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Button, Card, Icon } from '@koma/ui';
 import { useState } from 'react';
 
 import AppShell from '../components/AppShell';
 import ProfileCard from '../components/ProfileCard';
-import type { Me as SignedIn, Profile } from '../types';
+import ScanButton from '../components/ScanButton';
+import { BIOMETRIC_DONE, askBiometric, useNativeEvent } from '../native';
+import type { Me as SignedIn, Profile, SharedProps } from '../types';
 
-export default function Me({ me, profile }: { me: SignedIn; profile: Profile }) {
+export default function Me({ me, profile, locked }: { me: SignedIn; profile: Profile; locked: boolean }) {
+    const { native } = usePage<SharedProps>().props;
     const [signingOut, setSigningOut] = useState(false);
 
     function signOut() {
@@ -18,6 +21,34 @@ export default function Me({ me, profile }: { me: SignedIn; profile: Profile }) 
             <Head title="Me" />
 
             <ProfileCard profile={profile} />
+
+            <Link href="/me/card" className="k-card card-link">
+                <span className="card-link__icon">
+                    <Icon name="qr" size={22} />
+                </span>
+                <span className="card-link__text">
+                    <b>Your fan card</b>
+                    <span>Your 推し, your numbers, and a code friends scan to follow you.</span>
+                </span>
+                <Icon name="chevronRight" size={18} />
+            </Link>
+
+            <ScanButton block />
+
+            <Card title="On this phone">
+                <dl className="rows">
+                    <div className="rows__item">
+                        <dt>Reminders</dt>
+                        <dd>
+                            <span className="rows__value">Your 推し’s birthday, and new episode days</span>
+                        </dd>
+                    </div>
+                    {native ? <AppLockRow locked={locked} /> : null}
+                </dl>
+                <p className="k-hint rows__hint">
+                    Reminders are set on the phone itself, not sent by a server. Turn them off in your phone’s Settings.
+                </p>
+            </Card>
 
             <Card title="Account">
                 <dl className="rows">
@@ -47,5 +78,50 @@ export default function Me({ me, profile }: { me: SignedIn; profile: Profile }) 
                 {signingOut ? 'Signing out…' : 'Sign out'}
             </Button>
         </AppShell>
+    );
+}
+
+/**
+ * The Face ID / fingerprint lock. Turning it on asks for the face or finger first, so a fan can't
+ * lock themselves out of an app their phone can't unlock.
+ */
+function AppLockRow({ locked }: { locked: boolean }) {
+    const [asking, setAsking] = useState(false);
+
+    useNativeEvent<{ success: boolean }>(BIOMETRIC_DONE, ({ success }) => {
+        setAsking(false);
+        if (success) {
+            router.put('/settings/lock', { enabled: true }, { preserveScroll: true });
+        }
+    });
+
+    return (
+        <div className="rows__item">
+            <dt>App lock</dt>
+            <dd>
+                <span className="rows__value">{locked ? 'Face ID or fingerprint' : 'Off'}</span>
+                {locked ? (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => router.put('/settings/lock', { enabled: false }, { preserveScroll: true })}
+                    >
+                        Turn off
+                    </Button>
+                ) : (
+                    <Button
+                        size="sm"
+                        disabled={asking}
+                        onClick={() => {
+                            setAsking(true);
+                            askBiometric('enable-lock').catch(() => setAsking(false));
+                        }}
+                    >
+                        <Icon name="fingerprint" size={16} />
+                        Turn on
+                    </Button>
+                )}
+            </dd>
+        </div>
     );
 }

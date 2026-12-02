@@ -4,9 +4,11 @@ use laravel::db;
 use laravel::prelude::*;
 
 use crate::actions::tokens;
-use crate::models::User;
+use crate::models::{Standing, User};
 
-/// Authenticates the mobile app's requests by the `Authorization: Bearer koma_...` header.
+/// Authenticates the mobile app's requests by the `Authorization: Bearer koma_...` header. A token
+/// lasts while it's used: each request moves its expiry 90 days on. A suspended or banned fan's
+/// token answers nothing, even before the Desk revokes it.
 #[singleton]
 pub struct ApiTokens;
 
@@ -20,15 +22,17 @@ impl RequestGuard for ApiTokens {
 
         let hash = tokens::hash(token);
         let row = db::query!(
-            "UPDATE api_tokens SET last_used_at = now() \
-             WHERE token_hash = {hash} AND (expires_at IS NULL OR expires_at > now()) \
+            "UPDATE api_tokens SET last_used_at = now(), expires_at = now() + interval '90 days' \
+             WHERE token_hash = {hash} AND expires_at > now() \
              RETURNING user_id"
         )
         .scalar::<i64>()
         .await?;
 
         match row {
-            Some(user_id) => User::find(user_id).await,
+            Some(user_id) => Ok(User::find(user_id)
+                .await?
+                .filter(|user| user.standing() == Standing::Active)),
             None => Ok(None),
         }
     }

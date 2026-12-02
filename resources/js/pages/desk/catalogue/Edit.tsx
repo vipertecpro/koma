@@ -1,8 +1,8 @@
-import { Form, Head, Link } from '@inertiajs/react';
+import { Form, Head, Link, router } from '@inertiajs/react';
 import { Button, Card, Icon, Poster, SelectField, TextArea, TextField, buttonClass, formatCount } from '@koma/ui';
 
 import DeskLayout from '@/layouts/DeskLayout';
-import type { EpisodeLine, SeriesCard } from '@/types';
+import type { EpisodeLine, PlaceLine, SeriesCard } from '@/types';
 
 interface Props {
     series: SeriesCard | null;
@@ -10,10 +10,11 @@ interface Props {
     window: number;
     genres: string[];
     episodes?: EpisodeLine[];
+    places?: PlaceLine[];
 }
 
 /** Adds a series, or edits one and appends its episodes. */
-export default function Edit({ series, synopsis, window, genres, episodes = [] }: Props) {
+export default function Edit({ series, synopsis, window, genres, episodes = [], places = [] }: Props) {
     const action = series ? `/desk/catalogue/${series.slug}` : '/desk/catalogue';
 
     return (
@@ -233,6 +234,8 @@ export default function Edit({ series, synopsis, window, genres, episodes = [] }
                             </Form>
                         </Card>
                     ) : null}
+
+                    {series ? <Places series={series} places={places} /> : null}
                 </div>
 
                 {series ? (
@@ -255,5 +258,83 @@ export default function Edit({ series, synopsis, window, genres, episodes = [] }
                 ) : null}
             </div>
         </DeskLayout>
+    );
+}
+
+/**
+ * The real places the series is set in, from Wikidata. A wrong one can be taken off the series;
+ * the place itself, and any stamps fans gave it, stay.
+ */
+function Places({ series, places }: { series: SeriesCard; places: PlaceLine[] }) {
+    return (
+        <Card
+            title="Places in the story"
+            padded={false}
+            className="overflow-hidden"
+            actions={<span className="k-num text-xs text-subtle">{places.length}</span>}
+        >
+            {places.length > 0 ? (
+                <div className="overflow-x-auto">
+                    <table className="k-table [&_td]:py-2">
+                        <thead>
+                            <tr>
+                                <th>Place</th>
+                                <th className="max-sm:hidden">Where</th>
+                                <th className="text-right">Stamps</th>
+                                <th className="w-24">
+                                    <span className="sr-only">Actions</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {places.map((place) => (
+                                <tr key={place.id}>
+                                    <td>
+                                        <span className="block text-fg">{place.name}</span>
+                                        {place.name_native ? (
+                                            <span lang="ja" className="font-jp text-xs text-subtle">
+                                                {place.name_native}
+                                            </span>
+                                        ) : null}
+                                    </td>
+                                    <td className="whitespace-nowrap max-sm:hidden">
+                                        <a
+                                            href={`https://www.openstreetmap.org/?mlat=${place.latitude}&mlon=${place.longitude}#map=16/${place.latitude}/${place.longitude}`}
+                                            target="_blank"
+                                            rel="noreferrer noopener"
+                                            className="font-mono text-xs text-muted tabular-nums hover:text-fg"
+                                        >
+                                            {place.latitude.toFixed(4)}, {place.longitude.toFixed(4)}
+                                        </a>
+                                    </td>
+                                    <td className="k-num">{formatCount(place.stamps_count)}</td>
+                                    <td className="text-right">
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() =>
+                                                router.delete(`/desk/catalogue/${series.slug}/places/${place.id}`, {
+                                                    preserveScroll: true,
+                                                })
+                                            }
+                                        >
+                                            Remove
+                                        </Button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            ) : (
+                <p className="m-0 px-6 py-8 text-center text-sm text-muted">
+                    Wikidata lists no real places for this series yet.
+                </p>
+            )}
+            <p className="m-0 border-t border-line bg-bg-raised px-4 py-3 text-xs text-subtle sm:px-[18px]">
+                Places come from Wikidata’s narrative location (P840). Removing one takes it off this series only, and
+                is recorded in the audit log.
+            </p>
+        </Card>
     );
 }

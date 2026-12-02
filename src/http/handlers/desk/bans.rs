@@ -22,7 +22,7 @@ pub async fn store(
     mut user: User,
     request: ValidRequest<Ban>,
 ) -> laravel::Result<Redirect> {
-    staff.authorize(DeskPolicy::moderate_people, ()).await?;
+    staff.authorize(DeskPolicy::moderate, &user).await?;
 
     if user.id == staff.id {
         return Ok(Redirect::back().with("status", "You can't ban yourself."));
@@ -57,7 +57,7 @@ pub async fn destroy(
     mut user: User,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    staff.authorize(DeskPolicy::moderate_people, ()).await?;
+    staff.authorize(DeskPolicy::moderate, &user).await?;
 
     update!(user {
         banned_at: None::<Timestamp>

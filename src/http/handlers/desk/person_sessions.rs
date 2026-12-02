@@ -13,7 +13,7 @@ pub async fn destroy(
     mut user: User,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    staff.authorize(DeskPolicy::moderate_people, ()).await?;
+    staff.authorize(DeskPolicy::moderate, &user).await?;
 
     let user_id = user.id;
     let sessions = db::query!("DELETE FROM sessions WHERE user_id = {user_id}")

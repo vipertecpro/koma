@@ -172,6 +172,18 @@ AniList, Jikan and Kitsu were left out because their terms forbid this use.
 [docs/06-real-catalogue-and-characters.md](docs/06-real-catalogue-and-characters.md) covers the
 sources, the ranking, the four-step Wikidata import, and the colour taken from each poster.
 
+## 推し, birthdays and pilgrimage
+
+Each fan can choose one 推し (oshi), the character they hold dearest: it heads their home, their
+profile and their fan card, and the character's page counts every fan who chose them. Birthdays
+come from Wikidata and are kept on Japan time, when the official art goes up; on the day, fans wish
+the character a happy birthday together. Real places from each story (Wikidata's narrative
+locations) form a stamp book: the phone measures the distance, and Koma only hears which place was
+stamped, never where the fan is. The app reminds fans of their 推し's birthday and of new episode
+days with notifications the phone sets itself, scans fan cards' QR codes, and can lock behind
+Face ID or a fingerprint.
+[docs/07-oshi-birthdays-and-pilgrimage.md](docs/07-oshi-birthdays-and-pilgrimage.md) explains it.
+
 ## Benchmarks
 
 [`benchmarks/run.sh`](benchmarks/run.sh) builds a release binary, serves it on its own port, warms

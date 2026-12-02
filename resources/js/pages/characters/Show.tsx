@@ -1,24 +1,28 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { Backdrop, Icon, Kanji, Portrait, seriesTheme } from '@koma/ui';
 
+import { BirthdayBand, OshiButton, OshiCount } from '@/components/Bonds';
 import CharacterTile from '@/components/CharacterTile';
 import { ExternalLink, Fact } from '@/components/Facts';
 import Rail from '@/components/Rail';
 import SeriesTile from '@/components/SeriesTile';
 import AppLayout from '@/layouts/AppLayout';
-import type { CharacterCard, CharacterDetail, SeriesCard } from '@/types';
+import type { Bonds, CharacterCard, CharacterDetail, SeriesCard, SharedProps } from '@/types';
 
 interface Props {
     character: CharacterDetail;
     appearances: SeriesCard[];
     costars: CharacterCard[];
+    bonds: Bonds;
 }
 
 /**
  * A character, given the room a title card gives them: the portrait large, their native name set
  * huge behind it, and the page in the colour of the series they are best known from.
  */
-export default function Show({ character, appearances, costars }: Props) {
+export default function Show({ character, appearances, costars, bonds }: Props) {
+    const { auth } = usePage<SharedProps>().props;
+    const signedIn = auth.user !== null;
     const home = appearances[0];
     const colour = home?.theme_colour;
     const paragraphs = (character.biography ?? '').split(/\n+/).filter(Boolean);
@@ -71,16 +75,36 @@ export default function Show({ character, appearances, costars }: Props) {
                                 ) : null}
                             </div>
                             {summary ? <p className="m-0 max-w-[56ch] text-lg text-muted">{summary}</p> : null}
+                            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                                <OshiButton character={character} bonds={bonds} signedIn={signedIn} />
+                                <OshiCount count={bonds.oshi_count} />
+                            </div>
                             <dl className="k-facts max-w-2xl">
                                 <Fact label="Gender" value={character.gender} />
                                 <Fact label="Kind" value={character.kind} />
                                 <Fact label="Affiliation" value={character.affiliation} />
                                 <Fact label="Appears in" value={`${character.series_count} series`} />
+                                <Fact
+                                    label="Birthday"
+                                    value={
+                                        bonds.birthday
+                                            ? bonds.birthday.today
+                                                ? `${bonds.birthday.label} · today`
+                                                : `${bonds.birthday.label} · in ${bonds.birthday.days_until} ${bonds.birthday.days_until === 1 ? 'day' : 'days'}`
+                                            : null
+                                    }
+                                />
                                 <Fact label="Voiced by" value={character.voices.join(', ')} wide />
                             </dl>
                         </div>
                     </div>
                 </section>
+
+                {bonds.birthday?.today ? (
+                    <div className="k-page mb-14">
+                        <BirthdayBand character={character} bonds={bonds} signedIn={signedIn} />
+                    </div>
+                ) : null}
 
                 <div className="k-page grid gap-12 lg:grid-cols-[minmax(0,1fr)_300px]">
                     <section aria-labelledby="biography" className="min-w-0">

@@ -1,7 +1,9 @@
 use std::time::Instant;
 
+use laravel::config::app::Environment;
 use laravel::console::{Console, clap, command};
 
+use crate::seeders::bonds;
 use crate::seeders::bulk::{self, Keep};
 use crate::seeders::catalogue;
 use crate::seeders::fans::{self, Profile};
@@ -40,6 +42,16 @@ pub async fn seed(
     invented: bool,
     console: &mut Console,
 ) -> laravel::Result<()> {
+    // Seeding empties every account and leaves staff accounts with a password anyone can read in
+    // this repository. It belongs on a developer's machine and in tests, never anywhere real.
+    let environment = &laravel::config().app.env;
+    if !matches!(environment, Environment::Local | Environment::Testing) {
+        return Err(laravel::Error::msg(format!(
+            "koma:seed replaces every account, so it only runs with APP_ENV=local or testing (this is {}).",
+            environment.as_str()
+        )));
+    }
+
     let profile = match profile {
         SeedProfile::Dev => Profile::Dev,
         SeedProfile::Showcase => Profile::Showcase,
@@ -61,10 +73,11 @@ pub async fn seed(
     });
     let seeded = catalogue::seed_series(profile.series(), seed, real.as_ref()).await?;
     console.success(format!(
-        "{} series, {} episodes and {} characters in {:.2}s.",
+        "{} series, {} episodes, {} characters and {} real places in {:.2}s.",
         seeded.series,
         seeded.episodes,
         seeded.characters,
+        seeded.places,
         started.elapsed().as_secs_f64()
     ));
 
@@ -91,7 +104,17 @@ pub async fn seed(
         "Watchlist keys rebuilt in {:.2}s.",
         loaded.elapsed().as_secs_f64()
     ));
-    vacuum("series, episodes, characters, character_series, watchlist_entries").await?;
+
+    let started = Instant::now();
+    let bonded = bonds::seed(total, seed).await?;
+    console.success(format!(
+        "{} fans with a 推し, {} birthday wishes for today's birthdays and {} pilgrimage stamps in {:.2}s.",
+        bonded.oshi,
+        bonded.wishes,
+        bonded.stamps,
+        started.elapsed().as_secs_f64()
+    ));
+    vacuum("series, episodes, characters, character_series, watchlist_entries, places, place_stamps, users").await?;
 
     Ok(())
 }

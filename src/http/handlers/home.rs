@@ -2,7 +2,8 @@ use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
 
-use crate::actions::discovery;
+use crate::actions::{birthdays, discovery};
+use crate::http::handlers::characters::{oshi_card, spotlights};
 use crate::http::resources::{PersonSummary, Profile, SeriesCard};
 use crate::models::User;
 
@@ -17,11 +18,14 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         .collect();
     let featured = discovery::featured().await?;
     let cards = |series: Vec<crate::models::Series>| series.iter().map(SeriesCard::from).collect::<Vec<_>>();
+    let today = birthdays::today()?;
 
     Ok(inertia::render(
         "Home",
         props! {
             me => Profile::from(&user),
+            oshi => oshi_card(&user, today).await?,
+            born_today => spotlights(&birthdays::born_today(today, 12).await?).await?,
             suggestions,
             continuing,
             featured => featured.as_ref().map(|series| serde_json::json!({

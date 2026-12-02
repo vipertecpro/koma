@@ -53,6 +53,71 @@ impl DeskPolicy {
     pub async fn edit_catalogue(user: &User) -> laravel::Result<Access> {
         DeskPolicy::holds(user, Permission::CatalogueEdit).await
     }
+
+    /// Suspending, banning, signing out or resetting two-step for `person`. Only someone who
+    /// outranks them may, so nobody can act against their peers, their seniors or themselves.
+    pub async fn moderate(user: &User, person: &User) -> laravel::Result<Access> {
+        let held = DeskPolicy::holds(user, Permission::PeopleModerate).await?;
+
+        if !held.allowed() {
+            return Ok(held);
+        }
+
+        Ok(
+            match permission::rank(user.id).await? > permission::rank(person.id).await? {
+                true => Access::allow(),
+                false => Access::deny(format!("@{} holds a role at or above yours.", person.handle)),
+            },
+        )
+    }
+
+    /// Changing what a role may do. Owners may change any role but their own, which always keeps
+    /// everything; anyone else only the roles below theirs.
+    pub async fn edit_role(user: &User, role: &Role) -> laravel::Result<Access> {
+        let held = DeskPolicy::holds(user, Permission::RolesManage).await?;
+
+        if !held.allowed() {
+            return Ok(held);
+        }
+
+        let mine = permission::rank(user.id).await?;
+
+        Ok(
+            match mine == permission::OWNER || permission::role_rank(&role.slug) < mine {
+                true => Access::allow(),
+                false => Access::deny("You can only change roles below your own."),
+            },
+        )
+    }
+
+    /// Giving `person` a role or taking one away. Only an owner may make or unmake an owner;
+    /// anyone else may hand out roles below their own, to people below them.
+    pub async fn assign_role(user: &User, person: &User, role: &Role) -> laravel::Result<Access> {
+        let held = DeskPolicy::holds(user, Permission::RolesManage).await?;
+
+        if !held.allowed() {
+            return Ok(held);
+        }
+
+        let mine = permission::rank(user.id).await?;
+
+        if mine == permission::OWNER {
+            return Ok(Access::allow());
+        }
+
+        if role.slug == "owner" {
+            return Ok(Access::deny(
+                "Only an owner can make someone an owner, or stop them being one.",
+            ));
+        }
+
+        Ok(
+            match permission::role_rank(&role.slug) < mine && permission::rank(person.id).await? < mine {
+                true => Access::allow(),
+                false => Access::deny("You can only hand out roles below your own, to people below you."),
+            },
+        )
+    }
 }
 
 impl DeskPolicy {

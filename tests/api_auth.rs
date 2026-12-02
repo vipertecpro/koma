@@ -71,3 +71,77 @@ async fn following_works_over_the_api(app: Application) {
 
     app.get("/api/v1/me").await.assert_status(401);
 }
+
+#[laravel::test]
+async fn a_phone_token_stops_working_when_the_fan_is_suspended(app: Application) {
+    let fan = User::factory().create().await.unwrap();
+    let token = app::actions::tokens::issue(&fan, "test phone").await.unwrap();
+    app.get("/api/v1/me").token(&token).await.assert_ok();
+
+    // Even before the Desk revokes anything, a suspended fan's token answers nothing.
+    let fan_id = fan.id;
+    laravel::db::query!("UPDATE users SET suspended_until = now() + interval '3 days' WHERE id = {fan_id}")
+        .update()
+        .await
+        .unwrap();
+    app.get("/api/v1/me").token(&token).await.assert_status(401);
+
+    // The Desk's suspension signs every phone out too, so the token is gone when it ends.
+    let moderator = User::factory().create().await.unwrap();
+    support::grant(&moderator, "moderator").await;
+    app.post(format!("/desk/people/{}/suspension", fan.id))
+        .acting_as(&moderator)
+        .form([("days", "1"), ("reason", "Spoilers")])
+        .await
+        .assert_redirect();
+    let left = laravel::db::query!("SELECT count(*) FROM api_tokens WHERE user_id = {fan_id}")
+        .scalar::<i64>()
+        .await
+        .unwrap();
+    assert_eq!(left, Some(0));
+}
+
+#[laravel::test]
+async fn changing_the_password_signs_every_phone_out(app: Application) {
+    let fan = create!(User::factory() { password: "correct horse battery" })
+        .await
+        .unwrap();
+    let token = app::actions::tokens::issue(&fan, "test phone").await.unwrap();
+
+    app.put("/settings/password")
+        .acting_as(&fan)
+        .form([
+            ("current_password", "correct horse battery"),
+            ("password", "a brand new passphrase"),
+            ("password_confirmation", "a brand new passphrase"),
+        ])
+        .await
+        .assert_redirect();
+
+    app.get("/api/v1/me").token(&token).await.assert_status(401);
+}
+
+#[laravel::test]
+async fn a_token_unused_for_ninety_days_expires_and_use_keeps_it_alive(app: Application) {
+    let fan = User::factory().create().await.unwrap();
+    let token = app::actions::tokens::issue(&fan, "test phone").await.unwrap();
+    let fan_id = fan.id;
+
+    laravel::db::query!("UPDATE api_tokens SET expires_at = now() + interval '1 day' WHERE user_id = {fan_id}")
+        .update()
+        .await
+        .unwrap();
+    app.get("/api/v1/me").token(&token).await.assert_ok();
+    let renewed =
+        laravel::db::query!("SELECT expires_at > now() + interval '89 days' FROM api_tokens WHERE user_id = {fan_id}")
+            .scalar::<bool>()
+            .await
+            .unwrap();
+    assert_eq!(renewed, Some(true));
+
+    laravel::db::query!("UPDATE api_tokens SET expires_at = now() - interval '1 second' WHERE user_id = {fan_id}")
+        .update()
+        .await
+        .unwrap();
+    app.get("/api/v1/me").token(&token).await.assert_status(401);
+}

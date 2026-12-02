@@ -2,6 +2,7 @@ pub mod audit;
 pub mod bans;
 pub mod catalogue;
 pub mod catalogue_episodes;
+pub mod catalogue_places;
 pub mod overview;
 pub mod people;
 pub mod person_sessions;

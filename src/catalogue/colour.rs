@@ -4,7 +4,8 @@
 use image::imageops::FilterType;
 
 pub fn from_image(bytes: &[u8]) -> Option<String> {
-    let image = image::load_from_memory(bytes)
+    // A remote thumbnail is as untrusted as an upload, so it decodes with the same limits.
+    let image = crate::actions::avatars::decode(bytes)
         .ok()?
         .resize_exact(24, 36, FilterType::Triangle)
         .to_rgb8();

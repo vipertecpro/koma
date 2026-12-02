@@ -41,15 +41,21 @@ pub async fn store(form: ValidRequest<SignIn>) -> laravel::Result<Json<serde_jso
     refuse_if_blocked(&user)?;
 
     if user.has_two_factor() {
-        let passed = match (&form.code, &user.two_factor_secret) {
-            (Some(code), Some(secret)) => two_factor::verify(secret, &user.email, code),
-            _ => false,
+        let (account_key, account_limit) = (two_factor::limit_key(user.id), two_factor::limit());
+        rate_limit::check(&account_key, account_limit).await??;
+        let passed = match &form.code {
+            Some(code) => two_factor::accept(&user, code).await?,
+            None => false,
         };
 
         if !passed {
             rate_limit::hit(&key, limit).await?;
+            if form.code.is_some() {
+                rate_limit::hit(&account_key, account_limit).await?;
+            }
             invalid!(code => "Enter the code from your authenticator app.");
         }
+        rate_limit::clear(&account_key).await?;
     }
 
     rate_limit::clear(&key).await?;

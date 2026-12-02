@@ -56,6 +56,11 @@ pub async fn is_following(follower_id: i64, followee_id: i64) -> laravel::Result
 }
 
 async fn adjust_counts(follower_id: i64, followee_id: i64, by: i64) -> laravel::Result<()> {
+    // A follows B while B follows A: lock both fans in id order, so the two transactions can't
+    // each hold one row and wait for the other.
+    db::query!("SELECT id FROM users WHERE id IN ({follower_id}, {followee_id}) ORDER BY id FOR NO KEY UPDATE")
+        .select()
+        .await?;
     db::query!("UPDATE users SET following_count = following_count + {by} WHERE id = {follower_id}")
         .update()
         .await?;

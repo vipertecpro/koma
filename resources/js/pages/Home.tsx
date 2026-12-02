@@ -1,11 +1,12 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Avatar, Backdrop, Button, Icon, Poster, buttonClass, formatName, seriesTheme } from '@koma/ui';
 
+import { BirthdayTile, OshiPanel } from '@/components/Bonds';
 import Rail from '@/components/Rail';
 import SeriesTile from '@/components/SeriesTile';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import AppLayout from '@/layouts/AppLayout';
-import type { Featured, PersonSummary, Profile, SeriesCard } from '@/types';
+import type { CharacterSpotlight, Featured, OshiCard, PersonSummary, Profile, SeriesCard } from '@/types';
 
 interface Props {
     me: Profile;
@@ -15,10 +16,22 @@ interface Props {
     popular: SeriesCard[];
     airing: SeriesCard[];
     top_rated: SeriesCard[];
+    oshi: OshiCard | null;
+    born_today: CharacterSpotlight[];
 }
 
 /** A fan's home: where they left off, today's spotlight, and what everyone is watching. */
-export default function Home({ me, suggestions, continuing, featured, popular, airing, top_rated }: Props) {
+export default function Home({
+    me,
+    suggestions,
+    continuing,
+    featured,
+    popular,
+    airing,
+    top_rated,
+    oshi,
+    born_today,
+}: Props) {
     return (
         <AppLayout>
             <Head title="Home" />
@@ -37,6 +50,12 @@ export default function Home({ me, suggestions, continuing, featured, popular, a
                     Browse series
                 </Link>
             </header>
+
+            {oshi ? (
+                <section className="k-page mt-8">
+                    <OshiPanel oshi={oshi} />
+                </section>
+            ) : null}
 
             {featured ? <Spotlight featured={featured} /> : null}
 
@@ -64,6 +83,22 @@ export default function Home({ me, suggestions, continuing, featured, popular, a
                     </div>
                 </section>
             )}
+
+            {born_today.length ? (
+                <Rail
+                    title={
+                        <>
+                            Born today{' '}
+                            <span className="font-jp text-[0.8em] font-normal text-muted">お誕生日おめでとう</span>
+                        </>
+                    }
+                    className="mt-14"
+                >
+                    {born_today.map((character) => (
+                        <BirthdayTile key={character.slug} character={character} />
+                    ))}
+                </Rail>
+            ) : null}
 
             {airing.length ? (
                 <Rail title="Airing now" href="/series?status=airing" className="mt-14">

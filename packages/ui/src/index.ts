@@ -1,4 +1,6 @@
 export { Avatar, Logomark, Wordmark } from './components/Brand';
+export { FanCard, Hanko, Petals } from './components/Bonds';
+export type { FanCardData } from './components/Bonds';
 export { Button, buttonClass } from './components/Button';
 export type { ButtonSize, ButtonVariant } from './components/Button';
 export { Card, EmptyState } from './components/Card';

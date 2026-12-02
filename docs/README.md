@@ -11,6 +11,8 @@ Read them in order, or jump to what you need. Each chapter points at the exact f
 | [04 Accounts, profiles and The Desk](04-accounts-and-the-desk.md) | Codes, two-step sign-in, follows, tokens, roles, an audit log the app can't rewrite |
 | [05 Series, the watchlist and the spoiler shield](05-series-and-the-spoiler-shield.md) | Exact counters with one upsert, an index per filter, a rule tested on its own |
 | [06 A real catalogue from open data](06-real-catalogue-and-characters.md) | Choosing sources by licence, linking art instead of copying it, Wikidata in four small queries |
+| [07 推し, birthdays and pilgrimage](07-oshi-birthdays-and-pilgrimage.md) | One 推し with exact counts, birthdays on Japan time, a stamp book that never learns where you are, reminders without a push server |
+| [08 Hardening](08-hardening.md) | Tokens that end, two-step codes that work once, a limit on every write, staff rank, a Content Security Policy with a nonce |
 | [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
 | [Security](../security/README.md) | What each scanner checks, and the latest reports |
 | [Mobile](../mobile/README.md) | The NativePHP app and how it shares the design system |

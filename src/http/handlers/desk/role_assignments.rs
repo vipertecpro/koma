@@ -28,6 +28,8 @@ pub async fn store(
         invalid!(handle => format!("Nobody is called @{handle}."));
     };
 
+    staff.authorize(DeskPolicy::assign_role, (&user, &role)).await?;
+
     let (user_id, role_id, granted_by) = (user.id, role.id, staff.id);
     db::query!(
         "INSERT INTO role_user (user_id, role_id, granted_by) VALUES ({user_id}, {role_id}, {granted_by}) \
@@ -47,7 +49,8 @@ pub async fn store(
     Ok(Redirect::back().with("status", format!("@{} is now {}.", user.handle, role.name)))
 }
 
-/// Removes a role from someone. The last owner can't be removed.
+/// Removes a role from someone. The last owner can't be removed: the owners' rows are locked
+/// first, so two owners removing each other at the same moment can't both succeed.
 pub async fn destroy(
     Authenticated(staff): Authenticated<User>,
     Params((role_id, user_id)): Params<(i64, i64)>,
@@ -55,32 +58,43 @@ pub async fn destroy(
 ) -> laravel::Result<Redirect> {
     staff.authorize(DeskPolicy::manage_roles, ()).await?;
 
-    let Some(role) = Role::find(role_id).await? else {
+    let (Some(role), Some(person)) = (Role::find(role_id).await?, User::find(user_id).await?) else {
         return Err(laravel::abort(404));
     };
 
-    if role.slug == "owner" {
-        let owners = db::query!("SELECT count(*) FROM role_user WHERE role_id = {role_id}")
-            .scalar::<i64>()
-            .await?
-            .unwrap_or(0);
+    staff.authorize(DeskPolicy::assign_role, (&person, &role)).await?;
 
-        if owners <= 1 {
-            return Ok(Redirect::back().with("status", "Koma needs at least one owner."));
+    let removed = db::transaction(async |_| {
+        let holders = db::query!("SELECT user_id FROM role_user WHERE role_id = {role_id} ORDER BY user_id FOR UPDATE")
+            .select()
+            .await?;
+
+        if role.slug == "owner" && holders.len() <= 1 {
+            return Ok(None);
         }
-    }
 
-    db::query!("DELETE FROM role_user WHERE role_id = {role_id} AND user_id = {user_id}")
-        .delete()
-        .await?;
-    audit::record(
-        &staff,
-        "role.revoked",
-        ("user", user_id),
-        json!({ "role": role.slug }),
-        Some(&request),
-    )
+        Ok(Some(
+            db::query!("DELETE FROM role_user WHERE role_id = {role_id} AND user_id = {user_id}")
+                .delete()
+                .await?,
+        ))
+    })
     .await?;
 
-    Ok(Redirect::back().with("status", format!("Removed from {}.", role.name)))
+    match removed {
+        None => Ok(Redirect::back().with("status", "Koma needs at least one owner.")),
+        Some(0) => Err(laravel::abort(404)),
+        Some(_) => {
+            audit::record(
+                &staff,
+                "role.revoked",
+                ("user", user_id),
+                json!({ "role": role.slug }),
+                Some(&request),
+            )
+            .await?;
+
+            Ok(Redirect::back().with("status", format!("@{} is no longer {}.", person.handle, role.name)))
+        }
+    }
 }

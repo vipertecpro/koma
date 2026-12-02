@@ -3,11 +3,12 @@ import { Backdrop, Icon, Kanji, Portrait, seriesTheme } from '@koma/ui';
 import type { CSSProperties } from 'react';
 
 import AppShell from '../../components/AppShell';
+import { BirthdayBand, OshiAction } from '../../components/Bonds';
 import CharacterTile from '../../components/CharacterTile';
 import { ExternalLink, Fact, WikipediaCredit } from '../../components/Facts';
 import Rail from '../../components/Rail';
 import SeriesTile from '../../components/SeriesTile';
-import type { CharacterCard, CharacterDetail, SeriesCard } from '../../types';
+import type { Bonds, CharacterCard, CharacterDetail, SeriesCard } from '../../types';
 
 /** Longer native names would set too small to read as an outline, so they go without one. */
 const KANJI_MAX = 8;
@@ -20,10 +21,12 @@ export default function Show({
     character,
     appearances,
     costars,
+    bonds,
 }: {
     character: CharacterDetail;
     appearances: SeriesCard[];
     costars: CharacterCard[];
+    bonds: Bonds;
 }) {
     const home = appearances[0];
     const colour = home?.theme_colour;
@@ -75,14 +78,28 @@ export default function Show({
 
                     {summary ? <p className="lede">{summary}</p> : null}
 
+                    <OshiAction character={character} bonds={bonds} />
+
                     <dl className="k-facts">
                         <Fact label="Gender" value={character.gender} />
                         <Fact label="Kind" value={character.kind} />
                         <Fact label="Affiliation" value={character.affiliation} />
                         <Fact label="Appears in" value={`${character.series_count} series`} />
+                        <Fact
+                            label="Birthday"
+                            value={
+                                bonds.birthday
+                                    ? bonds.birthday.today
+                                        ? `${bonds.birthday.label} · today`
+                                        : `${bonds.birthday.label} · in ${bonds.birthday.days_until} ${bonds.birthday.days_until === 1 ? 'day' : 'days'}`
+                                    : null
+                            }
+                        />
                         <Fact label="Voiced by" value={character.voices.join(', ')} wide />
                     </dl>
                 </section>
+
+                <BirthdayBand character={character} bonds={bonds} />
 
                 <section className="section" aria-labelledby="biography">
                     <h2 id="biography" className="k-eyebrow">

@@ -89,6 +89,58 @@ export interface CharacterDetail extends CharacterCard {
     series_count: number;
 }
 
+/** The series a character is best known from, which gives them their colour. */
+export interface SeriesBrief {
+    slug: string;
+    title: string;
+    title_native: string | null;
+    theme_colour: string | null;
+    cover_url: string | null;
+}
+
+/** A character away from their series' page: a birthday, a fan's 推し. */
+export interface CharacterSpotlight extends CharacterCard {
+    series: SeriesBrief | null;
+    /** "7 December". */
+    birthday: string | null;
+    oshi_count: number;
+}
+
+export interface Birthday {
+    label: string;
+    month: number;
+    day: number;
+    today: boolean;
+    days_until: number;
+}
+
+/** What ties fans to a character. `wishes` is only there on their birthday. */
+export interface Bonds {
+    birthday: Birthday | null;
+    oshi_count: number;
+    is_oshi: boolean;
+    oshi_since: string | null;
+    wishes: { count: number; mine: boolean } | null;
+}
+
+export interface OshiCard {
+    character: CharacterSpotlight;
+    since: string | null;
+    birthday: Birthday | null;
+    wished: boolean;
+}
+
+/** A real place a story is set in, from Wikidata. */
+export interface PlaceLine {
+    id: number;
+    name: string;
+    name_native: string | null;
+    latitude: number;
+    longitude: number;
+    stamps_count: number;
+    stamped: boolean;
+}
+
 /** A series picked for a page's hero, with the synopsis and where it came from. */
 export interface Featured {
     series: SeriesCard;

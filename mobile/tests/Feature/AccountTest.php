@@ -114,6 +114,8 @@ class AccountTest extends TestCase
                 'popular' => [['id' => 2, 'slug' => 'paper-lantern-club', 'title' => 'Paper Lantern Club']],
                 'airing' => [],
                 'top_rated' => [],
+                'oshi' => null,
+                'born_today' => [],
             ]),
         ]);
 

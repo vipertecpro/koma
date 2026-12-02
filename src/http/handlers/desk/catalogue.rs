@@ -115,6 +115,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, series: Series) -> l
             window => series.spoiler_window_days,
             genres => genres::GENRES,
             episodes => episodes.iter().map(crate::http::resources::EpisodeLine::from).collect::<Vec<_>>(),
+            places => crate::actions::pilgrimage::places(series.id, None).await?,
         },
     ))
 }

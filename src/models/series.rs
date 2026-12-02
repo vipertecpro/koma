@@ -68,8 +68,26 @@ pub struct Character {
     pub image_url: Option<String>,
     #[default]
     pub series_count: i32,
+    pub birth_month: Option<i16>,
+    pub birth_day: Option<i16>,
+    /// How many fans have this character as their 推し; changed with users.oshi_id.
+    #[default]
+    pub oshi_count: i32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+/// A real place a story is set in, from Wikidata's "narrative location".
+#[model]
+pub struct Place {
+    pub id: i64,
+    pub wikidata_id: Option<String>,
+    pub name: String,
+    pub name_native: Option<String>,
+    pub latitude: f64,
+    pub longitude: f64,
+    #[default]
+    pub stamps_count: i32,
 }
 
 #[factory(Character)]

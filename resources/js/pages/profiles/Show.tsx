@@ -1,19 +1,26 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Avatar, Button, EmptyState, Icon, buttonClass, formatCount } from '@koma/ui';
+import { Avatar, Button, EmptyState, Hanko, Icon, Portrait, buttonClass, formatCount, seriesTheme } from '@koma/ui';
 
 import VerifiedBadge from '@/components/VerifiedBadge';
 import AppLayout from '@/layouts/AppLayout';
-import type { Profile, SharedProps } from '@/types';
+import type { CharacterSpotlight, Profile, SharedProps } from '@/types';
 
-/** A fan's profile: cover, name, the people around them, and (from milestone 3) their posts. */
+/**
+ * A fan's profile: cover, name, the people around them, the character they hold dearest, and
+ * (from milestone 3) their posts.
+ */
 export default function Show({
     profile,
     following,
     is_self,
+    oshi,
+    stamps,
 }: {
     profile: Profile;
     following: boolean;
     is_self: boolean;
+    oshi: CharacterSpotlight | null;
+    stamps: number;
 }) {
     const { auth } = usePage<SharedProps>().props;
 
@@ -46,6 +53,14 @@ export default function Show({
                         </p>
                     </div>
                     <div className="flex gap-2 sm:pb-2">
+                        <Link
+                            href={`/@${profile.handle}/card`}
+                            className={buttonClass('ghost')}
+                            aria-label={`${profile.name}'s fan card`}
+                        >
+                            <Icon name="qr" size={16} />
+                            Fan card
+                        </Link>
                         {is_self ? (
                             <Link href="/settings/profile" className={buttonClass('secondary')}>
                                 <Icon name="edit" size={16} />
@@ -88,6 +103,13 @@ export default function Show({
                             <b className="k-num font-semibold text-fg">{formatCount(profile.following_count)}</b>{' '}
                             following
                         </Link>
+                        {stamps > 0 ? (
+                            <span className="inline-flex items-center gap-1.5">
+                                <Icon name="mapPin" size={15} />
+                                <b className="k-num font-semibold text-fg">{formatCount(stamps)}</b>{' '}
+                                {stamps === 1 ? 'pilgrimage' : 'pilgrimages'}
+                            </span>
+                        ) : null}
                         <span className="inline-flex items-center gap-1.5">
                             <Icon name="calendar" size={15} />
                             Joined {profile.joined}
@@ -105,6 +127,7 @@ export default function Show({
                             </a>
                         ))}
                     </div>
+                    {oshi ? <Oshi oshi={oshi} name={profile.name.split(' ')[0]} /> : null}
                     {profile.favourite_genres.length ? (
                         <div className="flex flex-wrap gap-1.5">
                             {profile.favourite_genres.map((genre) => (
@@ -138,5 +161,30 @@ export default function Show({
                 </div>
             </div>
         </AppLayout>
+    );
+}
+
+/** The character this fan holds dearest, as a small card in that series' colour. */
+function Oshi({ oshi, name }: { oshi: CharacterSpotlight; name: string }) {
+    return (
+        <Link
+            href={`/characters/${oshi.slug}`}
+            className="k-themed grid w-fit max-w-full grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3.5 rounded-[var(--k-r-lg)] border border-[var(--k-series-line)] bg-[var(--k-series-soft)] py-2 pr-4 pl-2 text-fg no-underline"
+            style={seriesTheme(oshi.series?.theme_colour)}
+        >
+            <Portrait
+                name={oshi.name}
+                native={oshi.name_native}
+                src={oshi.image_url}
+                colour={oshi.series?.theme_colour}
+                className="rounded-[var(--k-r)]"
+            />
+            <span className="grid min-w-0">
+                <span className="k-eyebrow">{name}'s 推し</span>
+                <b className="truncate text-[15px] font-semibold">{oshi.name}</b>
+                {oshi.series ? <span className="truncate text-xs text-muted">{oshi.series.title}</span> : null}
+            </span>
+            <Hanko glyph="推" size={34} />
+        </Link>
     );
 }

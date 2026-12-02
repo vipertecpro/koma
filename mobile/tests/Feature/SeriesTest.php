@@ -248,6 +248,7 @@ class SeriesTest extends TestCase
                 ],
                 'appearances' => [$this->card(1, 'starlight-relay')],
                 'costars' => [$this->character('ren-kudo', 'Ren Kudo')],
+                'bonds' => ['birthday' => null, 'oshi_count' => 0, 'is_oshi' => false, 'oshi_since' => null, 'wishes' => null],
             ]),
         ]);
 
@@ -355,6 +356,9 @@ class SeriesTest extends TestCase
             ],
             'entry' => $entry,
             'covered' => $covered,
+            'places' => [
+                ['id' => 5, 'name' => 'Suga Shrine', 'name_native' => '須賀神社', 'latitude' => 35.6857, 'longitude' => 139.7224, 'stamps_count' => 3, 'stamped' => false],
+            ],
         ];
     }
 }

@@ -7,5 +7,5 @@ mod user;
 pub use api_token::ApiToken;
 pub use audit_log::AuditLog;
 pub use role::{DeskPolicy, Role};
-pub use series::{Character, CharacterFactory, Episode, Series, SeriesFactory};
+pub use series::{Character, CharacterFactory, Episode, Place, Series, SeriesFactory};
 pub use user::{Link, Standing, User, UserFactory, handle_from};

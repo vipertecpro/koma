@@ -85,3 +85,34 @@ pub async fn of(user_id: i64) -> laravel::Result<BTreeSet<Permission>> {
 
     Ok(permissions)
 }
+
+/// The most senior rank, held through the owner role.
+pub const OWNER: u8 = 4;
+
+/// How senior a role is. Staff act only on people ranked below them, so a moderator can't ban an
+/// admin and an admin can't take an owner's role away.
+pub fn role_rank(slug: &str) -> u8 {
+    match slug {
+        "owner" => OWNER,
+        "admin" => 3,
+        "moderator" => 2,
+        _ => 1,
+    }
+}
+
+/// A person's rank: their most senior role's, or 0 for someone who isn't staff.
+pub async fn rank(user_id: i64) -> laravel::Result<u8> {
+    let rows =
+        db::query!("SELECT r.slug FROM role_user ru JOIN roles r ON r.id = ru.role_id WHERE ru.user_id = {user_id}")
+            .select()
+            .await?;
+
+    let mut rank = 0;
+
+    for row in rows {
+        let slug: String = row.try_get(0)?;
+        rank = rank.max(role_rank(&slug));
+    }
+
+    Ok(rank)
+}

@@ -73,7 +73,7 @@ pub async fn update(
     role: Role,
     request: ValidRequest<Grants>,
 ) -> laravel::Result<Redirect> {
-    staff.authorize(DeskPolicy::manage_roles, ()).await?;
+    staff.authorize(DeskPolicy::edit_role, &role).await?;
 
     if role.slug == "owner" {
         return Ok(Redirect::back().with("status", "The owner role always has every permission."));

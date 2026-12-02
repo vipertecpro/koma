@@ -9,10 +9,11 @@ use crate::http::handlers::auth::{
 use crate::http::handlers::desk;
 use crate::http::handlers::settings;
 use crate::http::handlers::{
-    characters, connections, design, episodes, follows, home, landing, onboarding, profiles, series, watched_episodes,
-    watchlist_entries, watchlists,
+    birthday_wishes, characters, connections, design, episodes, fan_cards, follows, home, landing, onboarding, oshi,
+    profiles, series, watched_episodes, watchlist_entries, watchlists,
 };
 use crate::http::middleware::{desk_access, onboarded};
+use crate::http::throttles;
 
 pub fn routes(route: &mut Router) {
     route.get("/", landing::show);
@@ -56,12 +57,32 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).middleware(onboarded).group(|route| {
         route.get("/home", home::show);
 
-        route.put("/series/{series:slug}/watchlist", watchlist_entries::update);
-        route.delete("/series/{series:slug}/watchlist", watchlist_entries::destroy);
-        route.post("/series/{series:slug}/ep/{number}/watched", watched_episodes::store);
+        route
+            .put("/series/{series:slug}/watchlist", watchlist_entries::update)
+            .middleware(throttles::watchlist());
+        route
+            .delete("/series/{series:slug}/watchlist", watchlist_entries::destroy)
+            .middleware(throttles::watchlist());
+        route
+            .post("/series/{series:slug}/ep/{number}/watched", watched_episodes::store)
+            .middleware(throttles::watched());
 
-        route.post("/@{user:handle}/follow", follows::store);
-        route.delete("/@{user:handle}/follow", follows::destroy);
+        route
+            .put("/characters/{character:slug}/oshi", oshi::update)
+            .middleware(throttles::oshi());
+        route
+            .delete("/characters/{character:slug}/oshi", oshi::destroy)
+            .middleware(throttles::oshi());
+        route
+            .post("/characters/{character:slug}/wishes", birthday_wishes::store)
+            .middleware(throttles::wishes());
+
+        route
+            .post("/@{user:handle}/follow", follows::store)
+            .middleware(throttles::follows());
+        route
+            .delete("/@{user:handle}/follow", follows::destroy)
+            .middleware(throttles::follows());
 
         route.prefix("/settings").group(|route| {
             route.get("/profile", settings::profile::edit);
@@ -69,13 +90,25 @@ pub fn routes(route: &mut Router) {
                 .post("/profile", settings::profile::update)
                 .middleware(LimitUploads::megabytes(20));
             route.get("/account", settings::account::edit);
-            route.put("/email", settings::email::update);
-            route.put("/password", settings::password::update);
+            route
+                .put("/email", settings::email::update)
+                .middleware(throttles::account_changes());
+            route
+                .put("/password", settings::password::update)
+                .middleware(throttles::account_changes());
             route.get("/security", settings::security::show);
-            route.post("/two-factor", settings::two_factor::store);
-            route.delete("/two-factor", settings::two_factor::destroy);
-            route.post("/two-factor/confirm", settings::two_factor_confirmations::store);
-            route.post("/recovery-codes", settings::recovery_codes::store);
+            route
+                .post("/two-factor", settings::two_factor::store)
+                .middleware(throttles::account_changes());
+            route
+                .delete("/two-factor", settings::two_factor::destroy)
+                .middleware(throttles::account_changes());
+            route
+                .post("/two-factor/confirm", settings::two_factor_confirmations::store)
+                .middleware(throttles::account_changes());
+            route
+                .post("/recovery-codes", settings::recovery_codes::store)
+                .middleware(throttles::account_changes());
             route.delete("/other-sessions", settings::other_sessions::destroy);
             route.delete("/devices/{id}", settings::devices::destroy);
             route.get("/appearance", settings::appearance::show);
@@ -104,6 +137,10 @@ pub fn routes(route: &mut Router) {
             route.get("/catalogue/{series:slug}", desk::catalogue::edit);
             route.put("/catalogue/{series:slug}", desk::catalogue::update);
             route.post("/catalogue/{series:slug}/episodes", desk::catalogue_episodes::store);
+            route.delete(
+                "/catalogue/{series:slug}/places/{place}",
+                desk::catalogue_places::destroy,
+            );
         });
     });
 
@@ -114,6 +151,7 @@ pub fn routes(route: &mut Router) {
 
     route.get("/@{user:handle}", profiles::show);
     route.get("/@{user:handle}/watchlist", watchlists::show);
+    route.get("/@{user:handle}/card", fan_cards::show);
     route.get("/@{user:handle}/followers", connections::followers);
     route.get("/@{user:handle}/following", connections::following);
 

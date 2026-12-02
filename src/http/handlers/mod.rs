@@ -1,14 +1,17 @@
 pub mod api;
 pub mod auth;
+pub mod birthday_wishes;
 pub mod characters;
 pub mod connections;
 pub mod design;
 pub mod desk;
 pub mod episodes;
+pub mod fan_cards;
 pub mod follows;
 pub mod home;
 pub mod landing;
 pub mod onboarding;
+pub mod oshi;
 pub mod profiles;
 pub mod series;
 pub mod settings;

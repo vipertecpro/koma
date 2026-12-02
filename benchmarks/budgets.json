@@ -49,6 +49,10 @@
         "episode": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "fan_card": {
+            "p95_ms": 60,
+            "min_rps": 1000
         }
     }
 }

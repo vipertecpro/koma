@@ -187,6 +187,7 @@ pub async fn show(Authenticated(viewer): Authenticated<User>, user: User) -> lar
             sessions,
             devices,
             permissions => permission::of(viewer.id).await?,
+            can_moderate => viewer.can(DeskPolicy::moderate, &user).await?,
         },
     ))
 }

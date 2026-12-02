@@ -16,6 +16,8 @@ The app now covers milestones M0 to M2:
   followers and following lists.
 - Series: the catalogue with search, a series page with your watchlist entry and its episodes,
   and an episode page whose discussion stays under the spoiler shield until you've seen it.
+- 推し, birthdays and pilgrimage: make a character your 推し, wish them a happy birthday on the
+  day, see who was born today, stamp the real places a story is set in, and show your fan card.
 
 Every screen except Home and Sign in needs a signed-in fan; guests are sent to Sign in. A tab bar
 at the bottom switches between Home, Series and Me. Each later milestone adds its own mobile
@@ -211,6 +213,30 @@ Things to know:
 
 The app ID is `com.vipertecpro.koma`, the version 0.1.0.
 
+## On the phone itself
+
+Five NativePHP plugins carry the parts only a phone can do. They are listed in
+[`app/Providers/NativeServiceProvider.php`](app/Providers/NativeServiceProvider.php), and
+[docs/07](../docs/07-oshi-birthdays-and-pilgrimage.md) explains the design.
+
+| Plugin | What Koma does with it | Where |
+|---|---|---|
+| Local notifications | The 推し's birthday every year at 9:00, and new episode days | `app/Services/Reminders.php` |
+| Background tasks | `koma:remind` checks for episodes due soon while the app is closed | `routes/console.php` |
+| Geolocation | One GPS fix to measure the distance to a story's places, on the phone | `resources/js/components/Bonds.tsx` |
+| Scanner | Reads a friend's fan card and opens their profile (Koma links only) | `resources/js/components/ScanButton.tsx` |
+| Biometrics | The optional app lock, after ten minutes away | `app/Services/AppLock.php`, `resources/js/pages/Locked.tsx` |
+
+The scanner, location and Face ID answer as events in the web view, through NativePHP's
+JavaScript bridge. `package.json` maps `#nativephp` to the bridge in `vendor/`, and
+[`resources/js/nativephp.d.ts`](resources/js/nativephp.d.ts) types the parts Koma uses. The bridge
+loads on first use, and only inside the app (the shared `native` prop), so a desktop browser never
+runs it: there, the location button uses the browser's own location and the scanner and lock stay
+hidden.
+
+The premium plugins install from NativePHP's plugin repository with your own credentials, which
+Composer keeps in your global `auth.json` (never in this repository).
+
 ## Platform limits
 
 These limits come from NativePHP and the phones themselves. Later milestones design around them.
@@ -223,14 +249,18 @@ These limits come from NativePHP and the phones themselves. Later milestones des
 - Sockets, calls and camera or microphone capture work only while the app is in the foreground.
   The phone suspends them in the background.
 - There are no background uploads, so large uploads have to be chunked and resumable.
-- The iOS Simulator has no camera. Calls need a real device.
+- The iOS Simulator has no camera. Calls and the fan card scanner need a real device.
+- iOS runs background tasks when it chooses (often overnight, never in Low Power Mode), so an
+  episode reminder can be set late on iOS. Android runs them about every six hours.
 
 ## What later milestones add
 
 - M1 and M2 are here: accounts, profiles and follows, then the series catalogue, watchlists and
   the spoiler shield. Editing your profile still happens on the web.
 - M3: the feed and posts, and the episode discussions behind the spoiler shield.
-- M4, messages: chats. Push notifications go through Firebase to both platforms.
+- M3 also brings push notifications through Firebase, for what only a server knows (replies,
+  new followers). The reminders here stay on the phone.
+- M4, messages: chats.
 - M5, calls: iOS calls and the Android camera and microphone plugin.
 - M6 to M10: reels and stories, live streams, clubs, events, the market, search and settings.
   Deep links such as `/p/{id}` and `/@handle` open the app.

@@ -8,6 +8,7 @@ use App\Exceptions\Api\Unreachable;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RedirectIfSignedIn;
 use App\Http\Middleware\RequireSignIn;
+use App\Http\Middleware\RequireUnlock;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'signed-in' => RequireSignIn::class,
             'signed-out' => RedirectIfSignedIn::class,
+            'unlocked' => RequireUnlock::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

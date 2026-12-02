@@ -4,7 +4,7 @@ import '@koma/ui/components.css';
 import '../css/app.css';
 
 import { axiosAdapter } from '@inertiajs/core';
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import axios from 'axios';
 
 void createInertiaApp({
@@ -15,4 +15,17 @@ void createInertiaApp({
     progress: {
         color: 'var(--k-accent)',
     },
+});
+
+// Back from the background after the lock's ten minutes: ask the server for this screen again, so
+// the app lock (if it's on) asks before anything is shown.
+const IDLE_MS = 10 * 60 * 1000;
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        hiddenAt = Date.now();
+    } else if (hiddenAt > 0 && Date.now() - hiddenAt > IDLE_MS) {
+        hiddenAt = 0;
+        router.reload();
+    }
 });

@@ -25,3 +25,5 @@ series_show    GET     /series/{series}                    200
 episode        GET     /series/{series}/ep/1               200
 # The character page: two indexed lookups and a cast query
 character      GET     /characters/{character}             200
+# 推し and pilgrimage: the fan card draws its QR code as SVG on every request
+fan_card       GET     /@demo/card                         200

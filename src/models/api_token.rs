@@ -11,6 +11,6 @@ pub struct ApiToken {
     #[serde(skip)]
     pub token_hash: String,
     pub last_used_at: Option<Timestamp>,
-    pub expires_at: Option<Timestamp>,
+    pub expires_at: Timestamp,
     pub created_at: Timestamp,
 }

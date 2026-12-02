@@ -4,17 +4,18 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::actions::spoilers;
 use crate::actions::watchlist::{self, Status};
+use crate::actions::{pilgrimage, spoilers};
 use crate::http::resources::{EpisodeLine, SeriesCard};
 use crate::models::{Episode, Series, User};
 
 #[laravel::query]
 pub struct Filters {
     #[default]
+    #[validate(max_length(100))]
     q: String,
     #[default = 1]
-    #[validate(min_value(1))]
+    #[validate(min_value(1), max_value(500))]
     page: u32,
 }
 
@@ -74,6 +75,7 @@ pub async fn show(
         "synopsis_url": series.synopsis_url,
         "tags": series.tags.0,
         "cast": cast,
+        "places": pilgrimage::places(series.id, Some(&user)).await?,
         "episodes": episodes.iter().map(EpisodeLine::from).collect::<Vec<_>>(),
         "entry": entry,
         "covered": covered,

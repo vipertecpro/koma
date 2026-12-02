@@ -208,6 +208,7 @@ pub struct Seeded {
     pub series: u64,
     pub episodes: u64,
     pub characters: u64,
+    pub places: u64,
     pub episodes_per_series: Vec<i32>,
 }
 
@@ -215,10 +216,16 @@ pub struct Seeded {
 /// catalogue when `koma:catalogue` has built one, otherwise the invented one.
 pub async fn seed_series(count: u64, seed: u64, real: Option<&Catalogue>) -> laravel::Result<Seeded> {
     let connection = db::default_connection_for::<Postgres>()?;
-    connection
-        .query("TRUNCATE series, characters RESTART IDENTITY CASCADE")
-        .statement()
-        .await?;
+    // A fan's 推し points at a character, so a TRUNCATE ... CASCADE of characters would take
+    // every fan with it. The old ids mean nothing after a reseed anyway: clear them, lift the
+    // key while the catalogue reloads, and put it back after.
+    for statement in [
+        "UPDATE users SET oshi_id = NULL, oshi_since = NULL WHERE oshi_id IS NOT NULL",
+        "ALTER TABLE users DROP CONSTRAINT IF EXISTS users_oshi_id_foreign",
+        "TRUNCATE series, characters, places RESTART IDENTITY CASCADE",
+    ] {
+        connection.query(statement).statement().await?;
+    }
 
     let rows = match real {
         Some(catalogue) => real_rows(catalogue, count),
@@ -239,12 +246,21 @@ pub async fn seed_series(count: u64, seed: u64, real: Option<&Catalogue>) -> lar
         ),
         (
             "COPY characters (id, slug, wikidata_id, name, name_native, summary, biography, biography_url, gender, \
-             kind, affiliation, voices, image_url, series_count, created_at, updated_at) FROM STDIN",
+             kind, affiliation, voices, image_url, series_count, birth_month, birth_day, created_at, updated_at) \
+             FROM STDIN",
             &rows.characters,
         ),
         (
             "COPY character_series (series_id, character_id, position) FROM STDIN",
             &rows.cast,
+        ),
+        (
+            "COPY places (id, wikidata_id, name, name_native, latitude, longitude) FROM STDIN",
+            &rows.places,
+        ),
+        (
+            "COPY place_series (series_id, place_id, position) FROM STDIN",
+            &rows.settings,
         ),
     ] {
         let mut copy = native.copy_in_raw(statement).await?;
@@ -253,7 +269,15 @@ pub async fn seed_series(count: u64, seed: u64, real: Option<&Catalogue>) -> lar
     }
     drop(native);
 
-    for table in ["series", "characters"] {
+    connection
+        .query(
+            "ALTER TABLE users ADD CONSTRAINT users_oshi_id_foreign \
+             FOREIGN KEY (oshi_id) REFERENCES characters (id) ON DELETE SET NULL",
+        )
+        .statement()
+        .await?;
+
+    for table in ["series", "characters", "places"] {
         connection
             .query(db::sqlx::AssertSqlSafe(format!(
                 "SELECT setval(pg_get_serial_sequence('{table}', 'id'), greatest((SELECT max(id) FROM {table}), 1))"
@@ -266,6 +290,7 @@ pub async fn seed_series(count: u64, seed: u64, real: Option<&Catalogue>) -> lar
         series: rows.episodes_per_series.len() as u64,
         episodes: rows.episodes.lines().count() as u64,
         characters: rows.characters.lines().count() as u64,
+        places: rows.places.lines().count() as u64,
         episodes_per_series: rows.episodes_per_series,
     })
 }
@@ -277,6 +302,9 @@ struct Rows {
     episodes: String,
     characters: String,
     cast: String,
+    places: String,
+    /// place_series: which places each series is set in.
+    settings: String,
     episodes_per_series: Vec<i32>,
 }
 
@@ -340,7 +368,7 @@ fn real_rows(catalogue: &Catalogue, count: u64) -> Rows {
         let voices = serde_json::to_string(&character.voices).unwrap_or_else(|_| "[]".into());
         let _ = writeln!(
             rows.characters,
-            "{id}\t{slug}\t{wikidata}\t{name}\t{native}\t{summary}\t{biography}\t{biography_url}\t{gender}\t{kind}\t{affiliation}\t{voices}\t{image}\t{series_count}\t{now}\t{now}",
+            "{id}\t{slug}\t{wikidata}\t{name}\t{native}\t{summary}\t{biography}\t{biography_url}\t{gender}\t{kind}\t{affiliation}\t{voices}\t{image}\t{series_count}\t{month}\t{day}\t{now}\t{now}",
             wikidata = field(&character.wikidata_id),
             name = field(&character.name),
             native = optional(character.name_native.as_deref()),
@@ -364,8 +392,16 @@ fn real_rows(catalogue: &Catalogue, count: u64) -> Rows {
             ),
             voices = field(&voices),
             image = optional(character.image_url.as_deref()),
+            month = character
+                .birthday
+                .map_or_else(|| "\\N".to_owned(), |(month, _)| month.to_string()),
+            day = character
+                .birthday
+                .map_or_else(|| "\\N".to_owned(), |(_, day)| day.to_string()),
         );
     }
+
+    let mut place_ids: HashMap<&str, u64> = HashMap::new();
 
     for (index, record) in records.enumerate() {
         let id = index as u64 + 1;
@@ -419,6 +455,27 @@ fn real_rows(catalogue: &Catalogue, count: u64) -> Rows {
             if let Some(character_id) = character_ids.get(character.as_str()) {
                 let _ = writeln!(rows.cast, "{id}\t{character_id}\t{position}");
             }
+        }
+
+        for (position, place) in record.places.iter().enumerate() {
+            let place_id = match place_ids.get(place.wikidata_id.as_str()) {
+                Some(place_id) => *place_id,
+                None => {
+                    let place_id = place_ids.len() as u64 + 1;
+                    place_ids.insert(&place.wikidata_id, place_id);
+                    let _ = writeln!(
+                        rows.places,
+                        "{place_id}\t{wikidata}\t{name}\t{native}\t{latitude}\t{longitude}",
+                        wikidata = field(&place.wikidata_id),
+                        name = field(&clip(&place.name, 200)),
+                        native = optional(place.name_native.as_deref().map(|name| clip(name, 200)).as_deref()),
+                        latitude = place.latitude,
+                        longitude = place.longitude,
+                    );
+                    place_id
+                }
+            };
+            let _ = writeln!(rows.settings, "{id}\t{place_id}\t{position}");
         }
     }
 

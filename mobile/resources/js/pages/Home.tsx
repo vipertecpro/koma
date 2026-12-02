@@ -3,6 +3,7 @@ import { Avatar, Backdrop, Button, Icon, Kanji, Poster, buttonClass, formatName,
 import { useState } from 'react';
 
 import AppShell from '../components/AppShell';
+import { BirthdayTile, OshiPanel } from '../components/Bonds';
 import Rail from '../components/Rail';
 import SeriesTile from '../components/SeriesTile';
 import type { Discover, Featured, Me } from '../types';
@@ -67,10 +68,12 @@ export default function Home({ api, me, discover }: { api: ApiStatus; me: Me | n
 }
 
 function Shelves({ discover }: { discover: Discover }) {
-    const { featured, continuing, airing, popular, top_rated } = discover;
+    const { featured, continuing, airing, popular, top_rated, oshi, born_today } = discover;
 
     return (
         <>
+            {oshi ? <OshiPanel oshi={oshi} /> : null}
+
             {featured ? <Spotlight featured={featured} /> : null}
 
             {continuing.length ? (
@@ -93,6 +96,21 @@ function Shelves({ discover }: { discover: Discover }) {
                     </Link>
                 </section>
             )}
+
+            {born_today.length ? (
+                <Rail
+                    title={
+                        <>
+                            Born today <span className="kana">お誕生日</span>
+                        </>
+                    }
+                    item="136px"
+                >
+                    {born_today.map((character) => (
+                        <BirthdayTile key={character.slug} character={character} />
+                    ))}
+                </Rail>
+            ) : null}
 
             {airing.length ? (
                 <Rail title="Airing now">

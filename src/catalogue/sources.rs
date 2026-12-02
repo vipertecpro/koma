@@ -576,30 +576,40 @@ pub async fn summaries(dir: &Path, titles: Vec<String>) -> laravel::Result<HashM
     missing.dedup();
 
     for batch in missing.chunks(200) {
-        let fetched: Vec<(String, Option<Summary>)> = stream::iter(batch.iter().cloned())
+        let fetched: Vec<(String, laravel::Result<Option<Summary>>)> = stream::iter(batch.iter().cloned())
             .map(|title| async move {
-                let summary = summary(&title).await.ok().flatten();
+                let summary = summary(&title).await;
                 (title, summary)
             })
-            .buffered(4)
+            .buffered(2)
             .collect()
             .await;
-        all.extend(fetched);
+        // A failed request (rate limited, timed out) is left out, so the next run asks again;
+        // only a real answer, an article or the lack of one, is remembered.
+        all.extend(
+            fetched
+                .into_iter()
+                .filter_map(|(title, summary)| Some((title, summary.ok()?))),
+        );
         save(dir, "wikipedia-summaries.json", &all)?;
     }
 
     Ok(all)
 }
 
+/// The article's summary, `Ok(None)` when Wikipedia has no such article, and an error when the
+/// request failed and should be tried again on a later run.
 async fn summary(title: &str) -> laravel::Result<Option<Summary>> {
-    let response = client::get(format!("{SUMMARY}{title}"))
+    let request = client::get(format!("{SUMMARY}{title}"))
         .header("user-agent", user_agent())
         .accept_json()
-        .retry(2, 2.seconds())
-        .await?;
-    if !response.successful() {
-        return Ok(None);
-    }
+        .retry(4, Backoff::exponential(1.seconds()))
+        .retry_when(|error, _attempt| !matches!(error, client::Error::Status(response) if response.status() == 404));
+    let response = match request.await {
+        Ok(response) => response,
+        Err(client::Error::Status(response)) if response.status() == 404 => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
     let page: Value = response.json()?;
     if page["type"] != "standard" {
         return Ok(None);

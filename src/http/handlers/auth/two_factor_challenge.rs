@@ -2,6 +2,7 @@ use laravel::auth::Auth;
 use laravel::inertia::{self, props};
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::rate_limit;
 use laravel::validation::invalid;
 
 use crate::actions::two_factor;
@@ -32,15 +33,20 @@ pub async fn store(auth: Auth<User>, session: Session, Valid(form): Valid<Challe
         return Ok(redirect!(sessions::create));
     };
 
+    let (key, limit) = (two_factor::limit_key(user.id), two_factor::limit());
+    rate_limit::check(&key, limit).await??;
+
     let passed = match (&form.code, &form.recovery_code) {
-        (Some(code), _) => passes_code(&user, code),
+        (Some(code), _) => two_factor::accept(&user, code).await?,
         (None, Some(recovery)) => use_recovery_code(&mut user, recovery).await?,
         (None, None) => false,
     };
 
     if !passed {
+        rate_limit::hit(&key, limit).await?;
         invalid!(code => "That code didn't work. Check your authenticator app and try again.");
     }
+    rate_limit::clear(&key).await?;
 
     sessions::refuse_if_blocked(&user)?;
 
@@ -50,12 +56,6 @@ pub async fn store(auth: Auth<User>, session: Session, Valid(form): Valid<Challe
     auth.login(&user).remember(remember).await?;
 
     Ok(Redirect::intended(home::show, ()))
-}
-
-fn passes_code(user: &User, code: &str) -> bool {
-    user.two_factor_secret
-        .as_ref()
-        .is_some_and(|secret| two_factor::verify(secret, &user.email, code))
 }
 
 /// A recovery code works once: it's removed as soon as it's used.

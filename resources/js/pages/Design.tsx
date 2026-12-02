@@ -205,7 +205,7 @@ export default function Design({ version }: Props) {
                         <input
                             className="k-input k-input--search"
                             type="search"
-                            placeholder="Search 3,000 series"
+                            placeholder="Search series"
                             aria-label="Search"
                         />
                     </form>

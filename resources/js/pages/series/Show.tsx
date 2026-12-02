@@ -13,13 +13,22 @@ import {
 } from '@koma/ui';
 import { useState } from 'react';
 
+import { PlaceList } from '@/components/Bonds';
 import CharacterTile from '@/components/CharacterTile';
 import { ExternalLink, Fact } from '@/components/Facts';
 import Rail from '@/components/Rail';
 import SeriesTile from '@/components/SeriesTile';
 import WatchlistControl from '@/components/WatchlistControl';
 import AppLayout from '@/layouts/AppLayout';
-import type { CharacterCard, EpisodeLine, PersonSummary, SeriesCard, SharedProps, WatchlistEntry } from '@/types';
+import type {
+    CharacterCard,
+    EpisodeLine,
+    PersonSummary,
+    PlaceLine,
+    SeriesCard,
+    SharedProps,
+    WatchlistEntry,
+} from '@/types';
 
 interface Props {
     series: SeriesCard;
@@ -32,6 +41,7 @@ interface Props {
     similar: SeriesCard[];
     entry: WatchlistEntry | null;
     friends: PersonSummary[];
+    places: PlaceLine[];
 }
 
 const STATUS: Record<SeriesCard['status'], string> = {
@@ -55,6 +65,7 @@ export default function Show({
     similar,
     entry,
     friends,
+    places,
 }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const seen = (number: number) => (entry ? entry.status === 'completed' || entry.progress >= number : false);
@@ -167,6 +178,24 @@ export default function Show({
                         ) : null}
 
                         {cast.length ? <Cast series={series} cast={cast} /> : null}
+
+                        {places.length ? (
+                            <section aria-labelledby="places" className="grid gap-4">
+                                <div className="k-section-head mb-0">
+                                    <h2 id="places">
+                                        Places in the story{' '}
+                                        <span className="font-jp text-[0.8em] font-normal text-muted">聖地巡礼</span>
+                                    </h2>
+                                    <span className="text-xs text-subtle">{places.length} from Wikidata</span>
+                                </div>
+                                <p className="m-0 max-w-[62ch] text-sm text-muted">
+                                    Real places {series.title} is set in. Fans travel to them; in the Koma app you can
+                                    stamp each one when you get there. Your phone works out the distance, and Koma never
+                                    learns where you are.
+                                </p>
+                                <PlaceList places={places} />
+                            </section>
+                        ) : null}
 
                         {friends.length ? (
                             <section aria-labelledby="friends">

@@ -39,9 +39,11 @@ interface Props {
     sessions: number;
     devices: number;
     permissions: string[];
+    /** False for someone at or above the viewer's own rank, and for the viewer themself. */
+    can_moderate: boolean;
 }
 
-export default function Show({ person, roles, history, sessions, devices, permissions }: Props) {
+export default function Show({ person, roles, history, sessions, devices, permissions, can_moderate }: Props) {
     const can = (permission: string) => permissions.includes(permission);
     const base = `/desk/people/${person.id}`;
     const act = (method: 'post' | 'delete', path: string) =>
@@ -182,7 +184,7 @@ export default function Show({ person, roles, history, sessions, devices, permis
                         </Card>
                     ) : null}
 
-                    {can('people.moderate') ? (
+                    {can_moderate ? (
                         <>
                             {person.standing === 'suspended' ? (
                                 <Card title="Suspension">

@@ -1,6 +1,10 @@
 /** Props every page receives from HandleInertiaRequests::share. */
 export interface SharedProps {
     status: string | null;
+    /** Inside the app, where the scanner, location and Face ID / fingerprint answer. */
+    native: boolean;
+    /** The web app's address, which a fan card's QR code points at. */
+    koma_url: string;
     [key: string]: unknown;
 }
 
@@ -86,6 +90,8 @@ export interface SeriesDetail {
     entry: WatchlistEntry | null;
     /** Episode numbers whose discussion stays under the spoiler shield for this fan. */
     covered: number[];
+    /** Real places the story is set in, from Wikidata. */
+    places: PlaceLine[];
 }
 
 /** A character in a cast list or rail. */
@@ -124,6 +130,9 @@ export interface Discover {
     popular: SeriesCard[];
     airing: SeriesCard[];
     top_rated: SeriesCard[];
+    oshi: OshiCard | null;
+    /** Characters whose birthday it is today, in Japan. */
+    born_today: CharacterSpotlight[];
 }
 
 export interface EpisodeLine {
@@ -141,4 +150,57 @@ export interface WatchlistEntry {
     status: WatchStatus;
     progress: number;
     score: number | null;
+}
+
+/** The series a character is best known from, which gives them their colour. */
+export interface SeriesBrief {
+    slug: string;
+    title: string;
+    title_native: string | null;
+    theme_colour: string | null;
+    cover_url: string | null;
+}
+
+/** A character away from their series' page: a birthday, a fan's 推し. */
+export interface CharacterSpotlight extends CharacterCard {
+    series: SeriesBrief | null;
+    /** "7 December". */
+    birthday: string | null;
+    oshi_count: number;
+}
+
+export interface Birthday {
+    label: string;
+    month: number;
+    day: number;
+    today: boolean;
+    days_until: number;
+}
+
+/** What ties fans to a character. `wishes` is only there on their birthday. */
+export interface Bonds {
+    birthday: Birthday | null;
+    oshi_count: number;
+    is_oshi: boolean;
+    oshi_since: string | null;
+    wishes: { count: number; mine: boolean } | null;
+}
+
+/** The fan's 推し, for the top of Home. */
+export interface OshiCard {
+    character: CharacterSpotlight;
+    since: string | null;
+    birthday: Birthday | null;
+    wished: boolean;
+}
+
+/** A real place a story is set in. */
+export interface PlaceLine {
+    id: number;
+    name: string;
+    name_native: string | null;
+    latitude: number;
+    longitude: number;
+    stamps_count: number;
+    stamped: boolean;
 }

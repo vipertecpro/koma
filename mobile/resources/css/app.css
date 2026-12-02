@@ -151,6 +151,8 @@ a {
 
 .shell__main {
     display: grid;
+    /* One column that never grows past the screen: a rail scrolls inside it instead of widening it. */
+    grid-template-columns: minmax(0, 1fr);
     flex: 1;
     align-content: start;
     gap: 28px;
@@ -437,6 +439,7 @@ a {
 
 .themed-page {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 32px;
 }
 
@@ -1210,6 +1213,288 @@ a {
     color: var(--k-text-2);
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * Bonds: the 推し, birthdays, the places of a story, the fan card and the app lock.
+ * ------------------------------------------------------------------------------------------- */
+
+.oshi {
+    display: grid;
+    gap: 10px;
+}
+.oshi__mine {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 10px 10px 12px;
+    border: 1px solid var(--k-series-line, var(--k-line));
+    border-radius: var(--k-r-lg);
+    background: var(--k-series-soft, var(--k-surface));
+}
+.oshi__text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+.oshi__text b {
+    font-size: 15px;
+}
+.oshi__text span {
+    color: var(--k-text-2);
+    font-size: 13px;
+}
+.oshi__count {
+    margin: 0;
+    color: var(--k-text-3);
+    font-size: 13px;
+    text-align: center;
+}
+.oshi__count b {
+    color: var(--k-text);
+    font-weight: 600;
+}
+
+.birthday .k-button {
+    position: relative;
+}
+
+.tile__art {
+    position: relative;
+    display: block;
+}
+.tile__seal {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: color-mix(in oklab, var(--k-bg) 55%, transparent);
+}
+
+.oshi-panel {
+    grid-template-columns: 88px minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    padding: 14px;
+    color: var(--k-text);
+    text-decoration: none;
+}
+.oshi-panel:active {
+    transform: scale(0.99);
+}
+.oshi-panel__art {
+    position: relative;
+    display: block;
+}
+.oshi-panel__art .k-portrait {
+    border-radius: var(--k-r-lg);
+}
+.oshi-panel__seal {
+    position: absolute;
+    right: -8px;
+    bottom: -8px;
+    background: var(--k-surface);
+}
+.oshi-panel__text {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+.oshi-panel__name {
+    overflow: hidden;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.oshi-panel__series {
+    overflow: hidden;
+    color: var(--k-text-2);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.oshi-panel__day {
+    margin-top: 6px;
+    color: var(--k-text-2);
+    font-size: 13px;
+}
+.oshi-panel__day b {
+    font-size: 20px;
+    font-weight: 600;
+}
+.oshi-panel__day[lang='ja'] {
+    font-family: var(--k-font-mincho);
+    font-size: 17px;
+    font-weight: 700;
+}
+.oshi-panel__day small {
+    color: var(--k-text-2);
+    font-family: var(--k-font-sans);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.places {
+    display: grid;
+    gap: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r-lg);
+    background: var(--k-line);
+    list-style: none;
+}
+.place {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: 10px 14px;
+    background: var(--k-surface);
+}
+.place__blank {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border: 1px dashed var(--k-line-strong);
+    border-radius: var(--k-r);
+    color: var(--k-text-3);
+}
+.place__text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+.place__text b {
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.place__text > span {
+    overflow: hidden;
+    color: var(--k-text-3);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.place__end {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.place__undo {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    margin-right: -10px;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--k-text-3);
+    cursor: pointer;
+}
+.place__undo:active {
+    background: var(--k-surface-2);
+}
+.place__undo:focus-visible {
+    outline: none;
+    box-shadow: var(--k-focus);
+}
+.place__distance {
+    color: var(--k-series-ink, var(--k-text-2));
+    font-size: 13px;
+    font-weight: 600;
+}
+.places__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.scan {
+    display: grid;
+    gap: 8px;
+}
+
+.card-link {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    color: var(--k-text-3);
+    text-decoration: none;
+}
+.card-link__icon {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border-radius: var(--k-r);
+    background: var(--k-accent-soft);
+    color: var(--k-accent);
+}
+.card-link__text {
+    display: grid;
+    gap: 2px;
+}
+.card-link__text b {
+    color: var(--k-text);
+    font-size: 15px;
+}
+.card-link__text span {
+    font-size: 13px;
+}
+
+.fancard-page {
+    position: relative;
+    isolation: isolate;
+    justify-items: center;
+    gap: 20px;
+    padding-top: calc(var(--bar) + var(--safe-top) + 16px);
+}
+.fancard-page .k-backdrop {
+    position: fixed;
+}
+.fancard-page .k-fancard {
+    width: min(100%, 340px);
+}
+.fancard-page__eyebrow,
+.fancard-page__hint {
+    margin: 0;
+    text-align: center;
+}
+.fancard-page .scan {
+    width: min(100%, 340px);
+}
+
+.locked {
+    display: grid;
+    min-height: 100dvh;
+    align-content: center;
+    justify-items: center;
+    gap: 18px;
+    padding: calc(var(--safe-top) + 24px) var(--gutter) calc(var(--safe-bottom) + 24px);
+    text-align: center;
+}
+.locked__title {
+    margin: 8px 0 0;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+.locked .k-button {
+    max-width: 340px;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .shell__bar,
     .shell__title,
@@ -1217,4 +1502,13 @@ a {
     .tile .k-portrait {
         transition: none;
     }
+    .oshi-panel:active {
+        transform: none;
+    }
+}
+:root[data-reduced-motion] :is(.shell__bar, .shell__title, .tile .k-poster, .tile .k-portrait) {
+    transition: none;
+}
+:root[data-reduced-motion] .oshi-panel:active {
+    transform: none;
 }

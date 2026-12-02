@@ -1,7 +1,8 @@
 mod support;
 
-use app::models::{Series, User};
+use app::models::{Place, Series, User};
 use laravel::db;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 use support::{grant, series_with_episodes};
 
@@ -26,6 +27,15 @@ async fn anyone_can_browse_the_catalogue(app: Application) {
         .assert_inertia()
         .component("series/Show")
         .equals("episodes.2.number", 3);
+
+    // Out-of-range filters fall back to their defaults, so a deep page or a huge search can't
+    // make the database scan the whole catalogue.
+    app.get("/series?page=100000").await.assert_inertia().equals("page", 1);
+    app.get(format!("/series?q={}", "a".repeat(101)))
+        .await
+        .assert_inertia()
+        .equals("filters.q", "")
+        .equals("series.0.slug", series.slug.as_str());
 
     app.get("/series/no-such-series").await.assert_not_found();
     app.get(format!("/series/{}/ep/9", series.slug))
@@ -176,7 +186,7 @@ async fn watchlists_are_public_on_profiles(app: Application) {
 }
 
 #[laravel::test]
-async fn only_catalogue_editors_can_add_series_and_episodes(app: Application) {
+async fn only_catalogue_editors_can_add_series_and_episodes_and_remove_places(app: Application) {
     let fan = User::factory().create().await.unwrap();
     let moderator = User::factory().create().await.unwrap();
     grant(&moderator, "moderator").await;
@@ -230,4 +240,37 @@ async fn only_catalogue_editors_can_add_series_and_episodes(app: Application) {
             .await
             .unwrap();
     assert_eq!(audited, Some(2));
+
+    let place = create!(Place {
+        name: "Lantern Pier",
+        latitude: 34.69,
+        longitude: 135.19,
+    })
+    .await
+    .unwrap();
+    let place_id = place.id;
+    db::query!("INSERT INTO place_series (series_id, place_id, position) VALUES ({series_id}, {place_id}, 0)")
+        .insert()
+        .await
+        .unwrap();
+    app.get("/desk/catalogue/lantern-harbour")
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .equals("places.0.name", "Lantern Pier");
+    let remove = format!("/desk/catalogue/lantern-harbour/places/{place_id}");
+    app.delete(&remove).acting_as(&moderator).await.assert_forbidden();
+    app.delete(&remove).acting_as(&editor).await.assert_redirect();
+    app.delete(&remove).acting_as(&editor).await.assert_not_found();
+    let listed = db::query!("SELECT count(*) FROM place_series WHERE series_id = {series_id}")
+        .scalar::<i64>()
+        .await
+        .unwrap();
+    assert_eq!(listed, Some(0));
+    let removal =
+        db::query!("SELECT count(*) FROM audit_logs WHERE action = 'place.removed' AND subject_id = {series_id}")
+            .scalar::<i64>()
+            .await
+            .unwrap();
+    assert_eq!(removal, Some(1));
 }

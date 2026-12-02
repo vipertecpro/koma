@@ -3,7 +3,7 @@ use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::actions::{discovery, watchlist};
+use crate::actions::{discovery, pilgrimage, watchlist};
 use crate::http::handlers::characters;
 use crate::http::resources::{EpisodeLine, PersonSummary, SeriesCard};
 use crate::models::{Episode, Series, User};
@@ -12,13 +12,16 @@ use crate::support::genres::GENRES;
 #[laravel::query]
 pub struct Filters {
     #[default]
+    #[validate(max_length(100))]
     q: String,
     #[default]
+    #[validate(max_length(40))]
     genre: String,
     #[default]
+    #[validate(max_length(40))]
     status: String,
     #[default = 1]
-    #[validate(min_value(1))]
+    #[validate(min_value(1), max_value(500))]
     page: u32,
 }
 
@@ -96,6 +99,7 @@ pub async fn show(auth: Auth<User>, series: Series) -> laravel::Result<Page> {
             mal_id => series.mal_id,
             episodes => episodes.iter().map(EpisodeLine::from).collect::<Vec<_>>(),
             cast,
+            places => pilgrimage::places(series.id, viewer.as_ref()).await?,
             similar,
             entry,
             friends,

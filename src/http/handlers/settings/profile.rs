@@ -93,14 +93,23 @@ async fn replace_image(
         return Ok(current);
     }
 
+    // The new picture is stored before the old one goes, so a bad upload never leaves a
+    // profile pointing at a deleted file.
+    let field = kind.field();
+    let replacement = match upload {
+        Some(file) => match avatars::store(user_id, kind, file).await? {
+            Some(path) => Some(path),
+            None => {
+                invalid!(field.to_string() => "That picture couldn't be read. Use a JPEG, PNG or WebP up to 8,192 pixels on a side.")
+            }
+        },
+        None => None,
+    };
     if let Some(old) = current {
         avatars::delete(&old).await?;
     }
 
-    match upload {
-        Some(file) => Ok(Some(avatars::store(user_id, kind, file).await?)),
-        None => Ok(None),
-    }
+    Ok(replacement)
 }
 
 fn parse_links(text: &str) -> laravel::Result<Vec<Link>> {

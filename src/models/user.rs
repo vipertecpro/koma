@@ -30,6 +30,9 @@ pub struct User {
     pub email_verified_at: Option<Timestamp>,
     pub onboarded_at: Option<Timestamp>,
     pub last_seen_at: Option<Timestamp>,
+    /// The character this fan holds dearest, their 推し.
+    pub oshi_id: Option<i64>,
+    pub oshi_since: Option<Timestamp>,
     #[serde(skip)]
     pub suspended_until: Option<Timestamp>,
     #[serde(skip)]

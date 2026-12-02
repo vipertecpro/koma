@@ -3,6 +3,9 @@
     "name": "koma-mobile",
     "private": true,
     "type": "module",
+    "imports": {
+        "#nativephp": "./vendor/nativephp/mobile/resources/dist/native.js"
+    },
     "scripts": {
         "build": "vite build",
         "dev": "vite",

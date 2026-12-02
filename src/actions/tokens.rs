@@ -3,9 +3,13 @@
 
 use laravel::db;
 use laravel::model::create;
+use laravel::prelude::*;
 use sha2::{Digest, Sha256};
 
 use crate::models::{ApiToken, User};
+
+/// A token unused this long stops working; every use moves the date on (see `http::guards`).
+const IDLE_DAYS: i64 = 90;
 
 /// Issues a token named after the device, returning the plain text to hand to the client.
 pub async fn issue(user: &User, device: &str) -> laravel::Result<String> {
@@ -15,6 +19,7 @@ pub async fn issue(user: &User, device: &str) -> laravel::Result<String> {
         user_id: user.id,
         name: device.chars().take(100).collect::<String>(),
         token_hash: hash(&plain),
+        expires_at: laravel::now().timestamp() + (IDLE_DAYS * 24).hours(),
     })
     .await?;
 
@@ -23,6 +28,15 @@ pub async fn issue(user: &User, device: &str) -> laravel::Result<String> {
 
 pub fn hash(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
+}
+
+/// Signs every phone out: after a password change or reset, a suspension or a ban.
+pub async fn revoke_all(user_id: i64) -> laravel::Result<()> {
+    db::query!("DELETE FROM api_tokens WHERE user_id = {user_id}")
+        .delete()
+        .await?;
+
+    Ok(())
 }
 
 pub async fn revoke(token: &str) -> laravel::Result<()> {

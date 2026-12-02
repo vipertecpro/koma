@@ -1,10 +1,15 @@
+pub mod birthday_wishes;
 pub mod characters;
 pub mod connections;
 pub mod discover;
+pub mod fan_cards;
 pub mod follows;
 pub mod health;
 pub mod me;
 pub mod meta;
+pub mod oshi;
+pub mod place_stamps;
 pub mod profiles;
 pub mod series;
 pub mod tokens;
+pub mod upcoming;

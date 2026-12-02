@@ -13,7 +13,7 @@ pub async fn store(
     mut user: User,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    staff.authorize(DeskPolicy::moderate_people, ()).await?;
+    staff.authorize(DeskPolicy::moderate, &user).await?;
 
     update!(user {
         two_factor_secret: None::<String>,

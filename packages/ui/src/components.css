@@ -922,6 +922,8 @@ a:focus-visible > .k-poster img {
     display: block;
     overflow: hidden;
     isolation: isolate;
+    /* The lettering is sized by the portrait's width; its height is always 4/3 of that. */
+    container-type: inline-size;
     aspect-ratio: 3 / 4;
     border-radius: var(--k-r);
     background:
@@ -970,20 +972,19 @@ a:focus-visible > .k-portrait img {
     inset: 0;
     display: grid;
     place-items: center;
-    container-type: size;
     font-family: var(--k-font-mincho);
     font-weight: 800;
     line-height: 1.02;
     color: color-mix(in oklab, var(--k-series, var(--k-accent)) 55%, white);
     writing-mode: vertical-rl;
     text-shadow: 0 2px 24px color-mix(in oklab, var(--k-series, var(--k-accent)) 50%, transparent);
-    font-size: 30cqh;
+    font-size: 40cqw;
 }
 .k-portrait__glyphs[data-count='3'] {
-    font-size: 25cqh;
+    font-size: 33cqw;
 }
 .k-portrait__glyphs[data-count='4'] {
-    font-size: 20cqh;
+    font-size: 26cqw;
 }
 .k-portrait__glyphs[data-latin='true'] {
     font-family: var(--k-font-sans);
@@ -1050,6 +1051,337 @@ a:focus-visible > .k-portrait img {
     -webkit-line-clamp: 6;
 }
 
+/* ---------- Bonds: the hanko seal, birthdays, the fan card ---------- */
+
+/* A vermilion seal, pressed slightly off-straight the way a hand presses one. */
+.k-hanko {
+    --k-hanko-size: 44px;
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--k-hanko-size);
+    height: var(--k-hanko-size);
+    color: var(--k-shu);
+    font-family: var(--k-font-mincho);
+    font-size: calc(var(--k-hanko-size) * 0.5);
+    font-weight: 800;
+    line-height: 1;
+    border: max(1.5px, calc(var(--k-hanko-size) * 0.05)) solid currentColor;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 calc(var(--k-hanko-size) * 0.05) color-mix(in oklab, currentColor 14%, transparent);
+    transform: rotate(-9deg);
+    user-select: none;
+}
+.k-hanko::after {
+    /* Ink never lands evenly: a faint mottle over the seal. */
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(var(--k-bg) 0.6px, transparent 1.1px) 0 0 / 5px 5px;
+    opacity: 0.35;
+    pointer-events: none;
+}
+.k-hanko--square {
+    border-radius: calc(var(--k-hanko-size) * 0.16);
+}
+.k-hanko[data-fresh] {
+    animation: k-hanko-press 520ms var(--k-ease-out) both;
+}
+@keyframes k-hanko-press {
+    0% {
+        opacity: 0;
+        transform: rotate(-9deg) scale(1.9);
+    }
+    55% {
+        opacity: 1;
+        transform: rotate(-9deg) scale(0.9);
+    }
+    100% {
+        transform: rotate(-9deg) scale(1);
+    }
+}
+
+/* The petals behind a birthday. */
+.k-petals {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+}
+.k-petals i {
+    position: absolute;
+    top: -16px;
+    left: var(--x);
+    width: var(--size);
+    height: calc(var(--size) * 0.78);
+    background: color-mix(in oklab, var(--k-series, var(--k-accent)) 70%, white);
+    border-radius: 80% 0 80% 0;
+    opacity: 0.55;
+    animation: k-petal-fall var(--duration) linear var(--delay) infinite;
+}
+@keyframes k-petal-fall {
+    to {
+        transform: translate3d(var(--drift), 420px, 0) rotate(560deg);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .k-petals {
+        display: none;
+    }
+}
+:root[data-reduced-motion] .k-petals {
+    display: none;
+}
+
+/* A birthday, on a character's page and on the home of the fans who hold them dearest. */
+.k-birthday {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    gap: 14px;
+    padding: 20px;
+    overflow: hidden;
+    border: 1px solid var(--k-series-line, var(--k-line));
+    border-radius: var(--k-r-xl);
+    background:
+        radial-gradient(120% 140% at 100% 0%, var(--k-series-soft, var(--k-accent-soft)), transparent 62%),
+        var(--k-surface);
+}
+.k-birthday__greeting {
+    margin: 0;
+    color: var(--k-series-ink, var(--k-accent));
+    font-family: var(--k-font-mincho);
+    font-size: clamp(22px, 3vw, 30px);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+.k-birthday__line {
+    margin: 0;
+    color: var(--k-text-2);
+}
+.k-birthday__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+/* The fan card: a trading card, 63 by 88 like the ones fans collect. */
+.k-fancard {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-rows: auto 1fr auto auto auto;
+    gap: 14px;
+    width: 100%;
+    max-width: 380px;
+    aspect-ratio: 63 / 88;
+    padding: 16px;
+    overflow: hidden;
+    color: var(--k-text);
+    border: 1px solid var(--k-series-line, var(--k-line-strong));
+    border-radius: 22px;
+    background:
+        radial-gradient(130% 80% at 50% 0%, var(--k-series-soft, var(--k-accent-soft)), transparent 70%),
+        linear-gradient(to bottom, var(--k-surface-2), var(--k-surface));
+    box-shadow: var(--k-shadow-pop);
+}
+.k-fancard__foil {
+    /* The holo foil: a sheen that sweeps across, as a rare card catches the light. */
+    position: absolute;
+    inset: -40%;
+    z-index: 2;
+    background: linear-gradient(
+        115deg,
+        transparent 38%,
+        color-mix(in oklab, var(--k-series, var(--k-accent)) 22%, transparent) 46%,
+        rgb(255 255 255 / 0.14) 50%,
+        color-mix(in oklab, var(--k-series, var(--k-accent)) 18%, transparent) 54%,
+        transparent 62%
+    );
+    mix-blend-mode: screen;
+    pointer-events: none;
+    animation: k-foil 7s var(--k-ease) infinite;
+}
+@keyframes k-foil {
+    0%,
+    100% {
+        transform: translateX(-30%);
+    }
+    50% {
+        transform: translateX(30%);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .k-fancard__foil {
+        display: none;
+    }
+}
+:root[data-reduced-motion] .k-fancard__foil {
+    display: none;
+}
+.k-fancard__top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+}
+.k-fancard__kind {
+    color: var(--k-text-3);
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+.k-fancard__number {
+    margin-left: auto;
+    color: var(--k-series-ink, var(--k-text-2));
+}
+.k-fancard__art {
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 14px;
+}
+.k-fancard__art .k-portrait {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    border-radius: 14px;
+}
+.k-fancard__oshi {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    background: color-mix(in oklab, var(--k-bg) 72%, transparent);
+    border-radius: 12px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+.k-fancard__oshi > span:last-child {
+    display: grid;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.25;
+}
+.k-fancard__oshi b,
+.k-fancard__oshi small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.k-fancard__oshi small {
+    color: var(--k-text-2);
+    font-size: 11.5px;
+}
+.k-fancard__empty {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 6px;
+    height: 100%;
+    color: var(--k-text-3);
+    font-size: 13px;
+    background: var(--k-surface-3);
+}
+.k-fancard__empty-glyph {
+    color: transparent;
+    font-family: var(--k-font-mincho);
+    font-size: 88px;
+    line-height: 1;
+    -webkit-text-stroke: 1px var(--k-line-strong);
+}
+.k-fancard__who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.k-fancard__who > span:last-child {
+    display: grid;
+    min-width: 0;
+}
+.k-fancard__name {
+    overflow: hidden;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.k-fancard__who small {
+    color: var(--k-text-3);
+    font-size: 12px;
+}
+.k-fancard__stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin: 0;
+    border-top: 1px solid var(--k-line);
+    border-bottom: 1px solid var(--k-line);
+}
+.k-fancard__stats div {
+    display: grid;
+    gap: 2px;
+    padding: 8px 0;
+    text-align: center;
+}
+.k-fancard__stats div + div {
+    border-left: 1px solid var(--k-line);
+}
+.k-fancard__stats dt {
+    color: var(--k-text-3);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.k-fancard__stats dd {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+}
+.k-fancard__foot {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.k-fancard__qr {
+    display: block;
+    flex: none;
+    width: 76px;
+    height: 76px;
+    padding: 4px;
+    background: #fff;
+    border-radius: 10px;
+}
+.k-fancard__qr svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.k-fancard__scan {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    font-size: 13px;
+}
+.k-fancard__scan small {
+    overflow: hidden;
+    color: var(--k-text-3);
+    font-family: var(--k-font-mono);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The system setting, or Koma's own "Reduce motion" choice in Appearance settings. */
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -1058,4 +1390,11 @@ a:focus-visible > .k-portrait img {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
     }
+}
+:root[data-reduced-motion] *,
+:root[data-reduced-motion] *::before,
+:root[data-reduced-motion] *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
 }

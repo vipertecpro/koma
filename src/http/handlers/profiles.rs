@@ -1,7 +1,8 @@
 use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
 
-use crate::actions::follows;
+use crate::actions::{follows, oshi, pilgrimage};
+use crate::http::handlers::characters::spotlights;
 use crate::http::resources::Profile;
 use crate::models::{Standing, User};
 
@@ -22,6 +23,11 @@ pub async fn show(auth: Auth<User>, user: User) -> laravel::Result<Page> {
         "profiles/Show",
         props! {
             profile => Profile::from(&user),
+            oshi => match oshi::of(&user).await? {
+                Some(character) => spotlights(&[character]).await?.into_iter().next(),
+                None => None,
+            },
+            stamps => pilgrimage::stamps(user.id).await?,
             following,
             is_self,
         },

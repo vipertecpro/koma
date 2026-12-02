@@ -7,7 +7,7 @@
         <meta name="theme-color" content="#eeefea" media="(prefers-color-scheme: light)">
         <meta name="theme-color" content="#121216" media="(prefers-color-scheme: dark)">
 
-        <script>
+        <script nonce="{{ csp_nonce() }}">
             try {
                 const theme = localStorage.getItem('koma.theme');
                 if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;

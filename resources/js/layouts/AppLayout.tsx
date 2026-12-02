@@ -70,7 +70,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             id="global-search"
                             name="q"
                             type="search"
-                            placeholder="Search 3,000 series"
+                            placeholder="Search series"
                             className="k-input k-input--search h-9 text-sm"
                         />
                     </form>

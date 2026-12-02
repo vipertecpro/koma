@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\Api\ApiFailed;
 use App\Exceptions\Api\InvalidInput;
+use App\Services\AppLock;
 use App\Services\KomaApi;
+use App\Services\Reminders;
 use App\Services\TokenStore;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -61,7 +63,7 @@ class SessionController extends Controller
         return redirect()->intended(route('me'));
     }
 
-    public function destroy(Request $request, KomaApi $api, TokenStore $tokens): RedirectResponse
+    public function destroy(Request $request, KomaApi $api, TokenStore $tokens, AppLock $lock, Reminders $reminders): RedirectResponse
     {
         try {
             $api->signOut();
@@ -71,6 +73,9 @@ class SessionController extends Controller
         }
 
         $tokens->forget();
+        // The next fan to sign in on this phone starts without this one's lock or reminders.
+        $lock->forget();
+        $reminders->oshi(null, null);
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 

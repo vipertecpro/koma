@@ -183,7 +183,9 @@ class KomaApi
      * whose discussion stays under the spoiler shield for them. The synopsis comes from Wikipedia
      * when synopsis_url is set, so the screen credits it.
      *
-     * @return array{series: array<string, mixed>, synopsis: string|null, synopsis_url: string|null, tags: list<string>, cast: list<array<string, mixed>>, episodes: list<array<string, mixed>>, entry: array<string, mixed>|null, covered: list<int>}
+     * The real places the story is set in come too, with whether the fan has stamped each one.
+     *
+     * @return array{series: array<string, mixed>, synopsis: string|null, synopsis_url: string|null, tags: list<string>, cast: list<array<string, mixed>>, episodes: list<array<string, mixed>>, entry: array<string, mixed>|null, covered: list<int>, places: list<array<string, mixed>>}
      */
     public function series(string $slug): array
     {
@@ -198,14 +200,16 @@ class KomaApi
             'episodes' => $this->records($body, 'episodes'),
             'entry' => is_array($body['entry'] ?? null) ? $body['entry'] : null,
             'covered' => array_values(array_map('intval', array_filter($this->expectArray($body, 'covered'), 'is_numeric'))),
+            'places' => $this->records($body, 'places'),
         ];
     }
 
     /**
      * A character, the series they appear in (best known first), and the rest of the cast of
-     * that first series. The biography comes from Wikipedia when biography_url is set.
+     * that first series. The biography comes from Wikipedia when biography_url is set. Bonds are
+     * what ties fans to them: their birthday, how many hold them as their 推し, and whether this fan does.
      *
-     * @return array{character: array<string, mixed>, appearances: list<array<string, mixed>>, costars: list<array<string, mixed>>}
+     * @return array{character: array<string, mixed>, appearances: list<array<string, mixed>>, costars: list<array<string, mixed>>, bonds: array<string, mixed>}
      */
     public function character(string $slug): array
     {
@@ -215,14 +219,104 @@ class KomaApi
             'character' => $this->expectArray($body, 'character'),
             'appearances' => $this->records($body, 'appearances'),
             'costars' => $this->records($body, 'costars'),
+            'bonds' => $this->expectArray($body, 'bonds'),
         ];
     }
 
     /**
-     * What the home screen shows, in one request: today's featured series, where the fan left
-     * off, and the rails everyone sees.
+     * Makes the character the fan's 推し (one at a time: the last one is let go).
      *
-     * @return array{featured: array{series: array<string, mixed>, synopsis: string|null, synopsis_url: string|null}|null, continuing: list<array{series: array<string, mixed>, progress: int}>, popular: list<array<string, mixed>>, airing: list<array<string, mixed>>, top_rated: list<array<string, mixed>>}
+     * @return array{character: array<string, mixed>, bonds: array<string, mixed>}
+     */
+    public function chooseOshi(string $slug): array
+    {
+        return $this->bonds(fn () => $this->authorized()->put($this->characterPath($slug, 'oshi')));
+    }
+
+    /** @return array{character: array<string, mixed>, bonds: array<string, mixed>} */
+    public function releaseOshi(string $slug): array
+    {
+        return $this->bonds(fn () => $this->authorized()->delete($this->characterPath($slug, 'oshi')));
+    }
+
+    /**
+     * Wishes the character a happy birthday. Only on the day, in Japan; any other day is an
+     * InvalidInput with a "character" error.
+     *
+     * @return array{character: array<string, mixed>, bonds: array<string, mixed>}
+     */
+    public function wish(string $slug): array
+    {
+        return $this->bonds(fn () => $this->authorized()->post($this->characterPath($slug, 'wishes')));
+    }
+
+    /**
+     * Stamps a real place in the fan's pilgrimage book. Only the place goes to the server: the
+     * phone decides whether the fan is there.
+     *
+     * @return array{stamped: bool, stamps_count: int}
+     */
+    public function stamp(int $place): array
+    {
+        $body = $this->json(fn () => $this->authorized()->post("/api/v1/places/{$place}/stamps"));
+
+        return ['stamped' => (bool) ($body['stamped'] ?? false), 'stamps_count' => (int) ($body['stamps_count'] ?? 0)];
+    }
+
+    /**
+     * Takes a stamp back out of the fan's book.
+     *
+     * @return array{stamped: bool, stamps_count: int}
+     */
+    public function unstamp(int $place): array
+    {
+        $body = $this->json(fn () => $this->authorized()->delete("/api/v1/places/{$place}/stamps"));
+
+        return ['stamped' => (bool) ($body['stamped'] ?? false), 'stamps_count' => (int) ($body['stamps_count'] ?? 0)];
+    }
+
+    /**
+     * The fan's own card: their 推し, their numbers, and a QR code (SVG) of their profile URL.
+     *
+     * @return array<string, mixed>
+     */
+    public function card(): array
+    {
+        return $this->expectArray($this->json(fn () => $this->authorized()->get('/api/v1/me/card')), 'card');
+    }
+
+    /**
+     * The next episode of each airing series the fan watches or plans to, soonest first, with
+     * when it's expected (Unix seconds). For the episode-day reminders.
+     *
+     * @return list<array{series: array{slug: string, title: string}, number: int, expected_at: int}>
+     */
+    public function upcoming(): array
+    {
+        $upcoming = [];
+
+        foreach ($this->records($this->json(fn () => $this->authorized()->get('/api/v1/me/upcoming')), 'upcoming') as $item) {
+            $series = is_array($item['series'] ?? null) ? $item['series'] : [];
+
+            if (! is_string($series['slug'] ?? null) || ! is_numeric($item['number'] ?? null) || ! is_numeric($item['expected_at'] ?? null)) {
+                continue;
+            }
+
+            $upcoming[] = [
+                'series' => ['slug' => $series['slug'], 'title' => (string) ($series['title'] ?? $series['slug'])],
+                'number' => (int) $item['number'],
+                'expected_at' => (int) $item['expected_at'],
+            ];
+        }
+
+        return $upcoming;
+    }
+
+    /**
+     * What the home screen shows, in one request: today's featured series, where the fan left
+     * off, the rails everyone sees, their 推し, and the characters whose birthday it is in Japan.
+     *
+     * @return array{featured: array{series: array<string, mixed>, synopsis: string|null, synopsis_url: string|null}|null, continuing: list<array{series: array<string, mixed>, progress: int}>, popular: list<array<string, mixed>>, airing: list<array<string, mixed>>, top_rated: list<array<string, mixed>>, oshi: array<string, mixed>|null, born_today: list<array<string, mixed>>}
      */
     public function discover(): array
     {
@@ -242,6 +336,8 @@ class KomaApi
             'popular' => $this->records($body, 'popular'),
             'airing' => $this->records($body, 'airing'),
             'top_rated' => $this->records($body, 'top_rated'),
+            'oshi' => is_array($body['oshi'] ?? null) ? $body['oshi'] : null,
+            'born_today' => $this->records($body, 'born_today'),
         ];
     }
 
@@ -443,9 +539,20 @@ class KomaApi
         return '/api/v1/series/'.rawurlencode($slug).($sub ? "/{$sub}" : '');
     }
 
-    private function characterPath(string $slug): string
+    private function characterPath(string $slug, ?string $sub = null): string
     {
-        return '/api/v1/characters/'.rawurlencode($slug);
+        return '/api/v1/characters/'.rawurlencode($slug).($sub ? "/{$sub}" : '');
+    }
+
+    /**
+     * @param  Closure(): Response  $call
+     * @return array{character: array<string, mixed>, bonds: array<string, mixed>}
+     */
+    private function bonds(Closure $call): array
+    {
+        $body = $this->json($call);
+
+        return ['character' => $this->expectArray($body, 'character'), 'bonds' => $this->expectArray($body, 'bonds')];
     }
 
     private function baseUrl(): string

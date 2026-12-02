@@ -2,14 +2,18 @@
 
 namespace Tests;
 
+use App\Services\Reminders;
 use App\Services\TokenStore;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
+use Tests\Fakes\FakeReminders;
 use Tests\Fakes\FakeTokenStore;
 
 abstract class TestCase extends BaseTestCase
 {
     protected FakeTokenStore $tokens;
+
+    protected FakeReminders $reminders;
 
     protected function setUp(): void
     {
@@ -26,6 +30,7 @@ abstract class TestCase extends BaseTestCase
 
         // Signed out, with the token kept in memory. signIn() hands one over.
         $this->app->instance(TokenStore::class, $this->tokens = new FakeTokenStore);
+        $this->app->instance(Reminders::class, $this->reminders = new FakeReminders);
     }
 
     /** Acts as a fan whose device holds this API token. */

@@ -87,6 +87,24 @@ async fn editing_a_profile_resizes_the_photo_and_saves_links(app: Application) {
 }
 
 #[laravel::test]
+async fn a_picture_declaring_a_huge_size_is_refused_before_it_is_decoded(app: Application) {
+    let disk = storage::fake("public").unwrap();
+    let user = User::factory().create().await.unwrap();
+
+    // 74 bytes on disk that claim to be 30,000 by 30,000 pixels: decoded, it would take 2.7 GB.
+    app.post("/settings/profile")
+        .acting_as(&user)
+        .attach("avatar", Attachment::from_path("tests/fixtures/huge-header.png"))
+        .form([("name", "Meera Pillai"), ("handle", "meera.draws")])
+        .await
+        .assert_invalid(&["avatar"]);
+
+    let user = User::find(user.id).await.unwrap().unwrap();
+    assert!(user.avatar_path.is_none());
+    disk.assert_missing("avatars").await;
+}
+
+#[laravel::test]
 async fn links_must_be_web_addresses(app: Application) {
     let user = User::factory().create().await.unwrap();
 

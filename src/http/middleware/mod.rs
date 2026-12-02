@@ -1,23 +1,89 @@
 mod handle_inertia_requests;
 
 use laravel::auth::Auth;
+use laravel::config::app::Environment;
 use laravel::db;
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
+use laravel::view;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
 
 use crate::models::{DeskPolicy, Standing, User};
 
-/// The framework already sends X-Frame-Options and X-Content-Type-Options. These close the next
-/// gaps; the full Content Security Policy arrives with the security milestone...
+/// Where artwork is hotlinked from: posters from MyAnimeList's CDN, character pictures from
+/// Wikipedia's lead images. Avatars and covers people upload are served by Koma itself.
+const IMAGE_HOSTS: &str = "https://cdn.myanimelist.net https://upload.wikimedia.org https://thumb.wikimedia.org";
+
+/// The framework already sends X-Frame-Options and X-Content-Type-Options. This adds a strict
+/// Content Security Policy: scripts run only with this response's nonce (and what they load),
+/// so injected markup can't run code; nothing may frame Koma; forms post only to Koma. In
+/// production, browsers are also told to use HTTPS for a year.
 #[middleware]
 pub async fn security_headers(request: Request, next: Next) -> Response {
-    next.run(request)
+    let nonce = laravel::str::random(32);
+    view::use_csp_nonce(&nonce);
+
+    // Locally the policy only reports: Herd injects its own debugging scripts into every page, and
+    // the console still lists anything Koma itself would break. Tests and servers enforce it.
+    let header = match laravel::config().app.env == Environment::Local {
+        true => "content-security-policy-report-only",
+        false => "content-security-policy",
+    };
+
+    let response = next
+        .run(request)
         .await
+        .with_header(header, content_security_policy(&nonce))
         .with_header("referrer-policy", "strict-origin-when-cross-origin")
         .with_header("permissions-policy", "camera=(self), microphone=(self), geolocation=()")
-        .with_header("cross-origin-opener-policy", "same-origin")
+        .with_header("cross-origin-opener-policy", "same-origin");
+
+    match laravel::config().app.env.is_production() {
+        true => response.with_header("strict-transport-security", "max-age=31536000; includeSubDomains"),
+        false => response,
+    }
+}
+
+fn content_security_policy(nonce: &str) -> String {
+    // While Vite's dev server runs locally, the page also loads styles and fonts from it, and hot
+    // updates over its WebSocket.
+    let (dev, socket) = match dev_server() {
+        Some(origin) => (
+            format!(" {origin}"),
+            format!(" {origin} {}", origin.replacen("http", "ws", 1)),
+        ),
+        None => (String::new(), String::new()),
+    };
+
+    [
+        "default-src 'self'".to_owned(),
+        format!("script-src 'nonce-{nonce}' 'strict-dynamic'"),
+        // React sets style attributes (each series' own colours), which only 'unsafe-inline' allows.
+        format!("style-src 'self' 'unsafe-inline'{dev}"),
+        format!("img-src 'self' data: blob: {IMAGE_HOSTS}{dev}"),
+        format!("font-src 'self'{dev}"),
+        format!("connect-src 'self'{socket}"),
+        // Official trailers and free episodes play in YouTube's own player (privacy-enhanced mode).
+        "frame-src https://www.youtube-nocookie.com".to_owned(),
+        "frame-ancestors 'none'".to_owned(),
+        "form-action 'self'".to_owned(),
+        "base-uri 'none'".to_owned(),
+        "object-src 'none'".to_owned(),
+    ]
+    .join("; ")
+}
+
+/// The dev server's origin, from the file Vite writes while it runs. Only ever read locally.
+fn dev_server() -> Option<String> {
+    if laravel::config().app.env != Environment::Local {
+        return None;
+    }
+
+    let url = std::fs::read_to_string("public/hot").ok()?;
+    let url = url.trim().trim_end_matches('/');
+
+    (url.starts_with("http://") || url.starts_with("https://")).then(|| url.to_owned())
 }
 
 /// Signs out anyone banned or suspended while they were browsing, and notes when people were

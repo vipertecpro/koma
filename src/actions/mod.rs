@@ -1,7 +1,11 @@
+pub mod airing;
 pub mod audit;
 pub mod avatars;
+pub mod birthdays;
 pub mod discovery;
 pub mod follows;
+pub mod oshi;
+pub mod pilgrimage;
 pub mod spoilers;
 pub mod tokens;
 pub mod two_factor;

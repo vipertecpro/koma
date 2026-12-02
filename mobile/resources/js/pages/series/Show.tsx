@@ -3,6 +3,7 @@ import { Backdrop, Button, EpisodeStrip, Icon, Kanji, Poster, formatCount, forma
 import { useState } from 'react';
 
 import AppShell from '../../components/AppShell';
+import { Pilgrimage } from '../../components/Bonds';
 import CharacterTile from '../../components/CharacterTile';
 import { Fact, WikipediaCredit } from '../../components/Facts';
 import Rail from '../../components/Rail';
@@ -19,7 +20,17 @@ const STATUS: Record<SeriesCard['status'], string> = {
  * A series takes on its own colour: the hero washes in its key art under the header, the native
  * title is set large behind it, and the actions, progress and cast below pick up the same hue.
  */
-export default function Show({ series, synopsis, synopsis_url, tags, cast, episodes, entry, covered }: SeriesDetail) {
+export default function Show({
+    series,
+    synopsis,
+    synopsis_url,
+    tags,
+    cast,
+    episodes,
+    entry,
+    covered,
+    places,
+}: SeriesDetail) {
     const minutes = episodes[0]?.duration_minutes;
     const season = [series.season, series.year].filter(Boolean).join(' ');
 
@@ -98,6 +109,8 @@ export default function Show({ series, synopsis, synopsis_url, tags, cast, episo
                 ) : null}
 
                 <Episodes series={series} episodes={episodes} entry={entry} covered={covered} />
+
+                {places.length ? <Pilgrimage places={places} /> : null}
 
                 <section className="section" aria-labelledby="details">
                     <h2 id="details" className="k-eyebrow">

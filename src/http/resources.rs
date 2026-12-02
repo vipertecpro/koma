@@ -208,6 +208,39 @@ impl From<&Character> for CharacterDetail {
     }
 }
 
+/// The series a character is best known from, which gives them their colour wherever they go.
+#[derive(Clone, Debug, Serialize)]
+pub struct SeriesBrief {
+    pub slug: String,
+    pub title: String,
+    pub title_native: Option<String>,
+    pub theme_colour: Option<String>,
+    pub cover_url: Option<String>,
+}
+
+impl From<&Series> for SeriesBrief {
+    fn from(series: &Series) -> Self {
+        SeriesBrief {
+            slug: series.slug.clone(),
+            title: series.title.clone(),
+            title_native: series.title_native.clone(),
+            theme_colour: series.theme_colour.clone(),
+            cover_url: artwork::url(&series.cover_url),
+        }
+    }
+}
+
+/// A character away from their series' page (a birthday, a fan's 推し), with their series.
+#[derive(Clone, Debug, Serialize)]
+pub struct CharacterSpotlight {
+    #[serde(flatten)]
+    pub card: CharacterCard,
+    pub series: Option<SeriesBrief>,
+    /// "7 December".
+    pub birthday: Option<String>,
+    pub oshi_count: i32,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct EpisodeLine {
     pub number: i32,

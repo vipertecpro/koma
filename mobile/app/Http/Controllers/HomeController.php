@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\Api\ApiFailed;
 use App\Exceptions\Api\Unauthenticated;
 use App\Services\KomaApi;
+use App\Services\Reminders;
 use App\Services\TokenStore;
 use Closure;
 use Inertia\Inertia;
@@ -12,7 +13,7 @@ use Inertia\Response;
 
 class HomeController extends Controller
 {
-    public function __invoke(KomaApi $api, TokenStore $tokens): Response
+    public function __invoke(KomaApi $api, TokenStore $tokens, Reminders $reminders): Response
     {
         $status = $api->status();
         $signedIn = fn () => $status['online'] && $tokens->get() !== null;
@@ -21,7 +22,17 @@ class HomeController extends Controller
             'api' => $status,
             // Both skipped by "Check again", which reloads only `api`.
             'me' => fn () => $signedIn() ? $this->unlessFailed(fn () => $api->me()['me']) : null,
-            'discover' => fn () => $signedIn() ? $this->unlessFailed(fn () => $api->discover()) : null,
+            'discover' => fn () => $signedIn() ? $this->unlessFailed(function () use ($api, $reminders) {
+                $discover = $api->discover();
+                // Keeps the birthday reminder in step with a 推し chosen on the web.
+                $oshi = $discover['oshi'];
+                $reminders->oshi(
+                    is_array($oshi['character'] ?? null) ? $oshi['character'] : null,
+                    is_array($oshi['birthday'] ?? null) ? $oshi['birthday'] : null,
+                );
+
+                return $discover;
+            }) : null,
         ]);
     }
 
