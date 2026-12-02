@@ -21,7 +21,7 @@ jobs:
                 image: postgres:18-alpine
                 env:
                     POSTGRES_PASSWORD: password
-                    POSTGRES_DB: laravel
+                    POSTGRES_DB: koma
                 ports:
                     - 5432:5432
                 options: >-
@@ -34,7 +34,7 @@ jobs:
             CARGO_INCREMENTAL: 0
             # Override .cargo/config.toml's shared local build-dir for rust-cache...
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
-            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/koma
         steps:
             - uses: actions/checkout@v7
 
@@ -63,7 +63,7 @@ jobs:
 
             - uses: actions/setup-node@v7
               with:
-                  node-version: 24
+                  node-version: 26
                   cache: npm
 
             - name: Install dependencies
@@ -77,3 +77,29 @@ jobs:
 
             - name: Build assets
               run: npm run build
+
+    security:
+        name: Security
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+
+            - name: Secrets in history
+              uses: gitleaks/gitleaks-action@v2
+              env:
+                  GITLEAKS_CONFIG: .gitleaks.toml
+
+            - name: Rust advisories, licences and sources
+              uses: EmbarkStudios/cargo-deny-action@v2
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 26
+                  cache: npm
+
+            - name: npm advisories
+              run: |
+                  npm ci
+                  npm audit --omit=dev
