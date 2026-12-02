@@ -35,7 +35,8 @@ export function SpoilerShield({
                     <span className="k-sfx" aria-hidden="true">
                         ネタバレ注意
                     </span>
-                    Spoiler · {label} · tap to read
+                    Spoiler: {label}
+                    <span className="k-spoiler__hint">Tap to read</span>
                 </button>
             )}
         </div>

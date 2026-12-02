@@ -281,10 +281,11 @@
 }
 .k-spoiler__tape {
     position: absolute;
-    top: 42%;
+    top: 50%;
     left: -10%;
     width: 120%;
-    padding: 7px 0;
+    padding: 7px 14%;
+    translate: 0 -50%;
     border: 0;
     border-block: var(--k-line-thin) solid var(--k-ink);
     background: var(--k-marker);
@@ -299,6 +300,13 @@
     margin-right: 6px;
     font-size: 15px;
     color: var(--k-on-marker);
+}
+.k-spoiler__hint {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
 }
 .k-spoiler[data-open='true'] .k-spoiler__cover {
     opacity: 0;

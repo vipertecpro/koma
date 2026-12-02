@@ -1,0 +1,294 @@
+#!/usr/bin/env bash
+# Benchmarks Koma's release build with oha and keeps every number it measured.
+#
+#   benchmarks/run.sh                                   every scenario in scenarios.txt
+#   benchmarks/run.sh --only up,meta                    a subset
+#   benchmarks/run.sh --session-driver database --no-build
+#
+# For each scenario it checks the route answers as expected, warms up, runs oha RUNS
+# times and reports the median req/s, p50, p95 and p99, plus the server's memory.
+# Results go to benchmarks/results/<YYYY-MM-DD>-<scenario set>/. See benchmarks/README.md.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+HERE="$ROOT/benchmarks"
+# shellcheck source=lib.sh
+source "$HERE/lib.sh"
+
+DURATION="10s"
+CONNECTIONS=50
+RUNS=3
+WARMUP="3s"
+ONLY=""
+BUILD=1
+TODAY="$(date +%F)"
+
+# jq helpers: round to 1 or 2 decimals, and the median of an array of numbers.
+JQ_DEFS='
+def r1: . * 10 | round / 10;
+def r2: . * 100 | round / 100;
+def median: sort | if length % 2 == 1 then .[length / 2 | floor]
+                   else (.[length / 2 - 1] + .[length / 2]) / 2 end;
+'
+
+# Turns one oha JSON report into the numbers we keep. oha reports latency in seconds.
+RUN_METRICS='{
+    rps: .summary.requestsPerSec,
+    p50_ms: ((.latencyPercentiles.p50 // 0) * 1000),
+    p95_ms: ((.latencyPercentiles.p95 // 0) * 1000),
+    p99_ms: ((.latencyPercentiles.p99 // 0) * 1000),
+    statuses: .statusCodeDistribution,
+    errors: ([.errorDistribution[]] | add // 0)
+}'
+
+usage() {
+    cat <<EOF
+Usage: benchmarks/run.sh [options]
+
+  --only NAMES            comma-separated scenario names from scenarios.txt (default: all)
+  --session-driver NAME   cookie, database, redis, file or memory (default: $SESSION_DRIVER)
+  --duration TIME         length of each measured run, in oha's syntax (default: $DURATION)
+  --connections N         concurrent connections (default: $CONNECTIONS)
+  --runs N                measured runs per scenario; the median is reported (default: $RUNS)
+  --warmup TIME           warm-up before each scenario's runs (default: $WARMUP)
+  --port N                port for the benchmark server (default: $PORT)
+  --no-build              use the existing target/release/koma instead of building
+EOF
+}
+
+parse_args() {
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --only) ONLY="${2:?--only needs a value}"; shift ;;
+            --session-driver) SESSION_DRIVER="${2:?--session-driver needs a value}"; shift ;;
+            --duration) DURATION="${2:?--duration needs a value}"; shift ;;
+            --connections) CONNECTIONS="${2:?--connections needs a value}"; shift ;;
+            --runs) RUNS="${2:?--runs needs a value}"; shift ;;
+            --warmup) WARMUP="${2:?--warmup needs a value}"; shift ;;
+            --port) PORT="${2:?--port needs a value}"; shift ;;
+            --no-build) BUILD=0 ;;
+            -h | --help) usage; exit 0 ;;
+            *) usage >&2; die "unknown option: $1" ;;
+        esac
+        shift
+    done
+}
+
+# Prints "name method path expected" for each selected scenario, in file order.
+selected_scenarios() {
+    local name method path expect
+    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect; do
+        if [ -z "$ONLY" ] || [[ ",$ONLY," == *",$name,"* ]]; then
+            echo "$name $method $path $expect"
+        fi
+    done
+}
+
+check_only() {
+    local name
+    for name in ${ONLY//,/ }; do
+        grep -qE "^$name[[:space:]]" "$HERE/scenarios.txt" || die "no scenario named '$name' in scenarios.txt"
+    done
+}
+
+# results/<date>-<set>, with -2, -3... appended so a second run never overwrites the first.
+results_dir() {
+    local base="$HERE/results/$TODAY-$SET" dir n=2
+    dir="$base"
+    while [ -e "$dir" ]; do
+        dir="$base-$n"
+        n=$((n + 1))
+    done
+    echo "$dir"
+}
+
+laravel_rust_version() {
+    awk '$0 == "name = \"laravel-rust\"" { getline; gsub(/version = |"/, ""); print }' "$ROOT/Cargo.lock"
+}
+
+uncommitted_changes() {
+    if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then echo true; else echo false; fi
+}
+
+# The machine and toolchain, recorded with every result: numbers from a laptop on
+# battery with a build running next to it aren't comparable with a quiet desktop's.
+machine_json() {
+    jq -n \
+        --arg chip "$(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m)" \
+        --argjson cores "$(sysctl -n hw.ncpu)" \
+        --argjson performance_cores "$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 0)" \
+        --argjson efficiency_cores "$(sysctl -n hw.perflevel1.physicalcpu 2>/dev/null || echo 0)" \
+        --argjson memory_gb "$(($(sysctl -n hw.memsize) / 1024 / 1024 / 1024))" \
+        --arg macos "$(sw_vers -productVersion) ($(sw_vers -buildVersion))" \
+        --arg power "$(pmset -g batt 2>/dev/null | sed -nE "1s/.*'(.*)'.*/\1/p")" \
+        --arg load_average "$(sysctl -n vm.loadavg | tr -d '{}' | xargs)" \
+        --arg rustc "$(cd "$ROOT" && rustc --version)" \
+        --arg laravel_rust "$(laravel_rust_version)" \
+        --arg oha "$(oha --version)" \
+        --arg git_commit "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo none)" \
+        --argjson uncommitted_changes "$(uncommitted_changes)" \
+        --arg binary_built_at "$(stat -f '%Sm' -t '%Y-%m-%dT%H:%M:%S' "$BIN")" \
+        '$ARGS.named'
+}
+
+env_json() {
+    jq -R -n '[inputs | capture("^(?<k>[^=]+)=(?<v>.*)$") | {(.k): .v}] | add' "$OUT/env.txt"
+}
+
+# oha_run METHOD PATH DURATION [OHA OPTIONS...]
+# -w waits for requests still in flight when time is up, so none count as errors.
+oha_run() {
+    local method="$1" path="$2" duration="$3"
+    shift 3
+    oha --no-tui -w -z "$duration" -c "$CONNECTIONS" -m "$method" "$@" "$(base_url)$path"
+}
+
+skipped_json() {
+    jq -n -c --arg name "$1" --arg method "$2" --arg path "$3" --argjson expect "$4" --arg reason "$5" \
+        '{name: $name, method: $method, path: $path, expected_status: $expect, status: "skipped", reason: $reason}'
+}
+
+# Folds the runs of one scenario (one JSON object per line) into its summary entry.
+measured_json() {
+    jq -s -c "$JQ_DEFS"'{
+        name: $name, method: $method, path: $path, expected_status: $expect, status: "measured",
+        median: {
+            rps: (map(.rps) | median),
+            p50_ms: (map(.p50_ms) | median),
+            p95_ms: (map(.p95_ms) | median),
+            p99_ms: (map(.p99_ms) | median)
+        },
+        unexpected_responses: ([.[].statuses | to_entries[] | select(.key != ($expect | tostring)) | .value] | add // 0),
+        errors: (map(.errors) | add),
+        peak_rss_kb: $peak,
+        runs: .,
+        raw: [range(1; length + 1) | "raw/\($name)-run\(.).json"]
+    }' --arg name "$1" --arg method "$2" --arg path "$3" --argjson expect "$4" --argjson peak "$5" "$6"
+}
+
+measure_scenario() {
+    local name="$1" method="$2" path="$3" expect="$4" status i raw runs="$WORK/$1.runs"
+    echo "==> $name: $method $path"
+
+    status="$(http_status "$path" "$method")"
+    if [ "$status" != "$expect" ]; then
+        echo "    skipped: answered $status, expected $expect"
+        skipped_json "$@" "answered $status, expected $expect" >>"$WORK/scenarios.jsonl"
+        return
+    fi
+
+    echo "    warm-up: $WARMUP"
+    oha_run "$method" "$path" "$WARMUP" --output-format quiet >/dev/null
+
+    : >"$runs"
+    start_rss_sampler "$WORK/$name.rss"
+    for i in $(seq 1 "$RUNS"); do
+        raw="$OUT/raw/$name-run$i.json"
+        oha_run "$method" "$path" "$DURATION" --output-format json -o "$raw"
+        jq -c "$RUN_METRICS" "$raw" >>"$runs"
+        tail -1 "$runs" | jq -r "$JQ_DEFS"'"    run '"$i/$RUNS"': \(.rps | round) req/s, p50 \(.p50_ms | r2) ms, p95 \(.p95_ms | r2) ms, p99 \(.p99_ms | r2) ms"'
+    done
+    stop_rss_sampler
+
+    measured_json "$name" "$method" "$path" "$expect" "$(peak_rss_kb)" "$runs" | tee -a "$WORK/scenarios.jsonl" |
+        jq -r "$JQ_DEFS"'"    median: \(.median.rps | round) req/s, p50 \(.median.p50_ms | r2) ms, p95 \(.median.p95_ms | r2) ms, p99 \(.median.p99_ms | r2) ms, peak RSS \(.peak_rss_kb / 1024 | r1) MB"'
+}
+
+write_summary_json() {
+    jq -n \
+        --arg date "$(date +%Y-%m-%dT%H:%M:%S%z)" \
+        --arg scenario_set "$SET" \
+        --argjson machine "$MACHINE" \
+        --argjson env "$(env_json)" \
+        --arg duration "$DURATION" --argjson connections "$CONNECTIONS" \
+        --argjson runs "$RUNS" --arg warmup "$WARMUP" \
+        --argjson idle_rss_kb "$IDLE_RSS_KB" \
+        --slurpfile scenarios "$WORK/scenarios.jsonl" \
+        '{
+            date: $date, scenario_set: $scenario_set, machine: $machine, env: $env,
+            settings: {tool: "oha", duration: $duration, connections: $connections, runs: $runs,
+                       warmup: $warmup, statistic: "median of runs"},
+            server: {idle_rss_kb: $idle_rss_kb},
+            scenarios: $scenarios
+        }' >"$OUT/summary.json"
+}
+
+write_summary_md() {
+    jq -r "$JQ_DEFS"'
+        .machine as $m |
+        "# Benchmark: \(.scenario_set), \(.date[0:10])",
+        "",
+        "- Machine: \($m.chip), \($m.cores) cores (\($m.performance_cores) performance + \($m.efficiency_cores) efficiency), \($m.memory_gb) GB, macOS \($m.macos), \($m.power), load average \($m.load_average) at start",
+        "- Build: \($m.rustc), laravel-rust \($m.laravel_rust), commit \($m.git_commit)\(if $m.uncommitted_changes then " plus uncommitted changes" else "" end), binary built \($m.binary_built_at)",
+        "- Server: release binary, APP_ENV=\(.env.APP_ENV), SESSION_DRIVER=\(.env.SESSION_DRIVER), frontend assets \(.env.ASSETS)",
+        "- Load: \($m.oha), `-z \(.settings.duration) -c \(.settings.connections)`, \(.settings.warmup) warm-up, median of \(.settings.runs) runs",
+        "",
+        "| Scenario | Request | req/s | p50 ms | p95 ms | p99 ms | Peak RSS MB |",
+        "|---|---|--:|--:|--:|--:|--:|",
+        (.scenarios[] | if .status == "measured" then
+            "| \(.name) | `\(.method) \(.path)` | \(.median.rps | round) | \(.median.p50_ms | r2) | \(.median.p95_ms | r2) | \(.median.p99_ms | r2) | \(.peak_rss_kb / 1024 | r1) |"
+        else
+            "| \(.name) | `\(.method) \(.path)` | skipped: \(.reason) | | | | |"
+        end),
+        "",
+        "Idle RSS after startup: \(.server.idle_rss_kb / 1024 | r1) MB.",
+        (.scenarios[] | select(.status == "measured" and (.unexpected_responses + .errors) > 0) |
+            "", "Warning: \(.name) had \(.unexpected_responses) responses other than \(.expected_status) and \(.errors) errors; its numbers are not trustworthy.")
+    ' "$OUT/summary.json" >"$OUT/summary.md"
+}
+
+cleanup() {
+    stop_server
+    rm -rf "$WORK"
+}
+
+warn_about_noise() {
+    [ "$(asset_mode)" = built ] ||
+        echo "note: frontend assets are '$(asset_mode)'; run 'npm run build' for representative HTML pages"
+    jq -e '.power | test("Battery")' <<<"$MACHINE" >/dev/null &&
+        echo "note: on battery power; plug in for numbers you can compare with other runs"
+    return 0
+}
+
+main() {
+    parse_args "$@"
+    require oha jq curl lsof
+    check_only
+    [ -n "$(selected_scenarios)" ] || die "no scenarios selected"
+    SET="${ONLY:-all}"
+    SET="${SET//,/+}"
+
+    if [ "$BUILD" = 1 ]; then build_release; fi
+    [ -x "$BIN" ] || die "no binary at $BIN; run without --no-build"
+
+    OUT="$(results_dir)"
+    WORK="$(mktemp -d)"
+    mkdir -p "$OUT/raw"
+    trap cleanup EXIT
+    trap 'exit 130' INT TERM
+
+    MACHINE="$(machine_json)"
+    echo "==> Results: ${OUT#"$ROOT"/}"
+    echo "==> Server environment (also in env.txt):"
+    effective_env | tee "$OUT/env.txt" | sed 's/^/    /'
+    warn_about_noise
+
+    start_server "$OUT/server.log"
+    wait_for_up "$OUT/server.log"
+    sleep 1
+    IDLE_RSS_KB="$(rss_kb "$SERVER_PID")"
+    echo "==> Server up on $(base_url), idle RSS $((IDLE_RSS_KB / 1024)) MB"
+
+    local name method path expect
+    while read -r name method path expect; do
+        measure_scenario "$name" "$method" "$path" "$expect" </dev/null
+    done < <(selected_scenarios)
+    stop_server
+
+    write_summary_json
+    write_summary_md
+    echo
+    cat "$OUT/summary.md"
+}
+
+main "$@"

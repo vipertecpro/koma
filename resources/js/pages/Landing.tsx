@@ -111,7 +111,9 @@ export default function Landing({ fans }: Props) {
                                     milestone.state === 'done' ? 'bg-marker text-on-marker' : '',
                                 ].join(' ')}
                             >
-                                <span className="font-dot text-spot">{milestone.code}</span>
+                                <span className={milestone.state === 'done' ? 'font-dot' : 'font-dot text-spot'}>
+                                    {milestone.code}
+                                </span>
                                 <span className="font-medium">{milestone.name}</span>
                                 {milestone.state === 'next' ? (
                                     <span className="ml-auto text-xs font-bold tracking-wider">NEXT</span>

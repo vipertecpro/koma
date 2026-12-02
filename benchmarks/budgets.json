@@ -1,0 +1,14 @@
+{
+    "_comment": [
+        "Performance budgets checked by benchmarks/check-budgets.sh against the latest results.",
+        "p95_ms: the median p95 latency may not exceed this. min_rps: the median req/s may not fall below this.",
+        "These are generous starting values set on 2026-12-02, before any baseline existed.",
+        "Tighten them once real baselines exist, e.g. p95 at 2x the baseline and min_rps at half of it."
+    ],
+    "scenarios": {
+        "up": { "p95_ms": 25, "min_rps": 5000 },
+        "meta": { "p95_ms": 25, "min_rps": 5000 },
+        "landing": { "p95_ms": 60, "min_rps": 1000 },
+        "design": { "p95_ms": 60, "min_rps": 1000 }
+    }
+}

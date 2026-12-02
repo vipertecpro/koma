@@ -1,0 +1,130 @@
+# Shared helpers for the benchmark scripts. Source it, don't run it:
+#
+#   ROOT=/path/to/koma; source "$ROOT/benchmarks/lib.sh"
+#
+# It knows how to build the release binary, start it on the benchmark port with a
+# chosen session driver, wait until it's healthy, sample its memory and stop it.
+
+BIN="$ROOT/target/release/koma"
+PORT="${BENCH_PORT:-8090}"
+SESSION_DRIVER="${BENCH_SESSION_DRIVER:-cookie}"
+SERVER_PID=""
+
+die() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+require() {
+    local tool
+    for tool in "$@"; do
+        command -v "$tool" >/dev/null || die "$tool is not installed"
+    done
+}
+
+base_url() { echo "http://127.0.0.1:$PORT"; }
+
+build_release() {
+    echo "==> cargo build --release"
+    (cd "$ROOT" && cargo build --release)
+    [ -x "$BIN" ] || die "cargo finished but there's no binary at $BIN"
+}
+
+# The settings the benchmark server runs with. Everything else comes from .env.
+# APP_ENV=production turns off per-request logging and debug pages, like a real deploy.
+# It also turns on TrustHosts, which answers 400 to any Host that isn't APP_URL's, so
+# APP_URL must point at the benchmark server itself.
+server_env() {
+    echo "APP_ENV=production"
+    echo "APP_DEBUG=false"
+    echo "APP_URL=$(base_url)"
+    echo "SERVER_HOST=127.0.0.1"
+    echo "SERVER_PORT=$PORT"
+    echo "SESSION_DRIVER=$SESSION_DRIVER"
+    echo "LOG_LEVEL=warn"
+}
+
+# What the server effectively ran with: our overrides, then the settings it read from
+# .env that change how much work a request does. Secrets never leave .env.
+effective_env() {
+    local key
+    server_env
+    for key in DB_CONNECTION CACHE_STORE QUEUE_CONNECTION SESSION_ENCRYPT INERTIA_SSR; do
+        echo "$key=$(dotenv_value "$key")"
+    done
+    echo "ASSETS=$(asset_mode)"
+}
+
+dotenv_value() {
+    grep -E "^$1=" "$ROOT/.env" 2>/dev/null | tail -1 | cut -d= -f2- || true
+}
+
+# Inertia pages link the Vite build when it exists, or the Vite dev server while
+# public/hot exists. Either way the HTML we measure differs, so we record which.
+asset_mode() {
+    if [ -f "$ROOT/public/hot" ]; then
+        echo "vite-dev-server"
+    elif [ -f "$ROOT/public/build/manifest.json" ] || [ -f "$ROOT/public/build/.vite/manifest.json" ]; then
+        echo "built"
+    else
+        echo "missing"
+    fi
+}
+
+port_in_use() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+
+# start_server LOG_FILE: runs the binary in the background from the project root,
+# because that's where it reads .env from.
+start_server() {
+    port_in_use "$PORT" && die "port $PORT is already in use; pick another with --port"
+    # Word splitting is intended here: server_env prints one KEY=value per word.
+    # shellcheck disable=SC2046
+    (cd "$ROOT" && exec env $(server_env) "$BIN") >"$1" 2>&1 &
+    SERVER_PID=$!
+}
+
+stop_server() {
+    [ -n "$SERVER_PID" ] || return 0
+    kill -TERM "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+}
+
+# http_status PATH [METHOD]: prints the status code, or 000 when nothing answered.
+http_status() {
+    curl -s -o /dev/null -w '%{http_code}' -X "${2:-GET}" "$(base_url)$1" || true
+}
+
+wait_for_up() {
+    local tries=0
+    until [ "$(http_status /up)" = 200 ]; do
+        kill -0 "$SERVER_PID" 2>/dev/null || die "the server exited while starting; see $1"
+        tries=$((tries + 1))
+        [ "$tries" -lt 150 ] || die "/up didn't answer 200 within 30 seconds; see $1"
+        sleep 0.2
+    done
+}
+
+# Resident set size in KB: the memory the process actually holds in RAM.
+rss_kb() { ps -o rss= -p "$1" | tr -d ' '; }
+
+# Samples the server's RSS every 200 ms into FILE until stop_rss_sampler. The highest
+# sample is the peak; a spike shorter than 200 ms can slip between two samples.
+start_rss_sampler() {
+    RSS_FILE="$1"
+    RSS_STOP="$1.stop"
+    rm -f "$RSS_STOP"
+    (while [ ! -f "$RSS_STOP" ] && kill -0 "$SERVER_PID" 2>/dev/null; do
+        rss_kb "$SERVER_PID" >>"$RSS_FILE" || true
+        sleep 0.2
+    done) &
+    RSS_SAMPLER_PID=$!
+}
+
+stop_rss_sampler() {
+    touch "$RSS_STOP"
+    wait "$RSS_SAMPLER_PID" 2>/dev/null || true
+    rm -f "$RSS_STOP"
+}
+
+peak_rss_kb() { sort -n "$RSS_FILE" | tail -1; }

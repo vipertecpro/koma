@@ -1,0 +1,13 @@
+# Benchmark scenarios for benchmarks/run.sh: one request per line.
+#
+# A later milestone adds a scenario by adding a line here and, ideally, a budget for
+# it in budgets.json. Run a subset with: benchmarks/run.sh --only up,meta
+#
+# A scenario whose route doesn't answer with the expected status is skipped and
+# reported, not measured: load-testing a 404 page tells you nothing.
+#
+# name      method  path            expected status
+up          GET     /up             200
+meta        GET     /api/v1/meta    200
+landing     GET     /               200
+design      GET     /design         200

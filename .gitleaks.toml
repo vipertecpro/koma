@@ -1,0 +1,41 @@
+# gitleaks configuration for Koma.
+#
+#   gitleaks git --config .gitleaks.toml        scan every commit in the history
+#   gitleaks git --staged --pre-commit          scan what you're about to commit
+#
+# security/run.sh runs the first one. See security/README.md.
+
+title = "Koma"
+
+# Start from gitleaks' built-in rules: cloud keys, private keys, API tokens and so on.
+[extend]
+useDefault = true
+
+# The built-in rules don't look inside connection strings, and a database URL is the
+# secret this app is most likely to leak: scripts/setup-postgres.sh writes real role
+# passwords into .env. The password is the part between "user:" and "@". Shell variables
+# ($APP_PW) and <placeholders> are skipped because they aren't values.
+[[rules]]
+id = "connection-url-password"
+description = "Password inside a database or Redis connection URL"
+regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mariadb|rediss?|amqps?)://[^:@\s/]+:([^$@\s/<>]+)@'''
+secretGroup = 1
+keywords = ["postgres", "mysql", "mariadb", "redis", "amqp"]
+
+# .env.example shows the shape of every setting with placeholder values that aren't
+# secrets. Allow exactly those placeholders, and only in that file. These allowlists
+# belong to the rule above on purpose: a global allowlist with `paths` would skip the
+# whole file, so a real password pasted into .env.example would go unnoticed.
+[[rules.allowlists]]
+description = "Documented placeholders in .env.example"
+condition = "AND"
+paths = ['''(?:^|/)\.env\.example$''']
+regexes = ['''^change-me$''']
+
+# GitHub Actions starts a throwaway Postgres container for each CI job. Its password
+# only exists inside that job, so it isn't a secret.
+[[rules.allowlists]]
+description = "Postgres service container password in CI workflows"
+condition = "AND"
+paths = ['''^\.github/workflows/[^/]+\.ya?ml$''']
+regexes = ['''^password$''']
