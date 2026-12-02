@@ -1,0 +1,15 @@
+# Learning chapters
+
+Read them in order, or jump to what you need. Each chapter points at the exact files it explains.
+
+| Chapter | |
+|---|---|
+| [00 The plan](00-plan.md) | Research, concept, every page, architecture and build order |
+| [01 Laravel for Rust, for Laravel developers](01-laravel-for-rust-for-laravel-developers.md) | The map from Laravel PHP, and what differs |
+| [02 Database roles and seeding at scale](02-database-roles-and-seeding.md) | Three least-privilege roles, and a million rows in seconds with COPY |
+| [03 A design system without a UI kit](03-design-system.md) | Tokens, layered component CSS, native motion, fonts |
+| [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
+| [Security](../security/README.md) | What each scanner checks, and the latest reports |
+| [Mobile](../mobile/README.md) | The NativePHP app and how it shares the design system |
+
+New chapters arrive with each milestone.

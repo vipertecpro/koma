@@ -1,6 +1,8 @@
 The MIT License (MIT)
 
-Copyright (c) Laravel Holdings Inc.
+Copyright (c) 2026 vipertecpro
+
+Koma is built on Laravel for Rust, Copyright (c) Laravel Holdings Inc., also MIT licensed.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -1,34 +1,177 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Koma コマ
 
-## About Laravel
+**Every post is a panel.** Koma is an open-source social network for anime fans, built with
+[Laravel for Rust](https://laravel.com/rust), React and PostgreSQL. It is also a teaching repository:
+every feature lands with its admin pages, its mobile screens, millions of rows of seed data,
+benchmarks, security scans and a chapter in this README, so you can see how a real application is
+built on this stack, not just a to-do list.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+> **Status: milestone 0 of 11.** The foundations are in place: the design system, the database
+> setup, the seeding engine, the API, the mobile shell, benchmarks and security checks. Accounts
+> arrive in milestone 1. See [the roadmap](#roadmap).
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+## What you'll learn here
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- How **Laravel for Rust** maps onto the Laravel you already know, and where it differs.
+- How to run a Rust web app behind **Laravel Herd** at `https://koma.test`.
+- How to give an app **least-privilege database roles** instead of one superuser.
+- How to seed **a million rows in seconds** with PostgreSQL `COPY`, deterministically.
+- How to build a **design system without a UI kit**: tokens, fonts, components and motion, shared with
+  a mobile app.
+- How to **benchmark** a web app honestly, and how to keep it **secure** with automated scans.
+- How a **NativePHP** mobile app can share a React design system with a Rust backend.
 
-## Learning Laravel
+## Quick start
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+You need [Laravel Herd](https://herd.laravel.com) 2.3 or later (it includes the `laravel` CLI),
+Rust 1.99 or later (`rustup update`), Node 26 and PostgreSQL 18 running on `127.0.0.1:5432`.
 
-## Code of Conduct
+```bash
+git clone https://github.com/vipertecpro/koma.git && cd koma
+npm install
+scripts/setup-postgres.sh          # creates the koma database and its three roles, writes .env
+scripts/db.sh migrate              # runs migrations as the owner role
+scripts/db.sh koma:seed            # 2,000 fans; add --profile showcase for 1,000,000
+herd link koma && herd secure koma # serves https://koma.test
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Open <https://koma.test>. Herd starts the app on the first request and stops it when idle. Without
+Herd, run `laravel dev` and open <http://127.0.0.1:8000>.
 
-## Security Vulnerabilities
+Run the checks the way CI does:
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+npm run types:check && npm run check && npm run build
+```
+
+## How it fits together
+
+```
+koma/
+├── src/                    the Laravel for Rust app
+│   ├── app.rs              configuration: migrations, auth, routing, middleware
+│   ├── routes/             web.rs, api.rs (/api/v1), channels.rs
+│   ├── http/handlers/      one module per resource, lean CRUD actions
+│   ├── http/middleware/    Inertia props, security headers
+│   ├── models/             models with their factories (and, later, policies)
+│   └── console/            koma:seed
+├── database/
+│   ├── migrations/         Rust migrations, compiled into the binary, forward-only
+│   └── seeders/            db:seed (demo account) and the COPY seeding engine
+├── resources/js/           React pages (Inertia), layouts, line art
+├── packages/ui/            @koma/ui: tokens, fonts, components, motion
+├── mobile/                 the NativePHP app (Laravel PHP on the phone)
+├── benchmarks/             oha, k6, ab and hyperfine scripts, budgets, results
+├── security/               gitleaks, cargo audit, cargo deny, npm audit, scanners
+├── scripts/                Postgres setup, database commands as the owner role
+└── docs/                   learning chapters
+```
+
+One compiled binary serves the React pages, the JSON API for the mobile app, and (from milestone 4)
+WebSockets. Read [docs/01-laravel-for-rust-for-laravel-developers.md](docs/01-laravel-for-rust-for-laravel-developers.md)
+for a side-by-side map of Laravel PHP and Laravel for Rust.
+
+## The database: three roles, not one superuser
+
+[`scripts/setup-postgres.sh`](scripts/setup-postgres.sh) creates one database and three roles:
+
+| Role | Can | Used by |
+|---|---|---|
+| `koma_owner` | create and change tables | migrations and seeders, through `scripts/db.sh` |
+| `koma_app` | read and write rows only | the running app (`DATABASE_URL`) |
+| `koma_test` | create databases | `cargo test`, which gives each test its own copy |
+
+If the app is ever tricked into running SQL it shouldn't, it still can't drop a table. Try it:
+`psql -U koma_app -d koma -c "create table nope(id int)"` fails with `permission denied`.
+[docs/02-database-roles-and-seeding.md](docs/02-database-roles-and-seeding.md) explains the grants line by line.
+
+## A million fans in under eight seconds
+
+`koma:seed` builds rows in Rust and streams them into Postgres with `COPY` over eight connections.
+Every worker gets its own slice of ids and its own random stream, so the same seed always produces
+the same rows on every machine. That keeps benchmarks comparable.
+
+```bash
+scripts/db.sh koma:seed --profile showcase
+# Hashed the shared password once in 181 ms.
+# Seeding 1000000 fans over 8 connections...
+# 1000000 fans in 7.65s (130645 rows/s, 8 connections). Demo login: demo@koma.test / password
+```
+
+Measured on an Apple M5 (10 cores, 16 GB) with a release build and every unique index in place. All
+seeded accounts share one bcrypt hash; hashing a million passwords at cost 12 would take days. Every
+name is an ordinary human name, and every series, character and image in Koma is invented, so the
+repository carries no one else's work.
+
+## The design system
+
+Koma looks like a printed manga: ink-bordered panels, screentone instead of gradients, speech
+balloons, and sound-effect lettering for reactions (ドキドキ love it, 尊い precious, ワクワク hyped). Open
+<https://koma.test/design> for the living style guide.
+
+- **No UI kit and no animation library.** Components are plain React with plain CSS in
+  [`packages/ui`](packages/ui/src), so the mobile app uses them without sharing Tailwind.
+- **Native motion only**: animatable CSS custom properties (images ink in through growing screentone
+  dots), View Transitions (a diagonal panel cut), the Web Animations API and CSS spring easing with
+  `linear()`. All of it turns off with reduced motion.
+- **Self-hosted fonts**: Dela Gothic One, Rampart One, Zen Kaku Gothic New, Yusei Magic and
+  DotGothic16, all OFL-licensed with Japanese support, split by character range.
+
+[docs/03-design-system.md](docs/03-design-system.md) walks through the tokens and each component.
+
+## Benchmarks
+
+[`benchmarks/run.sh`](benchmarks/run.sh) builds a release binary, serves it on its own port, warms
+it up, runs each scenario three times with [oha](https://github.com/hatoo/oha) and reports the
+median, keeping the raw output. Budgets in [`benchmarks/budgets.json`](benchmarks/budgets.json) fail
+the check when a change makes a page slower. See [benchmarks/README.md](benchmarks/README.md) for the
+method and the latest results in [`benchmarks/results/`](benchmarks/results).
+
+## Security
+
+[`security/run.sh`](security/run.sh) checks the history for leaked secrets (gitleaks), Rust
+dependencies for advisories and licences (cargo audit, cargo deny), npm packages (npm audit) and the
+code itself (clippy, warnings as errors). Container-based scanners (Semgrep, OSV-Scanner, Trivy,
+OWASP ZAP, Nuclei, sqlmap) join in milestone 8. Reports live in [`security/reports/`](security/reports).
+The app also sends a referrer policy, a permissions policy and a cross-origin opener policy on every
+response; a strict Content Security Policy arrives with milestone 8.
+
+## The mobile app
+
+[`mobile/`](mobile) is a NativePHP app: Laravel PHP running on the phone, with its screens in React
+using the same `@koma/ui` package. It talks to Koma's `/api/v1` server-to-server from the on-device
+Laravel, so there's no browser CORS to manage. See [mobile/README.md](mobile/README.md).
+
+## Roadmap
+
+Each milestone is a vertical slice: the feature, its admin pages in **The Desk**, its mobile
+screens, full-size seed data, benchmarks and a docs chapter.
+
+| | Milestone | |
+|---|---|---|
+| M0 | Foundations | done |
+| M1 | Accounts and profiles | next |
+| M2 | Series, watchlist and the spoiler shield | |
+| M3 | Posts, feed, reactions and episode discussions | |
+| M4 | Messages and group chats | |
+| M5 | Voice and video calls | |
+| M6 | Reels, stories and the media pipeline | |
+| M7 | Live streaming | |
+| M8 | Clubs and pages | |
+| M9 | Events and the market | |
+| M10 | Discovery, notifications, settings and the rest of The Desk | |
+| M11 | Launch: full benchmarks against a PHP twin, full security sweep | |
+
+[docs/00-plan.md](docs/00-plan.md) has the full plan: research, every customer and admin page, the
+architecture and the decisions behind it.
+
+## Continuous integration
+
+CI runs locally with Muryōkūsho, the maintainer's own runner, on every push. GitHub Actions is off
+for this repository. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) still documents every
+step, so you can enable Actions on a fork and get the same checks.
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT. See [LICENSE.md](LICENSE.md). The fonts are under the SIL Open Font License.
