@@ -1,0 +1,114 @@
+warning[duplicate]: found 2 duplicate entries for crate 'base64'
+   ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:47:1
+   │  
+47 │ ╭ base64 0.22.1 registry+https://github.com/rust-lang/crates.io-index
+48 │ │ base64 0.23.1 registry+https://github.com/rust-lang/crates.io-index
+   │ ╰───────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'block-buffer'
+   ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:53:1
+   │  
+53 │ ╭ block-buffer 0.10.4 registry+https://github.com/rust-lang/crates.io-index
+54 │ │ block-buffer 0.12.1 registry+https://github.com/rust-lang/crates.io-index
+   │ ╰─────────────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'cpufeatures'
+   ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:84:1
+   │  
+84 │ ╭ cpufeatures 0.2.17 registry+https://github.com/rust-lang/crates.io-index
+85 │ │ cpufeatures 0.3.1 registry+https://github.com/rust-lang/crates.io-index
+   │ ╰───────────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'crypto-common'
+   ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:94:1
+   │  
+94 │ ╭ crypto-common 0.1.6 registry+https://github.com/rust-lang/crates.io-index
+95 │ │ crypto-common 0.2.2 registry+https://github.com/rust-lang/crates.io-index
+   │ ╰─────────────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'digest'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:100:1
+    │  
+100 │ ╭ digest 0.10.7 registry+https://github.com/rust-lang/crates.io-index
+101 │ │ digest 0.11.3 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰───────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 3 duplicate entries for crate 'getrandom'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:128:1
+    │  
+128 │ ╭ getrandom 0.2.17 registry+https://github.com/rust-lang/crates.io-index
+129 │ │ getrandom 0.3.4 registry+https://github.com/rust-lang/crates.io-index
+130 │ │ getrandom 0.4.3 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'hashbrown'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:134:1
+    │  
+134 │ ╭ hashbrown 0.16.1 registry+https://github.com/rust-lang/crates.io-index
+135 │ │ hashbrown 0.17.2 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰──────────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'io-lifetimes'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:172:1
+    │  
+172 │ ╭ io-lifetimes 2.0.4 registry+https://github.com/rust-lang/crates.io-index
+173 │ │ io-lifetimes 3.0.2 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰────────────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'jiff'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:177:1
+    │  
+177 │ ╭ jiff 0.2.46 registry+https://github.com/rust-lang/crates.io-index
+178 │ │ jiff 1.1.0 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'jiff-core'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:179:1
+    │  
+179 │ ╭ jiff-core 0.1.8 registry+https://github.com/rust-lang/crates.io-index
+180 │ │ jiff-core 1.1.0 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'num-bigint'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:230:1
+    │  
+230 │ ╭ num-bigint 0.4.8 registry+https://github.com/rust-lang/crates.io-index
+231 │ │ num-bigint 0.5.1 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰──────────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'rand'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:254:1
+    │  
+254 │ ╭ rand 0.9.5 registry+https://github.com/rust-lang/crates.io-index
+255 │ │ rand 0.10.4 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'rand_core'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:257:1
+    │  
+257 │ ╭ rand_core 0.9.5 registry+https://github.com/rust-lang/crates.io-index
+258 │ │ rand_core 0.10.1 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰──────────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'sha1'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:287:1
+    │  
+287 │ ╭ sha1 0.10.7 registry+https://github.com/rust-lang/crates.io-index
+288 │ │ sha1 0.11.0 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰─────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'syn'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:309:1
+    │  
+309 │ ╭ syn 2.0.119 registry+https://github.com/rust-lang/crates.io-index
+310 │ │ syn 3.0.10 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰────────────────────────────────────────────────────────────────┘ lock entries
+
+warning[duplicate]: found 2 duplicate entries for crate 'tower-http'
+    ┌─ /Users/vipertecpro/Herd/koma/Cargo.lock:330:1
+    │  
+330 │ ╭ tower-http 0.6.11 registry+https://github.com/rust-lang/crates.io-index
+331 │ │ tower-http 0.7.1 registry+https://github.com/rust-lang/crates.io-index
+    │ ╰──────────────────────────────────────────────────────────────────────┘ lock entries
+
+advisories ok, bans ok, licenses ok, sources ok
