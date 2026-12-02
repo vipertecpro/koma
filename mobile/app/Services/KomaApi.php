@@ -2,15 +2,30 @@
 
 namespace App\Services;
 
+use App\Exceptions\Api\ApiFailed;
+use App\Exceptions\Api\InvalidInput;
+use App\Exceptions\Api\NotFound;
+use App\Exceptions\Api\TooManyAttempts;
+use App\Exceptions\Api\Unauthenticated;
+use App\Exceptions\Api\Unreachable;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
  * Koma's Rust API, called from PHP. On a phone this PHP runs on the device, so the request
  * goes from the app straight to the API: no browser in between, so no CORS.
+ *
+ * Every call except status() throws a subclass of ApiFailed when the API can't do what was
+ * asked: Unauthenticated (401), NotFound (404), InvalidInput (422), TooManyAttempts (429) or
+ * Unreachable. Each one knows how to render itself, so controllers only catch what they handle.
  */
 class KomaApi
 {
+    public function __construct(private readonly TokenStore $tokens) {}
+
     /**
      * Asks the API who it is. Answers what the home screen's status panel shows: the API's
      * versions when it replied as expected, or the reason it couldn't be used.
@@ -19,21 +34,12 @@ class KomaApi
      */
     public function status(): array
     {
-        $url = rtrim((string) config('koma.api.url'), '/');
-        $ca = config('koma.api.ca');
-
-        // Guzzle throws on a CA path that isn't there. On a device that's the usual case
-        // when the Mac's Herd CA path was left in .env, so say that instead of crashing.
-        if (is_string($ca) && ! is_file($ca)) {
-            return $this->offline($url, 'ca_missing');
-        }
+        $url = $this->baseUrl();
 
         try {
-            $response = Http::baseUrl($url)
-                ->acceptJson()
-                ->timeout(config('koma.api.timeout'))
-                ->withOptions(['verify' => $ca])
-                ->get('/api/v1/meta');
+            $response = $this->request()->get('/api/v1/meta');
+        } catch (Unreachable $e) {
+            return $this->offline($url, $e->reason);
         } catch (ConnectionException) {
             return $this->offline($url, 'unreachable');
         }
@@ -58,6 +64,321 @@ class KomaApi
             'version' => $meta['version'],
             'laravelRust' => $meta['laravel_rust'],
         ];
+    }
+
+    /**
+     * Trades an email and password (and the authenticator code, for accounts with two-step
+     * sign-in) for a token. A missing or wrong code is an InvalidInput with a "code" error.
+     *
+     * @return array{token: string, user: array<string, mixed>}
+     */
+    public function signIn(string $email, string $password, string $deviceName, ?string $code = null): array
+    {
+        $body = $this->json(fn () => $this->request()->post('/api/v1/tokens', array_filter([
+            'email' => $email,
+            'password' => $password,
+            'device_name' => $deviceName,
+            'code' => $code,
+        ], fn ($value) => $value !== null)));
+
+        if (! is_string($body['token'] ?? null) || ! is_array($body['user'] ?? null)) {
+            throw new ApiFailed('bad_payload', 200);
+        }
+
+        return ['token' => $body['token'], 'user' => $this->person($body['user'])];
+    }
+
+    /**
+     * Revokes the stored token on the server, or $token when given. A token that's already gone
+     * counts as done.
+     */
+    public function signOut(?string $token = null): void
+    {
+        try {
+            $this->send(fn () => $this->authorized($token)->delete('/api/v1/tokens/current'));
+        } catch (Unauthenticated) {
+            //
+        }
+    }
+
+    /**
+     * @return array{me: array<string, mixed>, profile: array<string, mixed>}
+     */
+    public function me(): array
+    {
+        $body = $this->json(fn () => $this->authorized()->get('/api/v1/me'));
+
+        return [
+            'me' => $this->person($this->expectArray($body, 'me')),
+            'profile' => $this->person($this->expectArray($body, 'profile')),
+        ];
+    }
+
+    /**
+     * @return array{profile: array<string, mixed>, following: bool}
+     */
+    public function profile(string $handle): array
+    {
+        $body = $this->json(fn () => $this->authorized()->get($this->userPath($handle)));
+
+        return [
+            'profile' => $this->person($this->expectArray($body, 'profile')),
+            'following' => (bool) ($body['following'] ?? false),
+        ];
+    }
+
+    /** @return bool Whether the signed-in fan now follows them. */
+    public function follow(string $handle): bool
+    {
+        return (bool) ($this->json(fn () => $this->authorized()->post($this->userPath($handle, 'follow')))['following'] ?? false);
+    }
+
+    /** @return bool Whether the signed-in fan still follows them. */
+    public function unfollow(string $handle): bool
+    {
+        return (bool) ($this->json(fn () => $this->authorized()->delete($this->userPath($handle, 'follow')))['following'] ?? false);
+    }
+
+    /**
+     * One page of the people following $handle, newest first.
+     *
+     * @return array{data: list<array<string, mixed>>, next: string|null}
+     */
+    public function followers(string $handle, ?string $before = null): array
+    {
+        return $this->connections($handle, 'followers', $before);
+    }
+
+    /**
+     * One page of the people $handle follows, newest first.
+     *
+     * @return array{data: list<array<string, mixed>>, next: string|null}
+     */
+    public function following(string $handle, ?string $before = null): array
+    {
+        return $this->connections($handle, 'following', $before);
+    }
+
+    /**
+     * One page of 24 series, most watched first, optionally filtered by title.
+     *
+     * @return array{data: list<array<string, mixed>>, page: int, has_more: bool}
+     */
+    public function browseSeries(string $q = '', int $page = 1): array
+    {
+        $body = $this->json(fn () => $this->authorized()->get('/api/v1/series', array_filter([
+            'q' => trim($q),
+            'page' => $page > 1 ? $page : null,
+        ])));
+
+        return [
+            'data' => array_values(array_filter($this->expectArray($body, 'data'), 'is_array')),
+            'page' => (int) ($body['page'] ?? $page),
+            'has_more' => (bool) ($body['has_more'] ?? false),
+        ];
+    }
+
+    /**
+     * A series with its episodes, the fan's watchlist entry, and the episode numbers whose
+     * discussion stays under the spoiler shield for them.
+     *
+     * @return array{series: array<string, mixed>, synopsis: string|null, episodes: list<array<string, mixed>>, entry: array<string, mixed>|null, covered: list<int>}
+     */
+    public function series(string $slug): array
+    {
+        $body = $this->json(fn () => $this->authorized()->get($this->seriesPath($slug)));
+
+        return [
+            'series' => $this->expectArray($body, 'series'),
+            'synopsis' => is_string($body['synopsis'] ?? null) ? $body['synopsis'] : null,
+            'episodes' => array_values(array_filter($this->expectArray($body, 'episodes'), 'is_array')),
+            'entry' => is_array($body['entry'] ?? null) ? $body['entry'] : null,
+            'covered' => array_values(array_map('intval', array_filter($this->expectArray($body, 'covered'), 'is_numeric'))),
+        ];
+    }
+
+    /**
+     * Adds the series to the fan's watchlist or changes their entry. An unknown status is an
+     * InvalidInput with a "status" error.
+     *
+     * @return array<string, mixed> The saved entry.
+     */
+    public function saveWatchlistEntry(string $slug, string $status, int $progress, ?int $score): array
+    {
+        $body = $this->json(fn () => $this->authorized()->put($this->seriesPath($slug, 'watchlist'), [
+            'status' => $status,
+            'progress' => $progress,
+            'score' => $score,
+        ]));
+
+        return $this->expectArray($body, 'entry');
+    }
+
+    /**
+     * Records that the fan has seen episode $number. Progress never moves back; a number past
+     * the last episode is a NotFound.
+     *
+     * @return array<string, mixed> The saved entry.
+     */
+    public function markWatched(string $slug, int $number): array
+    {
+        $body = $this->json(fn () => $this->authorized()->post($this->seriesPath($slug, "episodes/{$number}/watched")));
+
+        return $this->expectArray($body, 'entry');
+    }
+
+    /**
+     * @param  'followers'|'following'  $direction
+     * @return array{data: list<array<string, mixed>>, next: string|null}
+     */
+    private function connections(string $handle, string $direction, ?string $before): array
+    {
+        $body = $this->json(fn () => $this->authorized()->get(
+            $this->userPath($handle, $direction),
+            array_filter(['before' => $before]),
+        ));
+
+        return [
+            'data' => array_values(array_map(
+                fn ($person) => $this->person(is_array($person) ? $person : []),
+                $this->expectArray($body, 'data'),
+            )),
+            'next' => is_string($body['next'] ?? null) ? $body['next'] : null,
+        ];
+    }
+
+    private function request(): PendingRequest
+    {
+        $ca = config('koma.api.ca');
+
+        // Guzzle throws on a CA path that isn't there. On a device that's the usual case
+        // when the Mac's Herd CA path was left in .env, so say that instead of crashing.
+        if (is_string($ca) && ! is_file($ca)) {
+            throw new Unreachable('ca_missing');
+        }
+
+        return Http::baseUrl($this->baseUrl())
+            ->acceptJson()
+            ->timeout(config('koma.api.timeout'))
+            ->withOptions(['verify' => $ca]);
+    }
+
+    private function authorized(?string $token = null): PendingRequest
+    {
+        $token ??= $this->tokens->get();
+
+        if ($token === null) {
+            throw new Unauthenticated;
+        }
+
+        return $this->request()->withToken($token);
+    }
+
+    /**
+     * @param  Closure(): Response  $call
+     */
+    private function send(Closure $call): Response
+    {
+        try {
+            $response = $call();
+        } catch (ConnectionException) {
+            throw new Unreachable;
+        }
+
+        if ($response->successful()) {
+            return $response;
+        }
+
+        throw match ($response->status()) {
+            401 => new Unauthenticated,
+            404 => new NotFound,
+            422 => new InvalidInput(
+                (string) ($response->json('message') ?? 'The API rejected the request.'),
+                $this->fieldErrors($response->json('errors')),
+            ),
+            429 => new TooManyAttempts(is_numeric($response->header('Retry-After')) ? (int) $response->header('Retry-After') : null),
+            default => new ApiFailed('http_error', $response->status()),
+        };
+    }
+
+    /**
+     * @param  Closure(): Response  $call
+     * @return array<string, mixed>
+     */
+    private function json(Closure $call): array
+    {
+        $response = $this->send($call);
+        $body = $response->json();
+
+        if (! is_array($body)) {
+            throw new ApiFailed('bad_payload', $response->status());
+        }
+
+        return $body;
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return array<mixed>
+     */
+    private function expectArray(array $body, string $key): array
+    {
+        if (! is_array($body[$key] ?? null)) {
+            throw new ApiFailed('bad_payload', 200);
+        }
+
+        return $body[$key];
+    }
+
+    /**
+     * The API sends image paths such as "/storage/avatars/1-ab.jpg". The web view isn't on the
+     * API's host, so make them absolute.
+     *
+     * @param  array<mixed>  $person
+     * @return array<string, mixed>
+     */
+    private function person(array $person): array
+    {
+        foreach (['avatar_url', 'cover_url'] as $key) {
+            if (is_string($person[$key] ?? null) && str_starts_with($person[$key], '/')) {
+                $person[$key] = $this->baseUrl().$person[$key];
+            }
+        }
+
+        return $person;
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private function fieldErrors(mixed $errors): array
+    {
+        if (! is_array($errors)) {
+            return [];
+        }
+
+        $fields = [];
+
+        foreach ($errors as $field => $messages) {
+            $fields[(string) $field] = array_values(array_filter((array) $messages, 'is_string'));
+        }
+
+        return $fields;
+    }
+
+    private function userPath(string $handle, ?string $sub = null): string
+    {
+        return '/api/v1/users/'.rawurlencode($handle).($sub ? "/{$sub}" : '');
+    }
+
+    private function seriesPath(string $slug, ?string $sub = null): string
+    {
+        return '/api/v1/series/'.rawurlencode($slug).($sub ? "/{$sub}" : '');
+    }
+
+    private function baseUrl(): string
+    {
+        return rtrim((string) config('koma.api.url'), '/');
     }
 
     /**

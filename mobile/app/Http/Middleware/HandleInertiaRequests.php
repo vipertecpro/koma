@@ -37,7 +37,8 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
-            //
+            // A one-line note a redirect carries, such as "Signed out."
+            'status' => fn () => $request->session()->get('status'),
         ];
     }
 }

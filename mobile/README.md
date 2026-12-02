@@ -8,9 +8,18 @@ The rest of the repository is the web app, built with Laravel for Rust. The two 
 design system, `packages/ui` (`@koma/ui`). Its tokens, fonts and React components look the same
 in a desktop browser and on a phone.
 
-This is milestone M0, the shell. It has one screen: the Koma wordmark, a welcome line and an
-"API status" panel that shows whether the app can reach Koma's Rust API. Each later milestone
-adds its own mobile screens here, next to its web pages.
+The app now covers milestones M0 to M2:
+
+- Home: a greeting, and an "API status" panel that shows whether the app can reach Koma's Rust
+  API. Guests see it too, so a phone can check its connection before anyone signs in.
+- Sign in, Me (your own profile and account) and other fans' profiles, with Follow and the
+  followers and following lists.
+- Series: the catalogue with search, a series page with your watchlist entry and its episodes,
+  and an episode page whose discussion stays under the spoiler shield until you've seen it.
+
+Every screen except Home and Sign in needs a signed-in fan; guests are sent to Sign in. A tab bar
+at the bottom switches between Home, Series and Me. Each later milestone adds its own mobile
+screens here, next to its web pages.
 
 ## How a screen gets onto the phone
 
@@ -71,6 +80,44 @@ If the call fails, the page still renders and says why:
 
 "Check again" reloads only the `api` prop with an Inertia partial reload.
 
+Every other call sends the fan's token and turns a failed answer into an exception in
+`app/Exceptions/Api`, which renders itself: a 401 signs the app out and opens Sign in, a 404
+shows "Not found", a 422 puts the API's field errors on the form, a 429 says how long to wait, and
+an unreachable API shows the offline page (or, after a button press, a message on the same page).
+
+## Signing in
+
+Sign in posts the email and password to `POST /api/v1/tokens`. For an account with two-step
+sign-in on, the API answers with a `code` error, and the form shows a field for the code from the
+fan's authenticator app. The API returns a token named after the device ("Koma for iOS", "Koma for
+Android" or "Koma mobile (browser)"), and the app sends it as a bearer token from then on.
+
+`app/Services/TokenStore.php` decides where the token lives:
+
+- On a phone, and in `native:jump`, it goes into NativePHP's SecureStorage: the iOS Keychain or
+  the Android Keystore. It survives restarts and never sits in a file, the session or the
+  database. If the phone refuses to save it, the app revokes the new token and asks the fan to
+  try again.
+- In a desktop browser there is no SecureStorage, so the token goes into the Laravel session,
+  encrypted with `APP_KEY`. A new `APP_KEY` makes old sessions unreadable, which counts as
+  signed out.
+
+Signing out revokes the token on the server (`DELETE /api/v1/tokens/current`) and forgets it
+here. When any call comes back 401, for example because the token was revoked from the web app,
+the app forgets the token too and opens Sign in.
+
+The server never stores the token itself. `src/actions/tokens.rs` creates `koma_` plus 48 random
+characters, hands that to the app once and keeps only its SHA-256 hash; each request is matched
+by hashing the token it carries. Someone who reads the `api_tokens` table, from a leaked backup
+for example, gets hashes that can't be turned back into working tokens. A plain SHA-256 is enough
+here because the tokens are long and random, unlike passwords, so there is nothing to guess.
+
+SecureStorage comes from the `nativephp/mobile-secure-storage` plugin, a paid NativePHP plugin
+installed from `https://plugins.nativephp.com`. `composer install` needs a NativePHP plugin
+licence and the matching Composer credentials for that host. Don't commit those credentials. The
+plugin's licence also doesn't allow publishing its code, which is why `vendor/` and `nativephp/`
+stay out of git.
+
 ## The design system
 
 `package.json` installs `@koma/ui` from `file:../packages/ui`. `.npmrc` sets `install-links=true`,
@@ -84,7 +131,8 @@ import '@koma/ui/fonts.css';
 import '@koma/ui/components.css';
 ```
 
-Because it is a copy, changes to `packages/ui` don't show up here until you sync it again:
+Because it is a copy, changes to `packages/ui` don't show up here until you sync it again
+(`npm install` alone reports "up to date"):
 
 ```bash
 npm run ui:sync
@@ -117,13 +165,14 @@ KOMA_API_CA="/Users/<you>/Library/Application Support/Herd/config/valet/CA/Larav
 
 Start the Rust app from the repository root, then open <https://koma-mobile.test>. The panel
 should say "Connected". Stop the Rust app and press "Check again" to see the offline state.
+Sign in with any fan from the Rust app's seeders.
 
 For hot reloading while you edit React code, run `npm run dev` next to Herd.
 
 Checks:
 
 ```bash
-php artisan test        # feature tests; the API call is faked
+php artisan test        # feature tests; API calls are faked with Http::fake
 npm run types:check     # TypeScript
 npm run build           # production assets
 ```
@@ -178,10 +227,9 @@ These limits come from NativePHP and the phones themselves. Later milestones des
 
 ## What later milestones add
 
-- M1, accounts: sign-in screens using email codes. The sign-in token is kept in NativePHP's
-  SecureStorage.
-- M2 and M3: the series catalogue, watchlists, the spoiler shield, the feed and posts, all reading
-  Koma's `/api/v1`.
+- M1 and M2 are here: accounts, profiles and follows, then the series catalogue, watchlists and
+  the spoiler shield. Editing your profile still happens on the web.
+- M3: the feed and posts, and the episode discussions behind the spoiler shield.
 - M4, messages: chats. Push notifications go through Firebase to both platforms.
 - M5, calls: iOS calls and the Android camera and microphone plugin.
 - M6 to M10: reels and stories, live streams, clubs, events, the market, search and settings.

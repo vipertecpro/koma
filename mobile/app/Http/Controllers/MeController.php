@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\KomaApi;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class MeController extends Controller
+{
+    public function show(Request $request, KomaApi $api): Response
+    {
+        ['me' => $me, 'profile' => $profile] = $api->me();
+
+        // Lets a profile link that leads back to this fan open this screen instead.
+        $request->session()->put('koma.handle', $me['handle'] ?? null);
+
+        return Inertia::render('Me', [
+            'me' => $me,
+            'profile' => $profile,
+        ]);
+    }
+}

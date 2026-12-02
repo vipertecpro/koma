@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ab440635cac4cc7a3df61f5d172db916",
+    "content-hash": "6029d9a21a5fdf5ec589215a396c8541",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -2570,6 +2570,61 @@
             },
             "time": "2026-11-26T22:52:50+00:00",
             "published-time": "2026-11-26T22:57:37+00:00"
+        },
+        {
+            "name": "nativephp/mobile-secure-storage",
+            "version": "1.1.0",
+            "dist": {
+                "type": "zip",
+                "url": "https://plugins.nativephp.com/dist/nativephp/mobile-secure-storage/nativephp-mobile-secure-storage-dbb26d77f0290fedb3b115476cf755f63337eef4-zip-feea7b.zip",
+                "reference": "dbb26d77f0290fedb3b115476cf755f63337eef4",
+                "shasum": "0ab9df86a634012b457bcf9de1e184b680fe0370"
+            },
+            "require": {
+                "nativephp/mobile": "^3.0 || ^4.0",
+                "php": "^8.2"
+            },
+            "require-dev": {
+                "orchestra/testbench": "^10.0",
+                "pestphp/pest": "^2.7|^3.0|^4.0"
+            },
+            "type": "nativephp-plugin",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Native\\Mobile\\Providers\\SecureStorageServiceProvider"
+                    ]
+                },
+                "nativephp": {
+                    "manifest": "nativephp.json"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Native\\Mobile\\Providers\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "pest"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "authors": [
+                {
+                    "name": "NativePHP",
+                    "email": "support@nativephp.com"
+                }
+            ],
+            "description": "Secure storage plugin for NativePHP Mobile (Keychain/EncryptedSharedPreferences)",
+            "time": "2026-09-03T18:26:20+00:00"
         },
         {
             "name": "nativephp/mobile-ui",
