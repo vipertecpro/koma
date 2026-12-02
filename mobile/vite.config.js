@@ -1,6 +1,7 @@
 import inertia from '@inertiajs/vite';
 import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
+import { woff2Only } from '@koma/ui/vite';
 import { defineConfig } from 'vite';
 import { nativephpHotFile, nativephpMobile } from './vendor/nativephp/mobile/resources/js/vite-plugin.js';
 
@@ -18,6 +19,7 @@ export default defineConfig({
         }),
         inertia(),
         react(),
+        woff2Only(),
         // On device builds this points the app at the on-device PHP runtime, and on iOS
         // routes axios through it. It also checks that axios is a dependency.
         nativephpMobile(),

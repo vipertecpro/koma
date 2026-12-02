@@ -20,6 +20,7 @@
         "resources/js/**/*.tsx",
         "packages/*/src/**/*.ts",
         "packages/*/src/**/*.tsx",
+        "packages/*/vite.d.ts",
         "vite.config.ts"
     ]
 }

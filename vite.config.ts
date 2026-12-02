@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
 import { defineConfig, lazyPlugins } from 'vite-plus';
+import { woff2Only } from '@koma/ui/vite';
 
 export default defineConfig({
     lint: {
@@ -25,6 +26,7 @@ export default defineConfig({
         inertia(),
         react(),
         tailwindcss(),
+        woff2Only(),
     ]),
     server: {
         host: 'koma.test',
