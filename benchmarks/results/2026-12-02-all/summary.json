@@ -1,0 +1,260 @@
+{
+  "date": "2026-12-02T22:29:49+0530",
+  "scenario_set": "all",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "Battery Power",
+    "load_average": "35.26 11.82 6.53",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.4",
+    "oha": "oha 1.16.0",
+    "git_commit": "7e7df6a",
+    "uncommitted_changes": false,
+    "binary_built_at": "2026-12-02T22:27:32"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "built"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 21648
+  },
+  "scenarios": [
+    {
+      "name": "up",
+      "method": "GET",
+      "path": "/up",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 178950.21949671928,
+        "p50_ms": 0.243042,
+        "p95_ms": 0.531042,
+        "p99_ms": 0.970709
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 23552,
+      "runs": [
+        {
+          "rps": 178950.21949671928,
+          "p50_ms": 0.243042,
+          "p95_ms": 0.531042,
+          "p99_ms": 0.970709,
+          "statuses": {
+            "200": 1790196
+          },
+          "errors": 0
+        },
+        {
+          "rps": 177047.51386307608,
+          "p50_ms": 0.243042,
+          "p95_ms": 0.543584,
+          "p99_ms": 1.0035420000000002,
+          "statuses": {
+            "200": 1771096
+          },
+          "errors": 0
+        },
+        {
+          "rps": 180730.90963003432,
+          "p50_ms": 0.242541,
+          "p95_ms": 0.520875,
+          "p99_ms": 0.930917,
+          "statuses": {
+            "200": 1807956
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/up-run1.json",
+        "raw/up-run2.json",
+        "raw/up-run3.json"
+      ]
+    },
+    {
+      "name": "meta",
+      "method": "GET",
+      "path": "/api/v1/meta",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 153711.7558518361,
+        "p50_ms": 0.308625,
+        "p95_ms": 0.51475,
+        "p99_ms": 0.765625
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 29552,
+      "runs": [
+        {
+          "rps": 152756.56873193657,
+          "p50_ms": 0.311417,
+          "p95_ms": 0.5215000000000001,
+          "p99_ms": 0.765625,
+          "statuses": {
+            "200": 1527902
+          },
+          "errors": 0
+        },
+        {
+          "rps": 157209.44988804075,
+          "p50_ms": 0.304542,
+          "p95_ms": 0.49850000000000005,
+          "p99_ms": 0.719291,
+          "statuses": {
+            "200": 1572544
+          },
+          "errors": 0
+        },
+        {
+          "rps": 153711.7558518361,
+          "p50_ms": 0.308625,
+          "p95_ms": 0.51475,
+          "p99_ms": 0.7713340000000001,
+          "statuses": {
+            "200": 1537551
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/meta-run1.json",
+        "raw/meta-run2.json",
+        "raw/meta-run3.json"
+      ]
+    },
+    {
+      "name": "landing",
+      "method": "GET",
+      "path": "/",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 36576.370805681,
+        "p50_ms": 1.309834,
+        "p95_ms": 1.728458,
+        "p99_ms": 2.158416
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 54304,
+      "runs": [
+        {
+          "rps": 40769.86836271137,
+          "p50_ms": 1.202542,
+          "p95_ms": 1.47275,
+          "p99_ms": 1.680709,
+          "statuses": {
+            "200": 407821
+          },
+          "errors": 0
+        },
+        {
+          "rps": 35713.9813277175,
+          "p50_ms": 1.309834,
+          "p95_ms": 1.868334,
+          "p99_ms": 3.163167,
+          "statuses": {
+            "200": 357231
+          },
+          "errors": 0
+        },
+        {
+          "rps": 36576.370805681,
+          "p50_ms": 1.321334,
+          "p95_ms": 1.728458,
+          "p99_ms": 2.158416,
+          "statuses": {
+            "200": 365841
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/landing-run1.json",
+        "raw/landing-run2.json",
+        "raw/landing-run3.json"
+      ]
+    },
+    {
+      "name": "design",
+      "method": "GET",
+      "path": "/design",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 74790.34086193514,
+        "p50_ms": 0.643833,
+        "p95_ms": 1.088541,
+        "p99_ms": 1.447916
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 49968,
+      "runs": [
+        {
+          "rps": 68255.00793305649,
+          "p50_ms": 0.692583,
+          "p95_ms": 1.204584,
+          "p99_ms": 1.803542,
+          "statuses": {
+            "200": 682794
+          },
+          "errors": 0
+        },
+        {
+          "rps": 74790.34086193514,
+          "p50_ms": 0.643833,
+          "p95_ms": 1.088541,
+          "p99_ms": 1.447916,
+          "statuses": {
+            "200": 748067
+          },
+          "errors": 0
+        },
+        {
+          "rps": 81543.35483478854,
+          "p50_ms": 0.598333,
+          "p95_ms": 0.9734579999999999,
+          "p99_ms": 1.2487080000000002,
+          "statuses": {
+            "200": 815661
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/design-run1.json",
+        "raw/design-run2.json",
+        "raw/design-run3.json"
+      ]
+    }
+  ]
+}

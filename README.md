@@ -128,6 +128,19 @@ median, keeping the raw output. Budgets in [`benchmarks/budgets.json`](benchmark
 the check when a change makes a page slower. See [benchmarks/README.md](benchmarks/README.md) for the
 method and the latest results in [`benchmarks/results/`](benchmarks/results).
 
+The M0 baseline, a release build serving from a database of 1,000,000 fans:
+
+| Request | req/s | p50 | p95 | p99 | Peak memory |
+|---|--:|--:|--:|--:|--:|
+| `GET /up` (health) | 178,950 | 0.24 ms | 0.53 ms | 0.97 ms | 23 MB |
+| `GET /api/v1/meta` (JSON) | 153,712 | 0.31 ms | 0.51 ms | 0.77 ms | 29 MB |
+| `GET /` (React page, one Postgres query) | 36,576 | 1.31 ms | 1.73 ms | 2.16 ms | 53 MB |
+| `GET /design` (React page) | 74,790 | 0.64 ms | 1.09 ms | 1.45 ms | 49 MB |
+
+oha with 50 connections for 10 s, median of three runs, cookie sessions, on an Apple M5 (10 cores,
+16 GB). The server idles at 21 MB. This run was on battery right after a release build, so treat it as
+a floor; [`2026-12-02-all`](benchmarks/results/2026-12-02-all) records the exact conditions.
+
 ## Security
 
 [`security/run.sh`](security/run.sh) checks the history for leaked secrets (gitleaks), Rust
