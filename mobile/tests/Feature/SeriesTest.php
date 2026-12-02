@@ -77,6 +77,8 @@ class SeriesTest extends TestCase
                 ->where('entry.progress', 1)
                 ->where('entry.score', 8)
                 ->where('covered', [3])
+                ->where('tags', ['racing', 'found family'])
+                ->where('cast.0.slug', 'mio-arata')
             );
     }
 
@@ -231,6 +233,45 @@ class SeriesTest extends TestCase
         $this->signIn()->post('/series/starlight-relay/episodes/99/watched')->assertNotFound();
     }
 
+    public function test_a_character_shows_where_they_appear_and_who_with(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/characters/mio-arata' => Http::response([
+                'character' => $this->character('mio-arata', 'Mio Arata') + [
+                    'summary' => 'anchor runner of the relay team',
+                    'biography' => null,
+                    'biography_url' => null,
+                    'gender' => 'Female',
+                    'affiliation' => null,
+                    'voices' => ['Aoi Sato'],
+                    'wikidata_id' => null,
+                ],
+                'appearances' => [$this->card(1, 'starlight-relay')],
+                'costars' => [$this->character('ren-kudo', 'Ren Kudo')],
+            ]),
+        ]);
+
+        $this->signIn('koma_mine')
+            ->get('/characters/mio-arata')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('characters/Show')
+                ->where('character.name', 'Mio Arata')
+                ->where('appearances.0.slug', 'starlight-relay')
+                ->where('costars.0.slug', 'ren-kudo')
+            );
+
+        Http::assertSent(fn (Request $request) => $request->url() === 'https://api.koma.example/api/v1/characters/mio-arata'
+            && $request->hasHeader('Authorization', 'Bearer koma_mine'));
+    }
+
+    public function test_an_unknown_character_is_a_404(): void
+    {
+        Http::fake(['api.koma.example/api/v1/characters/*' => Http::response(['message' => 'Not found.'], 404)]);
+
+        $this->signIn()->get('/characters/nobody')->assertNotFound();
+    }
+
     public function test_series_screens_need_an_account(): void
     {
         Http::fake();
@@ -277,6 +318,22 @@ class SeriesTest extends TestCase
     }
 
     /**
+     * A CharacterCard as the API sends it.
+     *
+     * @return array<string, mixed>
+     */
+    private function character(string $slug, string $name): array
+    {
+        return [
+            'slug' => $slug,
+            'name' => $name,
+            'name_native' => '新田澪',
+            'kind' => 'Human',
+            'image_url' => null,
+        ];
+    }
+
+    /**
      * GET /api/v1/series/starlight-relay as the API answers it.
      *
      * @param  array<string, mixed>|null  $entry
@@ -288,6 +345,9 @@ class SeriesTest extends TestCase
         return [
             'series' => $this->card(1, 'starlight-relay'),
             'synopsis' => 'Four couriers race a comet across a drowned city.',
+            'synopsis_url' => null,
+            'tags' => ['racing', 'found family'],
+            'cast' => [$this->character('mio-arata', 'Mio Arata')],
             'episodes' => [
                 ['number' => 1, 'title' => 'The Starting Gun', 'aired' => '2 Oct 2026', 'duration_minutes' => 24],
                 ['number' => 2, 'title' => 'The Second Leg', 'aired' => '9 Oct 2026', 'duration_minutes' => 24],

@@ -1,5 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
-import { Button, SeriesCover, TextArea, TextField } from '@koma/ui';
+import { Button, Card, Icon, Poster, SelectField, TextArea, TextField, buttonClass, formatCount } from '@koma/ui';
 
 import DeskLayout from '@/layouts/DeskLayout';
 import type { EpisodeLine, SeriesCard } from '@/types';
@@ -17,201 +17,243 @@ export default function Edit({ series, synopsis, window, genres, episodes = [] }
     const action = series ? `/desk/catalogue/${series.slug}` : '/desk/catalogue';
 
     return (
-        <DeskLayout title={series ? series.title : 'Add a series'}>
+        <DeskLayout
+            title={series ? series.title : 'Add a series'}
+            back={{ href: '/desk/catalogue', label: 'Catalogue' }}
+            actions={
+                series ? (
+                    <Link href={`/series/${series.slug}`} className={buttonClass('secondary', '', 'sm')}>
+                        View public page
+                        <Icon name="arrowRight" size={14} />
+                    </Link>
+                ) : null
+            }
+        >
             <Head title={`${series ? series.title : 'Add a series'} · The Desk`} />
-            <Link href="/desk/catalogue" className="mb-4 inline-block text-sm">
-                ← Catalogue
-            </Link>
-            <div className="grid gap-8 lg:grid-cols-[1fr_220px]">
-                <Form action={action} method={series ? 'put' : 'post'} className="grid max-w-2xl gap-4">
-                    {({ errors, processing }) => (
-                        <>
-                            <TextField
-                                label="Title"
-                                name="title"
-                                defaultValue={series?.title}
-                                error={errors.title}
-                                required
-                            />
-                            <TextField
-                                label="Native title"
-                                name="title_native"
-                                defaultValue={series?.title_native ?? ''}
-                                error={errors.title_native}
-                            />
-                            <TextArea
-                                label="Synopsis"
-                                name="synopsis"
-                                defaultValue={synopsis ?? ''}
-                                rows={4}
-                                error={errors.synopsis}
-                            />
-                            <div className="grid gap-4 sm:grid-cols-3">
-                                <div>
-                                    <label className="k-label" htmlFor="format">
-                                        Format
-                                    </label>
-                                    <select
-                                        id="format"
-                                        name="format"
-                                        defaultValue={series?.format ?? 'tv'}
-                                        className="k-select"
-                                    >
-                                        <option value="tv">TV</option>
-                                        <option value="movie">Movie</option>
-                                        <option value="ova">OVA</option>
-                                        <option value="ona">ONA</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="k-label" htmlFor="status">
-                                        Status
-                                    </label>
-                                    <select
-                                        id="status"
-                                        name="status"
-                                        defaultValue={series?.status ?? 'upcoming'}
-                                        className="k-select"
-                                    >
-                                        <option value="airing">Airing</option>
-                                        <option value="finished">Finished</option>
-                                        <option value="upcoming">Upcoming</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="k-label" htmlFor="season">
-                                        Season
-                                    </label>
-                                    <select
-                                        id="season"
-                                        name="season"
-                                        defaultValue={series?.season ?? ''}
-                                        className="k-select"
-                                    >
-                                        <option value="">None</option>
-                                        <option value="winter">Winter</option>
-                                        <option value="spring">Spring</option>
-                                        <option value="summer">Summer</option>
-                                        <option value="fall">Fall</option>
-                                    </select>
-                                </div>
+            <div className={series ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_200px] lg:gap-8' : 'max-w-3xl'}>
+                <div className="grid min-w-0 content-start gap-6">
+                    <Card padded={false} className="overflow-hidden">
+                        <Form action={action} method={series ? 'put' : 'post'}>
+                            {({ errors, processing }) => (
+                                <>
+                                    <div className="grid gap-4 p-4 sm:p-6">
+                                        <h2 className="k-eyebrow m-0">Titles</h2>
+                                        <div className="grid gap-4 sm:grid-cols-2">
+                                            <TextField
+                                                label="Title"
+                                                name="title"
+                                                defaultValue={series?.title}
+                                                error={errors.title}
+                                                required
+                                            />
+                                            <TextField
+                                                label="Native title"
+                                                name="title_native"
+                                                defaultValue={series?.title_native ?? ''}
+                                                className="font-jp"
+                                                error={errors.title_native}
+                                            />
+                                        </div>
+                                        <TextArea
+                                            label="Synopsis"
+                                            name="synopsis"
+                                            defaultValue={synopsis ?? ''}
+                                            rows={4}
+                                            error={errors.synopsis}
+                                        />
+                                    </div>
+
+                                    <div className="grid gap-4 border-t border-line p-4 sm:p-6">
+                                        <h2 className="k-eyebrow m-0">Release</h2>
+                                        <div className="grid gap-4 sm:grid-cols-3">
+                                            <SelectField
+                                                label="Format"
+                                                id="format"
+                                                name="format"
+                                                defaultValue={series?.format ?? 'tv'}
+                                            >
+                                                <option value="tv">TV</option>
+                                                <option value="movie">Movie</option>
+                                                <option value="ova">OVA</option>
+                                                <option value="ona">ONA</option>
+                                            </SelectField>
+                                            <SelectField
+                                                label="Status"
+                                                id="status"
+                                                name="status"
+                                                defaultValue={series?.status ?? 'upcoming'}
+                                            >
+                                                <option value="airing">Airing</option>
+                                                <option value="finished">Finished</option>
+                                                <option value="upcoming">Upcoming</option>
+                                            </SelectField>
+                                            <SelectField
+                                                label="Season"
+                                                id="season"
+                                                name="season"
+                                                defaultValue={series?.season ?? ''}
+                                            >
+                                                <option value="">None</option>
+                                                <option value="winter">Winter</option>
+                                                <option value="spring">Spring</option>
+                                                <option value="summer">Summer</option>
+                                                <option value="fall">Fall</option>
+                                            </SelectField>
+                                        </div>
+                                        <div className="grid gap-4 sm:grid-cols-3">
+                                            <TextField
+                                                label="Year"
+                                                name="year"
+                                                type="number"
+                                                defaultValue={series?.year ?? ''}
+                                                className="k-num"
+                                                error={errors.year}
+                                            />
+                                            <TextField
+                                                label="Studio"
+                                                name="studio"
+                                                defaultValue={series?.studio ?? ''}
+                                                error={errors.studio}
+                                            />
+                                            <TextField
+                                                label="Spoiler window (days)"
+                                                name="spoiler_window_days"
+                                                type="number"
+                                                defaultValue={window}
+                                                className="k-num"
+                                                error={errors.spoiler_window_days}
+                                                required
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <fieldset className="m-0 min-w-0 border-0 border-t border-solid border-line p-4 sm:p-6">
+                                        <legend className="sr-only">Genres</legend>
+                                        <p aria-hidden="true" className="k-eyebrow m-0 mb-3">
+                                            Genres
+                                        </p>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {genres.map((genre) => (
+                                                <label
+                                                    key={genre}
+                                                    className="k-chip h-8 cursor-pointer gap-2 pl-2.5 text-[13px] transition-colors hover:border-line-strong hover:text-fg has-[:checked]:border-line-strong has-[:checked]:bg-surface-3 has-[:checked]:text-fg"
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        name="genres[]"
+                                                        value={genre}
+                                                        defaultChecked={series?.genres.includes(genre)}
+                                                        className="k-check size-3.5"
+                                                    />
+                                                    {genre}
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </fieldset>
+
+                                    <div className="flex items-center justify-end gap-3 border-t border-line bg-bg-raised px-4 py-3 sm:px-6">
+                                        <Button type="submit" variant="primary" disabled={processing}>
+                                            {series ? 'Save' : 'Add series'}
+                                        </Button>
+                                    </div>
+                                </>
+                            )}
+                        </Form>
+                    </Card>
+
+                    {series ? (
+                        <Card
+                            title="Episodes"
+                            padded={false}
+                            className="overflow-hidden"
+                            actions={<span className="k-num text-xs text-subtle">{episodes.length}</span>}
+                        >
+                            <div className="overflow-x-auto">
+                                <table className="k-table [&_td]:py-2">
+                                    <thead>
+                                        <tr>
+                                            <th className="w-14">#</th>
+                                            <th>Title</th>
+                                            <th>Aired</th>
+                                            <th className="text-right">Minutes</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {episodes.map((episode) => (
+                                            <tr key={episode.number}>
+                                                <td className="font-mono text-muted tabular-nums">{episode.number}</td>
+                                                <td className="text-fg">{episode.title}</td>
+                                                <td className="whitespace-nowrap text-muted">{episode.aired ?? '—'}</td>
+                                                <td className="k-num">{episode.duration_minutes}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
                             </div>
-                            <div className="grid gap-4 sm:grid-cols-3">
-                                <TextField
-                                    label="Year"
-                                    name="year"
-                                    type="number"
-                                    defaultValue={series?.year ?? ''}
-                                    error={errors.year}
-                                />
-                                <TextField
-                                    label="Studio"
-                                    name="studio"
-                                    defaultValue={series?.studio ?? ''}
-                                    error={errors.studio}
-                                />
-                                <TextField
-                                    label="Spoiler window (days)"
-                                    name="spoiler_window_days"
-                                    type="number"
-                                    defaultValue={window}
-                                    error={errors.spoiler_window_days}
-                                    required
-                                />
-                            </div>
-                            <fieldset>
-                                <legend className="k-label">Genres</legend>
-                                <div className="flex flex-wrap gap-2">
-                                    {genres.map((genre) => (
-                                        <label key={genre} className="k-check">
-                                            <input
-                                                type="checkbox"
-                                                name="genres[]"
-                                                value={genre}
-                                                defaultChecked={series?.genres.includes(genre)}
-                                            />{' '}
-                                            {genre}
-                                        </label>
-                                    ))}
-                                </div>
-                            </fieldset>
-                            <Button type="submit" variant="spot" disabled={processing} className="justify-self-start">
-                                {series ? 'Save' : 'Add series'}
-                            </Button>
-                        </>
-                    )}
-                </Form>
+                            {episodes.length === 0 ? (
+                                <p className="m-0 border-t border-line px-6 py-8 text-center text-sm text-muted">
+                                    No episodes yet. Add the first one below.
+                                </p>
+                            ) : null}
+                            <Form
+                                action={`/desk/catalogue/${series.slug}/episodes`}
+                                method="post"
+                                resetOnSuccess
+                                className="grid gap-3 border-t border-line bg-bg-raised p-4 sm:grid-cols-[minmax(0,1fr)_220px_96px_auto] sm:items-end sm:px-[18px]"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        <TextField
+                                            label={`Episode ${episodes.length + 1} title`}
+                                            name="title"
+                                            error={errors.title}
+                                            required
+                                        />
+                                        <TextField
+                                            label="Aired (UTC)"
+                                            name="aired_at"
+                                            type="datetime-local"
+                                            error={errors.aired_at}
+                                        />
+                                        <TextField
+                                            label="Minutes"
+                                            name="duration_minutes"
+                                            type="number"
+                                            defaultValue={24}
+                                            className="k-num"
+                                            error={errors.duration_minutes}
+                                            required
+                                        />
+                                        <Button type="submit" disabled={processing} className="h-10">
+                                            <Icon name="plus" size={16} />
+                                            Add episode
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        </Card>
+                    ) : null}
+                </div>
+
                 {series ? (
-                    <div className="hidden lg:block">
-                        <SeriesCover id={series.id} title={series.title} native={series.title_native} />
-                        <Link href={`/series/${series.slug}`} className="mt-2 inline-block text-sm">
-                            View public page →
-                        </Link>
-                    </div>
+                    <aside className="hidden lg:block">
+                        <div className="sticky top-8 grid gap-3">
+                            <Poster
+                                id={series.id}
+                                title={series.title}
+                                native={series.title_native}
+                                src={series.cover_url}
+                                colour={series.theme_colour}
+                                className="rounded-md shadow-[var(--k-shadow-2)]"
+                            />
+                            <p className="m-0 text-xs text-subtle">
+                                <span className="k-num">{series.episodes_count}</span> episodes ·{' '}
+                                <span className="k-num">{formatCount(series.watchers_count)}</span> watching
+                            </p>
+                        </div>
+                    </aside>
                 ) : null}
             </div>
-
-            {series ? (
-                <section className="mt-10 max-w-3xl">
-                    <h2 className="mb-3 font-display text-2xl">Episodes</h2>
-                    <div className="k-panel overflow-x-auto">
-                        <table className="k-table">
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>Title</th>
-                                    <th>Aired</th>
-                                    <th className="text-right">Minutes</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {episodes.map((episode) => (
-                                    <tr key={episode.number}>
-                                        <td className="font-dot">{episode.number}</td>
-                                        <td>{episode.title}</td>
-                                        <td>{episode.aired ?? '—'}</td>
-                                        <td className="text-right">{episode.duration_minutes}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    <Form
-                        action={`/desk/catalogue/${series.slug}/episodes`}
-                        method="post"
-                        resetOnSuccess
-                        className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_250px_100px_auto] sm:items-end"
-                    >
-                        {({ errors, processing }) => (
-                            <>
-                                <TextField
-                                    label={`Episode ${episodes.length + 1} title`}
-                                    name="title"
-                                    error={errors.title}
-                                    required
-                                />
-                                <TextField
-                                    label="Aired (UTC)"
-                                    name="aired_at"
-                                    type="datetime-local"
-                                    error={errors.aired_at}
-                                />
-                                <TextField
-                                    label="Minutes"
-                                    name="duration_minutes"
-                                    type="number"
-                                    defaultValue={24}
-                                    error={errors.duration_minutes}
-                                    required
-                                />
-                                <Button type="submit" disabled={processing}>
-                                    Add episode
-                                </Button>
-                            </>
-                        )}
-                    </Form>
-                </section>
-            ) : null}
         </DeskLayout>
     );
 }

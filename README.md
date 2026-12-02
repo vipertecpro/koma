@@ -1,14 +1,15 @@
 # Koma コマ
 
-**Every post is a panel.** Koma is an open-source social network for anime fans, built with
+**Every series. Every character. No spoilers.** Koma is an open-source social network for anime fans, built with
 [Laravel for Rust](https://laravel.com/rust), React and PostgreSQL. It is also a teaching repository:
 every feature lands with its admin pages, its mobile screens, millions of rows of seed data,
 benchmarks, security scans and a chapter in this README, so you can see how a real application is
 built on this stack, not just a to-do list.
 
 > **Status: milestone 2 of 11.** You can join, verify your email with a code, log in with
-> optional two-step sign-in, build a profile and follow people. Browse a catalogue of invented
-> series, keep a watchlist, and see the **spoiler shield** cover episodes you haven't watched yet.
+> optional two-step sign-in, build a profile and follow people. Browse **3,000 real anime and their
+> characters** built from open data, each page in its series' own colour, keep a watchlist, and see
+> the **spoiler shield** cover episodes you haven't watched yet.
 > Staff run The Desk: people search over a million accounts, moderation, roles, the catalogue and an
 > audit log. Posts and the feed arrive in milestone 3. See [the roadmap](#roadmap).
 
@@ -21,7 +22,9 @@ built on this stack, not just a to-do list.
   drop indexes before a bulk load.
 - How to keep **counters exact** without counting rows, and pick the right index for each filter.
 - How to build a **design system without a UI kit**: tokens, fonts, components and motion, shared with
-  a mobile app.
+  a mobile app, with every series' pages coloured from its own poster.
+- How to build a **real catalogue from open data** (Wikidata, Wikipedia, manami's database) while
+  respecting each source's licence, and why some popular APIs were left out.
 - How to **benchmark** a web app honestly, and how to keep it **secure** with automated scans.
 - How a **NativePHP** mobile app can share a React design system with a Rust backend.
 
@@ -35,7 +38,8 @@ git clone https://github.com/vipertecpro/koma.git && cd koma
 npm install
 scripts/setup-postgres.sh          # creates the koma database and its three roles, writes .env
 scripts/db.sh migrate              # runs migrations as the owner role
-scripts/db.sh koma:seed            # 2,000 fans and 300 series; add --profile showcase for 1,000,000 fans
+cargo run --release -- koma:catalogue  # optional: 3,000 real anime and their casts from open data (~15 min, cached)
+scripts/db.sh koma:seed            # 2,000 fans; real series if you ran koma:catalogue, invented ones otherwise
 brew services start mailpit        # local inbox for verification codes, http://127.0.0.1:8025
 herd link koma && herd secure koma # serves https://koma.test
 ```
@@ -118,22 +122,26 @@ The big tables are loaded with their indexes dropped and rebuilt afterwards, whi
 
 Measured on an Apple M5 (10 cores, 16 GB) with a release build; the seeder peaked at 311 MB of
 memory. All seeded accounts share one bcrypt hash; hashing a million passwords at cost 12 would take
-days. Every name is an ordinary human name, and every series, character and image in Koma is
-invented, so the repository carries no one else's work.
+days. Every fan's name is an ordinary invented human name. The real catalogue is fetched to your
+machine by `koma:catalogue` and never committed; without it, the seeder invents series, so the
+repository carries no one else's work. [Chapter 06](docs/06-real-catalogue-and-characters.md)
+explains the sources and their licences.
 
 ## The design system
 
-Koma looks like a printed manga: ink-bordered panels, screentone instead of gradients, speech
-balloons, and sound-effect lettering for reactions (ドキドキ love it, 尊い precious, ワクワク hyped). Open
-<https://koma.test/design> for the living style guide.
+Quiet chrome, loud art. The interface is dark first, with hairline borders and a single sakura
+accent, so posters and characters carry the colour. Then each series brings its own: the importer
+takes a colour from every poster, and that series' pages (hero, actions, progress, even its
+characters' pages) take on that hue. Characters get the room a title card gives them: a large
+portrait with their native name set huge behind it in mincho. Open <https://koma.test/design> for
+the living style guide.
 
 - **No UI kit and no animation library.** Components are plain React with plain CSS in
   [`packages/ui`](packages/ui/src), so the mobile app uses them without sharing Tailwind.
-- **Native motion only**: animatable CSS custom properties (images ink in through growing screentone
-  dots), View Transitions (a diagonal panel cut), the Web Animations API and CSS spring easing with
-  `linear()`. All of it turns off with reduced motion.
-- **Self-hosted fonts**: Dela Gothic One, Rampart One, Zen Kaku Gothic New, Yusei Magic and
-  DotGothic16, all OFL-licensed with Japanese support, split by character range.
+- **One colour per series** through a single custom property, `--k-series`, mixed into everything
+  else with `color-mix()`.
+- **Self-hosted fonts**: Geist, Geist Mono, Zen Kaku Gothic New and Shippori Mincho, all
+  OFL-licensed, with Japanese split by character range.
 
 [docs/03-design-system.md](docs/03-design-system.md) walks through the tokens and each component.
 
@@ -147,12 +155,22 @@ over a million accounts, and an audit log the app's own database role can't edit
 
 ## Series and the spoiler shield
 
-A catalogue of invented series with procedurally drawn covers, a watchlist on every profile, and
+A catalogue of real series and characters (or invented ones with drawn covers), a watchlist on every profile, and
 one small, fully tested rule that decides whether an episode's discussion stays covered for you:
 it lifts once you've watched that far, or once the episode is older than the series' spoiler window.
 Watcher counts stay exact through a single upsert that reports whether it inserted
 (`RETURNING (xmax = 0)`), and title, genre and popularity each have an index that fits.
 [docs/05-series-and-the-spoiler-shield.md](docs/05-series-and-the-spoiler-shield.md) explains it.
+
+## Real anime from open data
+
+`koma:catalogue` builds 3,000 anime and their casts from manami's anime-offline-database (ODbL),
+Wikidata (CC0) and Wikipedia (CC BY-SA): titles in English and Japanese, studios, seasons, scores,
+synopses, and up to 16 characters per show with their voices and biographies. Poster and character
+art are linked from their original hosts, never copied, and `KOMA_REMOTE_ART=false` turns them off.
+AniList, Jikan and Kitsu were left out because their terms forbid this use.
+[docs/06-real-catalogue-and-characters.md](docs/06-real-catalogue-and-characters.md) covers the
+sources, the ranking, the four-step Wikidata import, and the colour taken from each poster.
 
 ## Benchmarks
 

@@ -56,3 +56,47 @@ async fn the_mobile_app_tracks_a_series_and_sees_which_episodes_are_covered(app:
         .await
         .assert_invalid(&["status"]);
 }
+
+#[laravel::test]
+async fn the_app_home_has_where_the_fan_left_off(app: Application) {
+    let fan = app::models::User::factory().create().await.unwrap();
+    let token = app::actions::tokens::issue(&fan, "test phone").await.unwrap();
+    let series = support::series_with_episodes(12, Some(60)).await;
+
+    app.get("/api/v1/discover").await.assert_status(401);
+
+    app.put(format!("/api/v1/series/{}/watchlist", series.slug))
+        .token(&token)
+        .json(json!({ "status": "watching", "progress": 4 }))
+        .await
+        .assert_ok();
+
+    app.get("/api/v1/discover")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("continuing.0.series.slug", series.slug.as_str())
+        .assert_json_path("continuing.0.progress", 4)
+        .assert_json_path("popular.0.slug", series.slug.as_str());
+}
+
+#[laravel::test]
+async fn the_app_reads_a_character(app: Application) {
+    let fan = app::models::User::factory().create().await.unwrap();
+    let token = app::actions::tokens::issue(&fan, "test phone").await.unwrap();
+    let series = support::series_with_episodes(1, Some(60)).await;
+    let character = support::cast_in(&[&series], 0).await;
+    let path = format!("/api/v1/characters/{}", character.slug);
+
+    app.get(&path).await.assert_status(401);
+    app.get(&path)
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("character.slug", character.slug.as_str())
+        .assert_json_path("appearances.0.slug", series.slug.as_str());
+    app.get(format!("/api/v1/series/{}", series.slug))
+        .token(&token)
+        .await
+        .assert_json_path("cast.0.slug", character.slug.as_str());
+}

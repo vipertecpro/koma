@@ -1,5 +1,6 @@
 pub mod api;
 pub mod auth;
+pub mod characters;
 pub mod connections;
 pub mod design;
 pub mod desk;

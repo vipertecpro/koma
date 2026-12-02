@@ -1,7 +1,7 @@
 //! Shared helpers for the feature tests. Each test file includes it with `mod support;`.
 #![allow(dead_code)]
 
-use app::models::{Episode, Series, User};
+use app::models::{Character, Episode, Series, User};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::time::{Timestamp, ToSpan};
@@ -67,4 +67,29 @@ pub async fn series_with_episodes(count: i32, days_ago: Option<i64>) -> Series {
     }
 
     series
+}
+
+/// A character billed at `position` in each of `series`, as the catalogue importer links them.
+pub async fn cast_in(series: &[&Series], position: i16) -> Character {
+    let character = create!(Character::factory() {
+        name_native: Some("竈門炭治郎".to_owned()),
+        kind: Some("Human".to_owned()),
+        series_count: series.len() as i32,
+    })
+    .await
+    .unwrap();
+    let character_id = character.id;
+
+    for item in series {
+        let series_id = item.id;
+        db::query!(
+            "INSERT INTO character_series (series_id, character_id, position) \
+             VALUES ({series_id}, {character_id}, {position})"
+        )
+        .insert()
+        .await
+        .unwrap();
+    }
+
+    character
 }

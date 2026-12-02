@@ -5,7 +5,18 @@ import AuthLayout from '@/layouts/AuthLayout';
 
 export default function Join() {
     return (
-        <AuthLayout title="Join Koma" lettering="Welcome to the club!">
+        <AuthLayout
+            title="Join Koma"
+            subtitle="Track what you watch and find fans who love it too."
+            footer={
+                <>
+                    Already on Koma?{' '}
+                    <Link href="/login" className="k-link font-medium">
+                        Log in
+                    </Link>
+                </>
+            }
+        >
             <Head title="Join" />
             <Form
                 action="/join"
@@ -56,12 +67,9 @@ export default function Join() {
                             autoComplete="new-password"
                             required
                         />
-                        <Button type="submit" variant="spot" disabled={processing} className="mt-2">
+                        <Button type="submit" variant="primary" disabled={processing} className="mt-2 h-10 w-full">
                             {processing ? 'Creating your account…' : 'Create account'}
                         </Button>
-                        <p className="text-sm text-pencil">
-                            Already on Koma? <Link href="/login">Log in</Link>
-                        </p>
                     </>
                 )}
             </Form>

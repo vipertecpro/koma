@@ -1,11 +1,13 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Button, SeriesCover, formatCount, formatName } from '@koma/ui';
+import { Button, EmptyState, Icon, buttonClass } from '@koma/ui';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 
 import AppShell from '../../components/AppShell';
+import SeriesTile from '../../components/SeriesTile';
 import type { SeriesCard } from '../../types';
 
+/** The catalogue, most watched first, as a two-column shelf of posters, searchable by title. */
 export default function Index({
     q,
     series,
@@ -38,50 +40,72 @@ export default function Index({
     }
 
     return (
-        <AppShell title="Series">
-            <Head title="Series" />
+        <AppShell>
+            <Head title={q ? `“${q}” · Series` : 'Series'} />
 
-            <form role="search" onSubmit={search} className="search">
-                <label htmlFor="series-search" className="k-label">
-                    Find a series
-                </label>
-                <div className="search__row">
+            <header className="page-head">
+                <p className="k-eyebrow">Catalogue</p>
+                <h1 className="page-title">Browse series</h1>
+            </header>
+
+            <div className="search-block">
+                <form role="search" onSubmit={search} className="search">
+                    <label htmlFor="series-search" className="sr-only">
+                        Search by title
+                    </label>
                     <input
                         id="series-search"
                         type="search"
                         inputMode="search"
                         enterKeyHint="search"
-                        className="k-input"
-                        placeholder="Title"
+                        autoComplete="off"
+                        className="k-input k-input--search"
+                        placeholder="Search by title"
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                     />
                     <Button type="submit">Search</Button>
-                </div>
-            </form>
+                </form>
 
-            {series.length === 0 ? (
-                <p className="k-hand empty">{q ? `No series called “${q}”.` : 'The catalogue is empty.'}</p>
-            ) : null}
-
-            <ul className="series-grid">
-                {series.map((item) => (
-                    <li key={item.id}>
-                        <Link href={`/series/${item.slug}`} className="series-card">
-                            <SeriesCover id={item.id} title={item.title} native={item.title_native} size="md" />
-                            <span className="series-card__title">{item.title}</span>
-                            <span className="series-card__meta k-dot">
-                                {[formatName(item.format), item.year].filter(Boolean).join(' · ')} ·{' '}
-                                {formatCount(item.watchers_count)} watching
-                            </span>
+                {q ? (
+                    <p className="search__summary">
+                        <span>
+                            Results for <b>“{q}”</b>
+                        </span>
+                        <Link href="/series" className="search__clear" onClick={() => setQuery('')}>
+                            <Icon name="x" size={14} />
+                            Clear
                         </Link>
-                    </li>
-                ))}
-            </ul>
+                    </p>
+                ) : null}
+            </div>
+
+            {series.length ? (
+                <ul className="poster-grid">
+                    {series.map((item, index) => (
+                        <li key={item.id}>
+                            <SeriesTile series={item} eager={index < 4} />
+                        </li>
+                    ))}
+                </ul>
+            ) : q ? (
+                <EmptyState
+                    title="Nothing matches"
+                    action={
+                        <Link href="/series" className={buttonClass()} onClick={() => setQuery('')}>
+                            Show everything
+                        </Link>
+                    }
+                >
+                    No series called “{q}”. Try a shorter title.
+                </EmptyState>
+            ) : (
+                <EmptyState title="The catalogue is empty">Series appear here once the server imports them.</EmptyState>
+            )}
 
             {hasMore ? (
-                <Button onClick={more} disabled={loading} className="older">
-                    {loading ? 'Loading…' : 'More'}
+                <Button onClick={more} disabled={loading} className="k-button--block">
+                    {loading ? 'Loading…' : 'More series'}
                 </Button>
             ) : null}
         </AppShell>

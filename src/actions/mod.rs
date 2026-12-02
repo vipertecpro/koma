@@ -1,5 +1,6 @@
 pub mod audit;
 pub mod avatars;
+pub mod discovery;
 pub mod follows;
 pub mod spoilers;
 pub mod tokens;

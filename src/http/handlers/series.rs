@@ -3,7 +3,8 @@ use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::actions::watchlist;
+use crate::actions::{discovery, watchlist};
+use crate::http::handlers::characters;
 use crate::http::resources::{EpisodeLine, PersonSummary, SeriesCard};
 use crate::models::{Episode, Series, User};
 use crate::support::genres::GENRES;
@@ -78,12 +79,24 @@ pub async fn show(auth: Auth<User>, series: Series) -> laravel::Result<Page> {
         None => Vec::new(),
     };
 
+    let cast = characters::cast(series.id, 16).await?;
+    let similar: Vec<SeriesCard> = discovery::similar(&series, 12)
+        .await?
+        .iter()
+        .map(SeriesCard::from)
+        .collect();
+
     Ok(inertia::render(
         "series/Show",
         props! {
             series => SeriesCard::from(&series),
             synopsis => series.synopsis.clone(),
+            synopsis_url => series.synopsis_url.clone(),
+            tags => series.tags.0.clone(),
+            mal_id => series.mal_id,
             episodes => episodes.iter().map(EpisodeLine::from).collect::<Vec<_>>(),
+            cast,
+            similar,
             entry,
             friends,
         },

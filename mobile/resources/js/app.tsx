@@ -13,6 +13,6 @@ void createInertiaApp({
     // transport that reaches the PHP runtime inside the app, so Inertia must use axios.
     http: axiosAdapter(axios),
     progress: {
-        color: 'var(--k-spot)',
+        color: 'var(--k-accent)',
     },
 });

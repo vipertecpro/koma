@@ -1,102 +1,236 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Avatar, Wordmark } from '@koma/ui';
+import { Avatar, Icon, Wordmark, buttonClass } from '@koma/ui';
+import type { IconName } from '@koma/ui';
 import type { ReactNode } from 'react';
 
 import Flash from '@/components/Flash';
-import Icon from '@/components/Icon';
-import type { IconName } from '@/components/Icon';
 import type { SharedProps } from '@/types';
 
 /**
- * The signed-in shell. Desktops get a slim rail on the left; phones get a floating tab bar at
- * the bottom, clear of the home indicator. Only features that exist are listed.
+ * Koma's one shell, for guests and fans alike. A translucent header stays on top while posters
+ * scroll under it; on phones the main destinations move to a tab bar within thumb reach, clear
+ * of the home indicator. Pages lay out their own width, so heroes can run edge to edge.
  */
 export default function AppLayout({ children }: { children: ReactNode }) {
     const { auth } = usePage<SharedProps>().props;
     const url = usePage().url;
     const me = auth.user;
 
-    const items: { href: string; label: string; icon: IconName }[] = [
-        { href: '/home', label: 'Home', icon: 'home' },
-        { href: '/series', label: 'Series', icon: 'series' },
-        ...(me ? [{ href: `/@${me.handle}`, label: 'Profile', icon: 'profile' as const }] : []),
-        { href: '/settings/profile', label: 'Settings', icon: 'settings' },
-        ...(me?.is_staff ? [{ href: '/desk', label: 'The Desk', icon: 'desk' as const }] : []),
+    const isCurrent = (href: string) =>
+        url === href || url.startsWith(`${href}/`) || url.startsWith(`${href}?`) ? 'page' : undefined;
+
+    const primary: { href: string; label: string; icon: IconName }[] = [
+        ...(me ? [{ href: '/home', label: 'Home', icon: 'home' as const }] : []),
+        { href: '/series', label: 'Browse', icon: 'compass' },
+        ...(me ? [{ href: `/@${me.handle}/watchlist`, label: 'Watchlist', icon: 'bookmark' as const }] : []),
     ];
-    const isCurrent = (href: string) => url === href || url.startsWith(`${href}/`) || url.startsWith(`${href}?`);
 
     return (
-        <div className="min-h-dvh lg:grid lg:grid-cols-[240px_1fr]">
-            <aside className="sticky top-0 hidden h-dvh flex-col gap-2 border-r-[2.5px] border-ink bg-sheet px-4 py-5 lg:flex">
-                <Link href="/home" className="mb-6 no-underline" aria-label="Koma home">
-                    <Wordmark size={26} />
-                </Link>
-                <nav aria-label="Main" className="grid gap-1">
-                    {items.map((item) => (
+        <div
+            className={[
+                'flex min-h-dvh flex-col',
+                me ? 'pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0' : '',
+            ].join(' ')}
+        >
+            <a
+                href="#main"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2"
+            >
+                Skip to content
+            </a>
+            <header className="sticky top-0 z-40 border-b border-line bg-[color-mix(in_oklab,var(--k-bg)_80%,transparent)] pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
+                <div className="k-page flex h-[var(--k-header)] items-center gap-2 sm:gap-6">
+                    <Link href={me ? '/home' : '/'} aria-label="Koma home" className="no-underline">
+                        <Wordmark size={18} />
+                    </Link>
+
+                    <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+                        {primary.map((item) => (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                aria-current={isCurrent(item.href)}
+                                className="rounded-md px-3 py-1.5 text-sm font-medium text-muted no-underline transition-colors hover:text-fg aria-[current=page]:text-fg"
+                            >
+                                {item.label}
+                            </Link>
+                        ))}
+                    </nav>
+
+                    <form
+                        action="/series"
+                        method="get"
+                        role="search"
+                        className="ml-auto hidden w-full max-w-72 lg:block"
+                    >
+                        <label htmlFor="global-search" className="sr-only">
+                            Search series
+                        </label>
+                        <input
+                            id="global-search"
+                            name="q"
+                            type="search"
+                            placeholder="Search 3,000 series"
+                            className="k-input k-input--search h-9 text-sm"
+                        />
+                    </form>
+
+                    <div className="ml-auto flex items-center gap-1 lg:ml-0">
+                        <Link
+                            href="/series"
+                            className={buttonClass('ghost', 'k-button--icon lg:hidden')}
+                            aria-label="Search"
+                        >
+                            <Icon name="search" />
+                        </Link>
+                        {me ? (
+                            <AccountMenu />
+                        ) : (
+                            <>
+                                <Link href="/login" className={buttonClass('ghost', '', 'sm')}>
+                                    Log in
+                                </Link>
+                                <Link href="/join" className={buttonClass('primary', '', 'sm')}>
+                                    Join Koma
+                                </Link>
+                            </>
+                        )}
+                    </div>
+                </div>
+            </header>
+
+            <main id="main" className="flex-1">
+                <Flash />
+                {children}
+            </main>
+
+            <Footer />
+
+            {me ? (
+                <nav
+                    aria-label="Main"
+                    className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-[color-mix(in_oklab,var(--k-bg)_86%,transparent)] pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+                >
+                    {[...primary, { href: `/@${me.handle}`, label: 'Profile', icon: 'user' as const }].map((item) => (
                         <Link
                             key={item.href}
                             href={item.href}
-                            aria-current={isCurrent(item.href) ? 'page' : undefined}
-                            className="flex items-center gap-3 px-3 py-2.5 font-medium text-pencil no-underline hover:bg-marker hover:text-on-marker aria-[current=page]:bg-ink aria-[current=page]:text-paper"
+                            aria-current={
+                                item.href === `/@${me.handle}`
+                                    ? url === item.href
+                                        ? 'page'
+                                        : undefined
+                                    : isCurrent(item.href)
+                            }
+                            className="grid min-h-14 place-items-center gap-0.5 pt-2 pb-1 text-[11px] font-medium text-subtle no-underline aria-[current=page]:text-fg"
                         >
-                            <Icon name={item.icon} />
+                            <Icon name={item.icon} size={22} />
                             {item.label}
                         </Link>
                     ))}
                 </nav>
-                {me ? (
-                    <div className="mt-auto flex items-center gap-3 border-t-2 border-raised pt-4">
-                        <Avatar src={me.avatar_url} name={me.name} size={36} />
-                        <span className="min-w-0 flex-1 truncate text-sm">
-                            <b className="block truncate">{me.name}</b>
-                            <span className="text-pencil">@{me.handle}</span>
-                        </span>
-                        <button
-                            type="button"
-                            onClick={() => router.post('/logout')}
-                            className="p-2 text-pencil hover:text-text"
-                            aria-label="Log out"
-                        >
-                            <Icon name="logout" size={20} />
-                        </button>
-                    </div>
-                ) : null}
-            </aside>
-
-            <div className="min-w-0">
-                <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between border-b-[2.5px] border-ink bg-sheet px-4 pt-[env(safe-area-inset-top)] lg:hidden">
-                    <Link href="/home" className="no-underline" aria-label="Koma home">
-                        <Wordmark size={22} />
-                    </Link>
-                    {me ? (
-                        <Link href={`/@${me.handle}`} aria-label="Your profile">
-                            <Avatar src={me.avatar_url} name={me.name} size={32} />
-                        </Link>
-                    ) : null}
-                </header>
-
-                <main className="mx-auto w-full max-w-3xl px-[max(16px,env(safe-area-inset-left))] py-8 pb-28 lg:pb-12">
-                    <Flash />
-                    {children}
-                </main>
-
-                <nav
-                    aria-label="Main"
-                    className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-30 flex justify-around rounded-full border-[2.5px] border-ink bg-sheet px-2 py-1.5 shadow-[4px_4px_0_var(--k-ink)] lg:hidden"
-                >
-                    {items.map((item) => (
-                        <Link
-                            key={item.href}
-                            href={item.href}
-                            aria-current={isCurrent(item.href) ? 'page' : undefined}
-                            className="grid min-h-11 min-w-11 place-items-center rounded-full px-3 text-pencil no-underline aria-[current=page]:bg-ink aria-[current=page]:text-paper"
-                        >
-                            <Icon name={item.icon} />
-                            <span className="sr-only">{item.label}</span>
-                        </Link>
-                    ))}
-                </nav>
-            </div>
+            ) : null}
         </div>
+    );
+}
+
+function AccountMenu() {
+    const { auth } = usePage<SharedProps>().props;
+    const me = auth.user;
+    if (!me) {
+        return null;
+    }
+
+    const links: { href: string; label: string; icon: IconName }[] = [
+        { href: `/@${me.handle}`, label: 'Your profile', icon: 'user' },
+        { href: `/@${me.handle}/watchlist`, label: 'Watchlist', icon: 'bookmark' },
+        { href: '/settings/profile', label: 'Settings', icon: 'settings' },
+        ...(me.is_staff ? [{ href: '/desk', label: 'The Desk', icon: 'desk' as const }] : []),
+    ];
+
+    return (
+        <details className="group relative">
+            <summary
+                className="flex cursor-pointer list-none items-center rounded-full p-0.5 ring-line-strong transition hover:ring-2 [&::-webkit-details-marker]:hidden"
+                aria-label="Account menu"
+            >
+                <Avatar src={me.avatar_url} name={me.name} size={32} />
+            </summary>
+            <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-lg border border-line bg-surface p-1.5 shadow-[var(--k-shadow-pop)]">
+                <div className="px-2.5 pt-1.5 pb-2.5">
+                    <div className="truncate text-sm font-semibold">{me.name}</div>
+                    <div className="truncate text-xs text-subtle">@{me.handle}</div>
+                </div>
+                <div className="k-divider my-1" />
+                {links.map((link) => (
+                    <Link
+                        key={link.href}
+                        href={link.href}
+                        className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-muted no-underline hover:bg-surface-2 hover:text-fg"
+                    >
+                        <Icon name={link.icon} size={17} />
+                        {link.label}
+                    </Link>
+                ))}
+                <div className="k-divider my-1" />
+                <button
+                    type="button"
+                    onClick={() => router.post('/logout')}
+                    className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-muted hover:bg-surface-2 hover:text-fg"
+                >
+                    <Icon name="logout" size={17} />
+                    Log out
+                </button>
+            </div>
+        </details>
+    );
+}
+
+function Footer() {
+    const { version, repository } = usePage<SharedProps>().props;
+
+    return (
+        <footer className="mt-24 border-t border-line">
+            <div className="k-page grid gap-8 py-10 text-sm text-subtle md:grid-cols-[1fr_2fr]">
+                <div className="grid content-start gap-3">
+                    <Wordmark size={16} />
+                    <p className="m-0 max-w-xs">
+                        An open-source home for anime fans. Built with Laravel for Rust, React and PostgreSQL.
+                    </p>
+                    <p className="m-0 font-mono text-xs">
+                        v{version} ·{' '}
+                        <a href={repository} className="k-link text-subtle">
+                            Source on GitHub
+                        </a>{' '}
+                        ·{' '}
+                        <Link href="/design" className="k-link text-subtle">
+                            Design system
+                        </Link>
+                    </p>
+                </div>
+                <div className="grid content-start gap-2 md:justify-self-end md:text-right">
+                    <span className="k-eyebrow">Data and credits</span>
+                    <p className="m-0 max-w-xl">
+                        Catalogue from{' '}
+                        <a
+                            className="k-link text-muted"
+                            href="https://github.com/manami-project/anime-offline-database"
+                        >
+                            manami's anime-offline-database
+                        </a>{' '}
+                        (ODbL 1.0). Titles and characters from{' '}
+                        <a className="k-link text-muted" href="https://www.wikidata.org">
+                            Wikidata
+                        </a>{' '}
+                        (CC0). Synopses and biographies from{' '}
+                        <a className="k-link text-muted" href="https://en.wikipedia.org">
+                            Wikipedia
+                        </a>{' '}
+                        (CC BY-SA 4.0), linked on every page that shows them. Artwork belongs to its creators and is
+                        shown from its original host, never copied.
+                    </p>
+                </div>
+            </div>
+        </footer>
     );
 }

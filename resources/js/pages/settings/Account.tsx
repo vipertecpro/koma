@@ -1,21 +1,20 @@
 import { Form, Head } from '@inertiajs/react';
-import { Button, Panel, TextField } from '@koma/ui';
+import { Button, TextField } from '@koma/ui';
 
-import SettingsLayout from '@/layouts/SettingsLayout';
+import SettingsLayout, { SettingsBody, SettingsFooter, SettingsSection } from '@/layouts/SettingsLayout';
 
 export default function Account({ email }: { email: string }) {
     return (
         <SettingsLayout>
             <Head title="Account settings" />
-            <div className="grid gap-8">
-                <Panel className="p-5">
-                    <h2 className="mb-1 font-display text-2xl">Email</h2>
-                    <p className="mb-4 text-sm text-pencil">
-                        A new address has to be confirmed with a code before it counts.
-                    </p>
-                    <Form action="/settings/email" method="put" resetOnSuccess={['password']} className="grid gap-4">
-                        {({ errors, processing }) => (
-                            <>
+            <SettingsSection
+                title="Email"
+                description="A new address has to be confirmed with a code before it counts."
+            >
+                <Form action="/settings/email" method="put" resetOnSuccess={['password']}>
+                    {({ errors, processing }) => (
+                        <>
+                            <SettingsBody className="sm:grid-cols-2">
                                 <TextField
                                     label="Email"
                                     name="email"
@@ -33,51 +32,59 @@ export default function Account({ email }: { email: string }) {
                                     required
                                     error={errors.password}
                                 />
+                            </SettingsBody>
+                            <SettingsFooter hint="Confirm with your current password.">
                                 <Button type="submit" disabled={processing}>
                                     Change email
                                 </Button>
-                            </>
-                        )}
-                    </Form>
-                </Panel>
+                            </SettingsFooter>
+                        </>
+                    )}
+                </Form>
+            </SettingsSection>
 
-                <Panel className="p-5">
-                    <h2 className="mb-1 font-display text-2xl">Password</h2>
-                    <p className="mb-4 text-sm text-pencil">Changing it signs you out everywhere else.</p>
-                    <Form action="/settings/password" method="put" resetOnSuccess resetOnError className="grid gap-4">
-                        {({ errors, processing }) => (
-                            <>
-                                <TextField
-                                    label="Current password"
-                                    name="current_password"
-                                    type="password"
-                                    autoComplete="current-password"
-                                    required
-                                    error={errors.current_password}
-                                />
-                                <TextField
-                                    label="New password"
-                                    name="password"
-                                    type="password"
-                                    autoComplete="new-password"
-                                    required
-                                    error={errors.password}
-                                />
-                                <TextField
-                                    label="New password again"
-                                    name="password_confirmation"
-                                    type="password"
-                                    autoComplete="new-password"
-                                    required
-                                />
+            <SettingsSection title="Password" description="Changing it signs you out everywhere else.">
+                <Form action="/settings/password" method="put" resetOnSuccess resetOnError>
+                    {({ errors, processing }) => (
+                        <>
+                            <SettingsBody>
+                                <div className="sm:max-w-[calc(50%-8px)]">
+                                    <TextField
+                                        label="Current password"
+                                        name="current_password"
+                                        type="password"
+                                        autoComplete="current-password"
+                                        required
+                                        error={errors.current_password}
+                                    />
+                                </div>
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <TextField
+                                        label="New password"
+                                        name="password"
+                                        type="password"
+                                        autoComplete="new-password"
+                                        required
+                                        error={errors.password}
+                                    />
+                                    <TextField
+                                        label="New password again"
+                                        name="password_confirmation"
+                                        type="password"
+                                        autoComplete="new-password"
+                                        required
+                                    />
+                                </div>
+                            </SettingsBody>
+                            <SettingsFooter>
                                 <Button type="submit" disabled={processing}>
                                     Change password
                                 </Button>
-                            </>
-                        )}
-                    </Form>
-                </Panel>
-            </div>
+                            </SettingsFooter>
+                        </>
+                    )}
+                </Form>
+            </SettingsSection>
         </SettingsLayout>
     );
 }

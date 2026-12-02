@@ -1,8 +1,9 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
-import { Avatar, Button, Panel, TextField } from '@koma/ui';
+import { Avatar, Button, Card, Icon, TextField, buttonClass } from '@koma/ui';
+import type { ReactNode } from 'react';
 
 import VerifiedBadge from '@/components/VerifiedBadge';
-import DeskLayout from '@/layouts/DeskLayout';
+import DeskLayout, { StandingChip } from '@/layouts/DeskLayout';
 
 interface Person {
     id: number;
@@ -46,88 +47,154 @@ export default function Show({ person, roles, history, sessions, devices, permis
     const act = (method: 'post' | 'delete', path: string) =>
         router.visit(`${base}${path}`, { method, preserveScroll: true });
 
+    const details: { label: string; value: ReactNode }[] = [
+        {
+            label: 'Standing',
+            value: (
+                <span className="flex flex-wrap items-center gap-2">
+                    <StandingChip standing={person.standing} />
+                    {person.suspended_until ? <span className="text-muted">until {person.suspended_until}</span> : null}
+                </span>
+            ),
+        },
+        { label: 'Last note', value: person.moderation_note ?? <span className="text-subtle">—</span> },
+        {
+            label: 'Roles',
+            value: roles.map((role) => role.name).join(', ') || <span className="text-subtle">None</span>,
+        },
+        { label: 'Two-step sign-in', value: person.two_factor ? 'On' : 'Off' },
+        { label: 'Browsers signed in', value: <span className="k-num">{sessions}</span> },
+        { label: 'Mobile devices', value: <span className="k-num">{devices}</span> },
+        {
+            label: 'Followers / following',
+            value: (
+                <span className="k-num">
+                    {person.followers_count} / {person.following_count}
+                </span>
+            ),
+        },
+        { label: 'Joined', value: person.joined },
+        { label: 'Last seen', value: person.last_seen ?? 'Never' },
+    ];
+
     return (
         <DeskLayout
             title={person.name}
+            back={{ href: '/desk/people', label: 'People' }}
             actions={
-                <Link href={`/@${person.handle}`} className="text-sm">
-                    View public profile →
+                <Link href={`/@${person.handle}`} className={buttonClass('secondary', '', 'sm')}>
+                    View public profile
+                    <Icon name="arrowRight" size={14} />
                 </Link>
             }
         >
             <Head title={`${person.name} · The Desk`} />
-            <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
-                <div className="grid content-start gap-5">
-                    <Panel className="flex gap-4 p-4">
-                        <Avatar src={person.avatar_url} name={person.name} size={64} />
-                        <div className="min-w-0 text-sm">
-                            <p className="flex items-center gap-1 text-lg font-bold">
-                                {person.name} {person.verified ? <VerifiedBadge /> : null}
-                            </p>
-                            <p className="font-dot text-pencil">
-                                @{person.handle} · #{person.id}
-                            </p>
-                            <p>
-                                {person.email} {person.email_verified ? '(confirmed)' : '(not confirmed)'}
-                            </p>
-                            {person.bio ? <p className="mt-2 text-pencil">{person.bio}</p> : null}
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="grid min-w-0 content-start gap-6">
+                    <Card>
+                        <div className="flex gap-4">
+                            <Avatar src={person.avatar_url} name={person.name} size={56} />
+                            <div className="min-w-0 flex-1">
+                                <p className="m-0 flex items-center gap-1.5 text-base font-semibold tracking-tight text-fg">
+                                    <span className="truncate">{person.name}</span>
+                                    {person.verified ? <VerifiedBadge /> : null}
+                                </p>
+                                <p className="m-0 font-mono text-xs text-subtle">
+                                    @{person.handle} · #{person.id}
+                                </p>
+                                <p className="mt-2 mb-0 flex flex-wrap items-center gap-2 text-sm text-muted">
+                                    <span className="break-all">{person.email}</span>
+                                    {person.email_verified ? (
+                                        <span className="k-chip k-chip--airing">Confirmed</span>
+                                    ) : (
+                                        <span className="k-chip border-transparent bg-warn-soft text-warn">
+                                            Not confirmed
+                                        </span>
+                                    )}
+                                </p>
+                                {person.bio ? <p className="mt-3 mb-0 text-sm text-muted">{person.bio}</p> : null}
+                            </div>
                         </div>
-                    </Panel>
+                    </Card>
 
-                    <Panel className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <tbody>
-                                {[
-                                    [
-                                        'Standing',
-                                        person.standing.toUpperCase() +
-                                            (person.suspended_until ? ` until ${person.suspended_until}` : ''),
-                                    ],
-                                    ['Last note', person.moderation_note ?? '—'],
-                                    ['Roles', roles.map((role) => role.name).join(', ') || 'None'],
-                                    ['Two-step sign-in', person.two_factor ? 'On' : 'Off'],
-                                    ['Browsers signed in', String(sessions)],
-                                    ['Mobile devices', String(devices)],
-                                    ['Followers / following', `${person.followers_count} / ${person.following_count}`],
-                                    ['Joined', person.joined],
-                                    ['Last seen', person.last_seen ?? 'Never'],
-                                ].map(([label, value]) => (
-                                    <tr key={label} className="border-b-2 border-raised last:border-0">
-                                        <th className="w-48 px-4 py-2 text-left font-medium text-pencil">{label}</th>
-                                        <td className="px-4 py-2">{value}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </Panel>
+                    <Card title="Details" padded={false}>
+                        <dl className="m-0 divide-y divide-line">
+                            {details.map(({ label, value }) => (
+                                <div
+                                    key={label}
+                                    className="grid gap-1 px-4 py-2.5 text-sm sm:grid-cols-[176px_minmax(0,1fr)] sm:gap-4 sm:px-[18px]"
+                                >
+                                    <dt className="text-muted">{label}</dt>
+                                    <dd className="m-0 min-w-0 text-fg">{value}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </Card>
 
-                    <Panel className="p-4">
-                        <h2 className="mb-3 font-display text-xl">History</h2>
-                        {history.length === 0 ? <p className="text-sm text-pencil">No staff actions yet.</p> : null}
-                        <ol className="grid gap-2 text-sm">
+                    <Card
+                        title="History"
+                        padded={false}
+                        actions={<span className="k-num text-xs text-subtle">{history.length}</span>}
+                    >
+                        {history.length === 0 ? (
+                            <p className="m-0 px-[18px] py-8 text-center text-sm text-muted">No staff actions yet.</p>
+                        ) : null}
+                        <ol className="m-0 list-none divide-y divide-line p-0">
                             {history.map((entry) => (
-                                <li key={entry.id} className="border-b-2 border-raised pb-2">
-                                    <b>{entry.action}</b> by @{entry.actor ?? 'system'}{' '}
-                                    <span className="font-dot text-pencil">· {entry.at}</span>
+                                <li key={entry.id} className="px-4 py-3 text-sm sm:px-[18px]">
+                                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                                        <span>
+                                            <code className="font-mono text-[13px] font-medium text-fg">
+                                                {entry.action}
+                                            </code>{' '}
+                                            <span className="text-muted">by @{entry.actor ?? 'system'}</span>
+                                        </span>
+                                        <span className="font-mono text-xs text-subtle">{entry.at}</span>
+                                    </div>
                                     {Object.keys(entry.details).length ? (
-                                        <code className="mt-1 block text-xs break-all">
+                                        <code className="mt-2 block rounded-sm bg-bg-raised px-2.5 py-1.5 font-mono text-xs break-all text-muted">
                                             {JSON.stringify(entry.details)}
                                         </code>
                                     ) : null}
                                 </li>
                             ))}
                         </ol>
-                    </Panel>
+                    </Card>
                 </div>
 
-                <div className="grid content-start gap-4">
+                <div className="grid content-start gap-4 lg:sticky lg:top-8">
+                    {can('people.verify') ? (
+                        <Card title="Verified badge">
+                            <p className="mt-0 mb-3 text-sm text-muted">
+                                {person.verified
+                                    ? 'This account shows the verified seal next to its name.'
+                                    : 'Marks this account as who it says it is.'}
+                            </p>
+                            {person.verified ? (
+                                <Button className="w-full" onClick={() => act('delete', '/badge')}>
+                                    Remove verified badge
+                                </Button>
+                            ) : (
+                                <Button variant="primary" className="w-full" onClick={() => act('post', '/badge')}>
+                                    Give verified badge
+                                </Button>
+                            )}
+                        </Card>
+                    ) : null}
+
                     {can('people.moderate') ? (
                         <>
                             {person.standing === 'suspended' ? (
-                                <Button onClick={() => act('delete', '/suspension')}>Lift suspension</Button>
+                                <Card title="Suspension">
+                                    <p className="mt-0 mb-3 text-sm text-muted">
+                                        Suspended{person.suspended_until ? ` until ${person.suspended_until}` : ''}.
+                                    </p>
+                                    <Button className="w-full" onClick={() => act('delete', '/suspension')}>
+                                        Lift suspension
+                                    </Button>
+                                </Card>
                             ) : (
-                                <Panel className="p-4">
-                                    <h3 className="mb-3 font-bold">Suspend</h3>
+                                <Card title="Suspend">
                                     <Form
                                         action={`${base}/suspension`}
                                         method="post"
@@ -145,6 +212,7 @@ export default function Show({ person, roles, history, sessions, devices, permis
                                                     max={365}
                                                     defaultValue={7}
                                                     required
+                                                    className="k-num"
                                                     error={errors.days}
                                                 />
                                                 <TextField
@@ -154,19 +222,27 @@ export default function Show({ person, roles, history, sessions, devices, permis
                                                     maxLength={500}
                                                     error={errors.reason}
                                                 />
-                                                <Button type="submit" disabled={processing}>
+                                                <Button type="submit" disabled={processing} className="mt-1 w-full">
                                                     Suspend
                                                 </Button>
                                             </>
                                         )}
                                     </Form>
-                                </Panel>
+                                </Card>
                             )}
+
                             {person.standing === 'banned' ? (
-                                <Button onClick={() => act('delete', '/ban')}>Lift ban</Button>
+                                <Card title="Ban">
+                                    <p className="mt-0 mb-3 text-sm text-muted">Banned from Koma.</p>
+                                    <Button className="w-full" onClick={() => act('delete', '/ban')}>
+                                        Lift ban
+                                    </Button>
+                                </Card>
                             ) : (
-                                <Panel className="p-4">
-                                    <h3 className="mb-3 font-bold text-alert">Ban</h3>
+                                <Card
+                                    title={<span className="text-danger">Ban</span>}
+                                    className="border-[color-mix(in_oklab,var(--k-danger)_32%,transparent)]"
+                                >
                                     <Form
                                         action={`${base}/ban`}
                                         method="post"
@@ -183,28 +259,33 @@ export default function Show({ person, roles, history, sessions, devices, permis
                                                     maxLength={500}
                                                     error={errors.reason}
                                                 />
-                                                <Button type="submit" disabled={processing}>
+                                                <Button
+                                                    type="submit"
+                                                    variant="danger"
+                                                    disabled={processing}
+                                                    className="mt-1 w-full"
+                                                >
                                                     Ban and sign out
                                                 </Button>
                                             </>
                                         )}
                                     </Form>
-                                </Panel>
+                                </Card>
                             )}
-                            <Button onClick={() => act('delete', '/sessions')}>Sign out everywhere</Button>
-                            {person.two_factor ? (
-                                <Button onClick={() => act('post', '/two-factor-reset')}>Reset two-step sign-in</Button>
-                            ) : null}
+
+                            <Card title="Sign-in">
+                                <div className="grid gap-2">
+                                    <Button className="w-full" onClick={() => act('delete', '/sessions')}>
+                                        Sign out everywhere
+                                    </Button>
+                                    {person.two_factor ? (
+                                        <Button className="w-full" onClick={() => act('post', '/two-factor-reset')}>
+                                            Reset two-step sign-in
+                                        </Button>
+                                    ) : null}
+                                </div>
+                            </Card>
                         </>
-                    ) : null}
-                    {can('people.verify') ? (
-                        person.verified ? (
-                            <Button onClick={() => act('delete', '/badge')}>Remove verified badge</Button>
-                        ) : (
-                            <Button variant="spot" onClick={() => act('post', '/badge')}>
-                                Give verified badge
-                            </Button>
-                        )
                     ) : null}
                 </div>
             </div>

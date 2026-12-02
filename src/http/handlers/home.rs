@@ -2,19 +2,36 @@ use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
 
-use crate::http::resources::{PersonSummary, Profile};
+use crate::actions::discovery;
+use crate::http::resources::{PersonSummary, Profile, SeriesCard};
 use crate::models::User;
 
 /// Signed-in home. Until posts exist (M3), it welcomes the fan and suggests people to follow.
 #[laravel::auth::page(home)]
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let suggestions: Vec<PersonSummary> = suggested_people(&user).await?.iter().map(PersonSummary::from).collect();
+    let continuing: Vec<serde_json::Value> = discovery::continue_watching(user.id, 12)
+        .await?
+        .iter()
+        .map(|(series, progress)| serde_json::json!({ "series": SeriesCard::from(series), "progress": progress }))
+        .collect();
+    let featured = discovery::featured().await?;
+    let cards = |series: Vec<crate::models::Series>| series.iter().map(SeriesCard::from).collect::<Vec<_>>();
 
     Ok(inertia::render(
         "Home",
         props! {
             me => Profile::from(&user),
             suggestions,
+            continuing,
+            featured => featured.as_ref().map(|series| serde_json::json!({
+                "series": SeriesCard::from(series),
+                "synopsis": series.synopsis,
+                "synopsis_url": series.synopsis_url,
+            })),
+            popular => cards(discovery::popular(18).await?),
+            airing => cards(discovery::airing(18).await?),
+            top_rated => cards(discovery::top_rated(18).await?),
         },
     ))
 }

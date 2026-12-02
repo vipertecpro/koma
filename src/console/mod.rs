@@ -1,3 +1,4 @@
+mod catalogue;
 mod seed;
 
 use laravel::schedule::{self, Schedule};

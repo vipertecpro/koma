@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use crate::models::{Link, Standing, User};
+use crate::support::artwork;
 
 /// What everyone may see about a person.
 #[derive(Clone, Debug, Serialize)]
@@ -97,7 +98,7 @@ impl Me {
     }
 }
 
-use crate::models::{Episode, Series};
+use crate::models::{Character, Episode, Series};
 
 /// A series as cards and lists show it.
 #[derive(Clone, Debug, Serialize)]
@@ -114,6 +115,10 @@ pub struct SeriesCard {
     pub genres: Vec<String>,
     pub episodes_count: i32,
     pub watchers_count: i64,
+    pub title_romaji: Option<String>,
+    pub cover_url: Option<String>,
+    pub theme_colour: Option<String>,
+    pub score: Option<f64>,
 }
 
 impl From<&Series> for SeriesCard {
@@ -131,6 +136,74 @@ impl From<&Series> for SeriesCard {
             genres: series.genres.0.clone(),
             episodes_count: series.episodes_count,
             watchers_count: series.watchers_count,
+            title_romaji: series.title_romaji.clone().filter(|romaji| romaji != &series.title),
+            cover_url: artwork::url(&series.cover_url),
+            theme_colour: series.theme_colour.clone(),
+            score: series.score,
+        }
+    }
+}
+
+/// A character in a cast list or rail.
+#[derive(Clone, Debug, Serialize)]
+pub struct CharacterCard {
+    pub slug: String,
+    pub name: String,
+    pub name_native: Option<String>,
+    pub kind: Option<String>,
+    pub image_url: Option<String>,
+}
+
+impl From<&Character> for CharacterCard {
+    fn from(character: &Character) -> Self {
+        CharacterCard {
+            slug: character.slug.clone(),
+            name: character.name.clone(),
+            name_native: character.name_native.clone(),
+            kind: character.kind.clone(),
+            image_url: artwork::url(&character.image_url),
+        }
+    }
+}
+
+/// Everything a character's page shows. The biography is Wikipedia's (CC BY-SA), so its link
+/// always travels with it.
+#[derive(Clone, Debug, Serialize)]
+pub struct CharacterDetail {
+    pub slug: String,
+    pub name: String,
+    pub name_native: Option<String>,
+    pub summary: Option<String>,
+    pub biography: Option<String>,
+    pub biography_url: Option<String>,
+    pub gender: Option<String>,
+    pub kind: Option<String>,
+    pub affiliation: Option<String>,
+    pub voices: Vec<String>,
+    pub image_url: Option<String>,
+    pub wikidata_url: Option<String>,
+    pub series_count: i32,
+}
+
+impl From<&Character> for CharacterDetail {
+    fn from(character: &Character) -> Self {
+        CharacterDetail {
+            slug: character.slug.clone(),
+            name: character.name.clone(),
+            name_native: character.name_native.clone(),
+            summary: character.summary.clone(),
+            biography: character.biography.clone(),
+            biography_url: character.biography_url.clone(),
+            gender: character.gender.clone(),
+            kind: character.kind.clone(),
+            affiliation: character.affiliation.clone(),
+            voices: character.voices.0.clone(),
+            image_url: artwork::url(&character.image_url),
+            wikidata_url: character
+                .wikidata_id
+                .as_ref()
+                .map(|id| format!("https://www.wikidata.org/wiki/{id}")),
+            series_count: character.series_count,
         }
     }
 }

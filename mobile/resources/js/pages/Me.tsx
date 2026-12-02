@@ -1,9 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import { Button, Panel } from '@koma/ui';
+import { Button, Card, Icon } from '@koma/ui';
 import { useState } from 'react';
 
 import AppShell from '../components/AppShell';
-import Icon from '../components/Icon';
 import ProfileCard from '../components/ProfileCard';
 import type { Me as SignedIn, Profile } from '../types';
 
@@ -20,22 +19,33 @@ export default function Me({ me, profile }: { me: SignedIn; profile: Profile }) 
 
             <ProfileCard profile={profile} />
 
-            <Panel as="section" caption="Account" className="account">
-                <dl className="account__facts">
-                    <dt>Email</dt>
-                    <dd>
-                        {me.email}
-                        {me.verified_email ? null : <span className="k-chip account__chip">Not verified</span>}
-                    </dd>
-                    <dt>Two-step sign-in</dt>
-                    <dd>{me.two_factor ? 'On' : 'Off'}</dd>
+            <Card title="Account">
+                <dl className="rows">
+                    <div className="rows__item">
+                        <dt>Email</dt>
+                        <dd>
+                            <span className="rows__value">{me.email}</span>
+                            {me.verified_email ? null : <span className="k-chip chip--warn">Not verified</span>}
+                        </dd>
+                    </div>
+                    <div className="rows__item">
+                        <dt>Two-step sign-in</dt>
+                        <dd>
+                            {me.two_factor ? (
+                                <span className="k-chip k-chip--airing">On</span>
+                            ) : (
+                                <span className="rows__value">Off</span>
+                            )}
+                        </dd>
+                    </div>
                 </dl>
-                <p className="account__hint">Edit your profile and security settings on the web for now.</p>
-                <Button onClick={signOut} disabled={signingOut}>
-                    <Icon name="logout" size={20} />
-                    {signingOut ? 'Signing out…' : 'Sign out'}
-                </Button>
-            </Panel>
+                <p className="k-hint rows__hint">Edit your profile and security settings on the web for now.</p>
+            </Card>
+
+            <Button className="k-button--block" onClick={signOut} disabled={signingOut}>
+                <Icon name="logout" size={18} />
+                {signingOut ? 'Signing out…' : 'Sign out'}
+            </Button>
         </AppShell>
     );
 }

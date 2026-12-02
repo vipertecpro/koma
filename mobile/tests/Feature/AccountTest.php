@@ -108,6 +108,13 @@ class AccountTest extends TestCase
         Http::fake([
             'api.koma.example/api/v1/meta' => Http::response(['app' => 'Koma', 'api' => 'v1', 'version' => '0.1.0', 'laravel_rust' => '0.1.4']),
             'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
+            'api.koma.example/api/v1/discover' => Http::response([
+                'featured' => null,
+                'continuing' => [['series' => ['id' => 1, 'slug' => 'starlight-relay', 'title' => 'Starlight Relay'], 'progress' => 2]],
+                'popular' => [['id' => 2, 'slug' => 'paper-lantern-club', 'title' => 'Paper Lantern Club']],
+                'airing' => [],
+                'top_rated' => [],
+            ]),
         ]);
 
         $this->signIn()
@@ -117,6 +124,25 @@ class AccountTest extends TestCase
                 ->component('Home')
                 ->where('api.online', true)
                 ->where('me.name', 'Mika Hoshino')
+                ->where('discover.continuing.0.progress', 2)
+                ->where('discover.popular.0.slug', 'paper-lantern-club')
+            );
+    }
+
+    public function test_home_still_draws_when_the_shelves_fail(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/meta' => Http::response(['app' => 'Koma', 'api' => 'v1', 'version' => '0.1.0', 'laravel_rust' => '0.1.4']),
+            'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
+            'api.koma.example/api/v1/discover' => Http::response(['message' => 'Busy'], 500),
+        ]);
+
+        $this->signIn()
+            ->get('/')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('me.name', 'Mika Hoshino')
+                ->where('discover', null)
             );
     }
 

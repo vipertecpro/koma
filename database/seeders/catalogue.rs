@@ -1,13 +1,17 @@
-//! An invented anime catalogue: series, episodes and fans' watchlists. Every title, studio and
-//! synopsis is made up, so the repository carries nobody else's work. Each series is generated
-//! purely from its id, so the watchlist generator knows a series' episode count without a query.
+//! The anime catalogue: series, episodes, characters and fans' watchlists.
+//!
+//! When `koma:catalogue` has built the real catalogue (see src/catalogue), the seed loads it.
+//! Otherwise, as in tests and CI, it invents one: every title, studio and synopsis made up and
+//! generated purely from the series' id, so the same id always gives the same series.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use laravel::db::{self, sqlx::Postgres};
 use laravel::time::Timestamp;
 
 use super::fans::{Rng, slices};
+use crate::catalogue::Catalogue;
 
 const EPOCH: i64 = 1_796_083_200; // 2026-12-01 00:00:00 UTC, the same moment fans count from
 const WEEK: i64 = 7 * 24 * 60 * 60;
@@ -198,26 +202,94 @@ impl SeriesSpec {
     }
 }
 
-/// Replaces the catalogue with `count` series and their episodes.
-pub async fn seed_series(count: u64, seed: u64) -> laravel::Result<(u64, u64)> {
+/// What a catalogue seed wrote. `episodes_per_series[i]` is series `i + 1`'s episode count, which
+/// the watchlist generator needs.
+pub struct Seeded {
+    pub series: u64,
+    pub episodes: u64,
+    pub characters: u64,
+    pub episodes_per_series: Vec<i32>,
+}
+
+/// Replaces the catalogue with `count` series, their episodes and their characters: the real
+/// catalogue when `koma:catalogue` has built one, otherwise the invented one.
+pub async fn seed_series(count: u64, seed: u64, real: Option<&Catalogue>) -> laravel::Result<Seeded> {
     let connection = db::default_connection_for::<Postgres>()?;
     connection
-        .query("TRUNCATE series RESTART IDENTITY CASCADE")
+        .query("TRUNCATE series, characters RESTART IDENTITY CASCADE")
         .statement()
         .await?;
 
-    let mut series_rows = String::new();
-    let mut episode_rows = String::new();
-    let mut episode_total = 0u64;
+    let rows = match real {
+        Some(catalogue) => real_rows(catalogue, count),
+        None => generated_rows(count, seed),
+    };
+
+    let mut native = connection.acquire().await?;
+    for (statement, data) in [
+        (
+            "COPY series (id, slug, title, title_native, title_romaji, synopsis, synopsis_url, format, status, season, \
+             year, studio, genres, tags, episodes_count, spoiler_window_days, watchers_count, mal_id, wikidata_id, \
+             cover_url, theme_colour, score, created_at, updated_at) FROM STDIN",
+            &rows.series,
+        ),
+        (
+            "COPY episodes (series_id, number, title, aired_at, duration_minutes, created_at, updated_at) FROM STDIN",
+            &rows.episodes,
+        ),
+        (
+            "COPY characters (id, slug, wikidata_id, name, name_native, summary, biography, biography_url, gender, \
+             kind, affiliation, voices, image_url, series_count, created_at, updated_at) FROM STDIN",
+            &rows.characters,
+        ),
+        (
+            "COPY character_series (series_id, character_id, position) FROM STDIN",
+            &rows.cast,
+        ),
+    ] {
+        let mut copy = native.copy_in_raw(statement).await?;
+        copy.send(data.as_bytes()).await?;
+        copy.finish().await?;
+    }
+    drop(native);
+
+    for table in ["series", "characters"] {
+        connection
+            .query(db::sqlx::AssertSqlSafe(format!(
+                "SELECT setval(pg_get_serial_sequence('{table}', 'id'), greatest((SELECT max(id) FROM {table}), 1))"
+            )))
+            .statement()
+            .await?;
+    }
+
+    Ok(Seeded {
+        series: rows.episodes_per_series.len() as u64,
+        episodes: rows.episodes.lines().count() as u64,
+        characters: rows.characters.lines().count() as u64,
+        episodes_per_series: rows.episodes_per_series,
+    })
+}
+
+/// COPY-ready text for each table.
+#[derive(Default)]
+struct Rows {
+    series: String,
+    episodes: String,
+    characters: String,
+    cast: String,
+    episodes_per_series: Vec<i32>,
+}
+
+fn generated_rows(count: u64, seed: u64) -> Rows {
+    let mut rows = Rows::default();
+    let now = timestamp(EPOCH);
 
     for id in 1..=count {
         let spec = SeriesSpec::generate(id, seed);
         let genres = serde_json::to_string(spec.genres).unwrap_or_else(|_| "[]".into());
-        let now = timestamp(EPOCH);
-
         let _ = writeln!(
-            series_rows,
-            "{id}\t{slug}\t{title}\t{native}\t{synopsis}\t{format}\t{status}\t{season}\t{year}\t{studio}\t{genres}\t{episodes}\t30\t0\t{now}\t{now}",
+            rows.series,
+            "{id}\t{slug}\t{title}\t{native}\t\\N\t{synopsis}\t\\N\t{format}\t{status}\t{season}\t{year}\t{studio}\t{genres}\t[]\t{episodes}\t30\t0\t\\N\t\\N\t\\N\t{colour}\t\\N\t{now}\t{now}",
             slug = spec.slug,
             title = spec.title,
             native = spec.native,
@@ -228,46 +300,178 @@ pub async fn seed_series(count: u64, seed: u64) -> laravel::Result<(u64, u64)> {
             year = spec.year,
             studio = spec.studio,
             episodes = spec.episodes,
+            colour = crate::catalogue::colour::from_id(id),
         );
 
         for number in 1..=spec.episodes {
-            let aired = spec.first_aired + i64::from(number - 1) * WEEK;
-            let aired = if aired <= EPOCH {
-                timestamp(aired)
-            } else {
-                "\\N".to_owned()
-            };
+            let aired = aired(spec.first_aired + i64::from(number - 1) * WEEK);
             let phrase = episode_title(id, number);
-            let _ = writeln!(episode_rows, "{id}\t{number}\t{phrase}\t{aired}\t24\t{now}\t{now}");
-            episode_total += 1;
+            let _ = writeln!(rows.episodes, "{id}\t{number}\t{phrase}\t{aired}\t24\t{now}\t{now}");
+        }
+        rows.episodes_per_series.push(spec.episodes);
+    }
+
+    rows
+}
+
+/// The real catalogue's rows. Episode titles aren't openly licensed anywhere, so episodes are
+/// numbered, and their air dates are estimated weekly from the season the series started in.
+fn real_rows(catalogue: &Catalogue, count: u64) -> Rows {
+    let mut rows = Rows::default();
+    let now = timestamp(EPOCH);
+    let mut slugs = HashSet::new();
+    let records = catalogue.series.iter().take(count as usize);
+
+    let mut character_ids: HashMap<&str, u64> = HashMap::new();
+    let mut appearances: HashMap<&str, u64> = HashMap::new();
+    for record in catalogue.series.iter().take(count as usize) {
+        for character in &record.characters {
+            *appearances.entry(character.as_str()).or_default() += 1;
+        }
+    }
+    let mut character_slugs = HashSet::new();
+    for character in &catalogue.characters {
+        let Some(&series_count) = appearances.get(character.wikidata_id.as_str()) else {
+            continue;
+        };
+        let id = character_ids.len() as u64 + 1;
+        character_ids.insert(&character.wikidata_id, id);
+        let slug = unique_slug(&mut character_slugs, &character.name, id);
+        let voices = serde_json::to_string(&character.voices).unwrap_or_else(|_| "[]".into());
+        let _ = writeln!(
+            rows.characters,
+            "{id}\t{slug}\t{wikidata}\t{name}\t{native}\t{summary}\t{biography}\t{biography_url}\t{gender}\t{kind}\t{affiliation}\t{voices}\t{image}\t{series_count}\t{now}\t{now}",
+            wikidata = field(&character.wikidata_id),
+            name = field(&character.name),
+            native = optional(character.name_native.as_deref()),
+            summary = optional(
+                character
+                    .summary
+                    .as_deref()
+                    .map(|summary| clip(summary, 255))
+                    .as_deref()
+            ),
+            biography = optional(character.biography.as_deref()),
+            biography_url = optional(character.biography_url.as_deref()),
+            gender = optional(character.gender.as_deref()),
+            kind = optional(character.kind.as_deref().map(|kind| clip(kind, 80)).as_deref()),
+            affiliation = optional(
+                character
+                    .affiliation
+                    .as_deref()
+                    .map(|group| clip(group, 160))
+                    .as_deref()
+            ),
+            voices = field(&voices),
+            image = optional(character.image_url.as_deref()),
+        );
+    }
+
+    for (index, record) in records.enumerate() {
+        let id = index as u64 + 1;
+        let slug = unique_slug(&mut slugs, &record.title, id);
+        let genres = serde_json::to_string(&record.genres).unwrap_or_else(|_| "[]".into());
+        let tags = serde_json::to_string(&record.tags).unwrap_or_else(|_| "[]".into());
+        let episodes = record.episodes.max(0);
+        let _ = writeln!(
+            rows.series,
+            "{id}\t{slug}\t{title}\t{native}\t{romaji}\t{synopsis}\t{synopsis_url}\t{format}\t{status}\t{season}\t{year}\t{studio}\t{genres}\t{tags}\t{episodes}\t30\t0\t{mal}\t{wikidata}\t{cover}\t{colour}\t{score}\t{now}\t{now}",
+            title = field(&clip(&record.title, 200)),
+            native = optional(
+                record
+                    .title_native
+                    .as_deref()
+                    .map(|native| clip(native, 200))
+                    .as_deref()
+            ),
+            romaji = field(&clip(&record.title_romaji, 200)),
+            synopsis = optional(record.synopsis.as_deref()),
+            synopsis_url = optional(record.synopsis_url.as_deref()),
+            format = record.format,
+            status = record.status,
+            season = optional(record.season.as_deref()),
+            year = record.year.map_or_else(|| "\\N".to_owned(), |year| year.to_string()),
+            studio = optional(record.studio.as_deref().map(|studio| clip(studio, 80)).as_deref()),
+            genres = field(&genres),
+            tags = field(&tags),
+            mal = record.mal_id,
+            wikidata = optional(record.wikidata_id.as_deref()),
+            cover = optional(record.cover_url.as_deref()),
+            colour = record
+                .theme_colour
+                .clone()
+                .unwrap_or_else(|| crate::catalogue::colour::from_id(id)),
+            score = record.score.map_or_else(|| "\\N".to_owned(), |score| score.to_string()),
+        );
+
+        let start = season_start(record.year, record.season.as_deref());
+        for number in 1..=episodes {
+            let aired = start.map_or_else(|| "\\N".to_owned(), |start| aired(start + i64::from(number - 1) * WEEK));
+            let _ = writeln!(
+                rows.episodes,
+                "{id}\t{number}\tEpisode {number}\t{aired}\t{minutes}\t{now}\t{now}",
+                minutes = record.duration_minutes.clamp(1, 600),
+            );
+        }
+        rows.episodes_per_series.push(episodes);
+
+        for (position, character) in record.characters.iter().enumerate() {
+            if let Some(character_id) = character_ids.get(character.as_str()) {
+                let _ = writeln!(rows.cast, "{id}\t{character_id}\t{position}");
+            }
         }
     }
 
-    let mut native = connection.acquire().await?;
-    let mut copy = native
-        .copy_in_raw(
-            "COPY series (id, slug, title, title_native, synopsis, format, status, season, year, studio, genres, \
-             episodes_count, spoiler_window_days, watchers_count, created_at, updated_at) FROM STDIN",
-        )
-        .await?;
-    copy.send(series_rows.as_bytes()).await?;
-    copy.finish().await?;
+    rows
+}
 
-    let mut copy = native
-        .copy_in_raw(
-            "COPY episodes (series_id, number, title, aired_at, duration_minutes, created_at, updated_at) FROM STDIN",
-        )
-        .await?;
-    copy.send(episode_rows.as_bytes()).await?;
-    copy.finish().await?;
-    drop(native);
+/// The first day of the season a series started in, as a Unix time.
+fn season_start(year: Option<i32>, season: Option<&str>) -> Option<i64> {
+    let month = match season {
+        Some("spring") => 4,
+        Some("summer") => 7,
+        Some("fall") => 10,
+        _ => 1,
+    };
+    let start: Timestamp = format!("{}-{month:02}-01T00:00:00Z", year?).parse().ok()?;
+    Some(start.as_second())
+}
 
-    connection
-        .query("SELECT setval(pg_get_serial_sequence('series', 'id'), (SELECT max(id) FROM series))")
-        .statement()
-        .await?;
+/// A timestamp for an episode that has aired by the seed's fixed "now", or NULL.
+fn aired(at: i64) -> String {
+    if at <= EPOCH { timestamp(at) } else { "\\N".to_owned() }
+}
 
-    Ok((count, episode_total))
+fn unique_slug(seen: &mut HashSet<String>, title: &str, id: u64) -> String {
+    let mut slug = slugify(title);
+    if slug.len() > 100 {
+        slug.truncate(slug[..100].rfind('-').unwrap_or(100));
+    }
+    if slug.is_empty() {
+        slug = "untitled".to_owned();
+    }
+    if !seen.insert(slug.clone()) {
+        slug = format!("{slug}-{id}");
+        seen.insert(slug.clone());
+    }
+    slug
+}
+
+/// A value escaped for COPY's text format, where tab, newline and backslash are special.
+fn field(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('\t', "\\t")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+}
+
+fn optional(value: Option<&str>) -> String {
+    value.map_or_else(|| "\\N".to_owned(), field)
+}
+
+fn clip(value: &str, max: usize) -> String {
+    value.chars().take(max).collect()
 }
 
 /// An episode's title. 7 shares no factor with the 30 phrases, so no series repeats a title
@@ -277,9 +481,14 @@ pub fn episode_title(series_id: u64, number: i32) -> &'static str {
 }
 
 /// About `per_fan` watchlist entries for every fan, skewed so a few series are hugely popular.
-pub async fn seed_watchlists(users: u64, series: u64, per_fan: u64, workers: usize, seed: u64) -> laravel::Result<u64> {
+pub async fn seed_watchlists(
+    users: u64,
+    episodes: Vec<i32>,
+    per_fan: u64,
+    workers: usize,
+    seed: u64,
+) -> laravel::Result<u64> {
     let connection = db::default_connection_for::<Postgres>()?;
-    let episodes: Vec<i32> = (1..=series).map(|id| SeriesSpec::generate(id, seed).episodes).collect();
     let episodes = std::sync::Arc::new(episodes);
     let mut running = Vec::new();
 

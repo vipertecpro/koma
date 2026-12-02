@@ -66,9 +66,14 @@ pub async fn show(
         .map(|episode| episode.number)
         .collect();
 
+    let cast = crate::http::handlers::characters::cast(series.id, 16).await?;
+
     Ok(Json(json!({
         "series": SeriesCard::from(&series),
         "synopsis": series.synopsis,
+        "synopsis_url": series.synopsis_url,
+        "tags": series.tags.0,
+        "cast": cast,
         "episodes": episodes.iter().map(EpisodeLine::from).collect::<Vec<_>>(),
         "entry": entry,
         "covered": covered,

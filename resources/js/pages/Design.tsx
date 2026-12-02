@@ -1,345 +1,310 @@
 import { Head } from '@inertiajs/react';
 import {
-    Balloon,
     Button,
-    FocusLines,
-    Panel,
+    EpisodeStrip,
+    Icon,
+    Portrait,
+    Poster,
+    Progress,
     REACTIONS,
     Reaction,
-    Sfx,
     SpoilerShield,
-    Timesheet,
-    ToneImage,
-    panelCut,
-    pop,
-    prefersReducedMotion,
+    TextField,
+    seriesTheme,
 } from '@koma/ui';
-import type { ReactionKind } from '@koma/ui';
-import { useRef, useState } from 'react';
+import type { IconName, ReactionKind } from '@koma/ui';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { Blossom } from '@/components/art/Blossom';
-import { City } from '@/components/art/City';
-import SiteLayout from '@/layouts/SiteLayout';
+import AppLayout from '@/layouts/AppLayout';
 
 interface Props {
     version: string;
 }
 
-const swatches = [
-    { token: '--k-paper', name: 'Paper', use: 'Page background' },
-    { token: '--k-sheet', name: 'Sheet', use: 'Panels and inputs' },
-    { token: '--k-ink', name: 'Ink', use: 'Text, outlines, panel borders' },
-    { token: '--k-pencil', name: 'Pencil', use: 'Secondary text' },
-    { token: '--k-spot', name: 'Spot pink', use: 'Brand, primary actions, love' },
-    { token: '--k-marker', name: 'Highlighter', use: 'New, mentions, selected' },
-    { token: '--k-alert', name: 'Red pen', use: 'Live, delete, moderation' },
-    { token: '--k-ok', name: 'Signal', use: 'OK states, admin only' },
+const SURFACES = [
+    { token: '--k-bg', name: 'Page', use: 'The house lights down' },
+    { token: '--k-surface', name: 'Surface', use: 'Cards, menus, inputs' },
+    { token: '--k-surface-2', name: 'Surface 2', use: 'Hover, wells' },
+    { token: '--k-surface-3', name: 'Surface 3', use: 'Tracks, pressed' },
 ];
 
-const faces = [
-    {
-        family: 'Dela Gothic One',
-        role: 'Headlines, names, volume covers',
-        className: 'font-display text-[clamp(30px,4vw,48px)]',
-        sample: '今夜の第12話 Episode 12 tonight',
-    },
-    {
-        family: 'Rampart One',
-        role: 'Sound effects and reactions only',
-        className: 'font-sfx text-[clamp(32px,4.5vw,52px)] text-spot',
-        sample: 'ドキドキ ゴゴゴ',
-    },
-    {
-        family: 'Zen Kaku Gothic New',
-        role: 'UI and reading text',
-        className: 'text-lg',
-        sample: 'Haru and 212 others reacted to your fan art from Starfall Academy.',
-    },
-    {
-        family: 'Yusei Magic',
-        role: 'Margin notes, empty states, the red pen',
-        className: 'font-hand text-[clamp(22px,3vw,28px)]',
-        sample: 'No spoilers here. Go watch it first!',
-    },
-    {
-        family: 'DotGothic16',
-        role: 'Episode codes, counters, timestamps',
-        className: 'font-dot text-[clamp(24px,3.4vw,36px)]',
-        sample: 'EP 12 · 24F · 02:14',
-    },
+const SIGNALS = [
+    { token: '--k-accent', name: 'Sakura', use: 'What you can act on' },
+    { token: '--k-airing', name: 'Airing', use: 'On air this season' },
+    { token: '--k-warn', name: 'Warn', use: 'Scores, cautions' },
+    { token: '--k-danger', name: 'Danger', use: 'Delete, moderation' },
 ];
 
+/** Colours the importer takes from key art: a sample of how far apart series can feel. */
+const THEMES = [
+    { colour: '#e0707e', name: 'Ember', native: '炎', title: 'A blade at dusk' },
+    { colour: '#6fa8dc', name: 'Tide', native: '海', title: 'Summer, far away' },
+    { colour: '#a989e0', name: 'Curse', native: '呪', title: 'Hollow domain' },
+    { colour: '#7fc79a', name: 'Field', native: '旅', title: 'After the journey' },
+    { colour: '#e5b25a', name: 'Gold', native: '王', title: 'Crown of shadows' },
+    { colour: '#d9d9e3', name: 'Ash', native: '巨人', title: 'Beyond the walls' },
+];
+
+const ICONS: IconName[] = [
+    'home',
+    'search',
+    'compass',
+    'bookmark',
+    'user',
+    'users',
+    'bell',
+    'plus',
+    'check',
+    'star',
+    'play',
+    'calendar',
+    'clock',
+    'eye',
+    'eyeOff',
+    'heart',
+    'share',
+    'message',
+    'edit',
+    'trash',
+    'lock',
+    'shield',
+    'globe',
+    'sparkle',
+];
+
+/** The living style guide: every token and component, drawn by the same code the app uses. */
 export default function Design({ version }: Props) {
     return (
-        <SiteLayout>
+        <AppLayout>
             <Head title="Design system" />
+            <div className="k-page grid gap-20 pt-10 pb-8 md:pt-16">
+                <header className="grid max-w-3xl gap-4">
+                    <p className="k-eyebrow m-0">@koma/ui · v{version}</p>
+                    <h1 className="m-0 text-[clamp(36px,6vw,64px)] leading-[1] font-semibold tracking-[-0.045em]">
+                        Quiet chrome, loud art.
+                    </h1>
+                    <p className="m-0 text-lg text-muted text-pretty">
+                        The interface steps back so key art and characters can carry the colour. Surfaces rise in small
+                        steps, borders are hairlines, and one accent marks what you can act on. Each series then brings
+                        its own hue, taken from its poster, and its pages take on that mood.
+                    </p>
+                </header>
 
-            <div className="mx-auto max-w-6xl px-[max(16px,env(safe-area-inset-left))] py-12">
-                <p className="font-dot text-sm text-pencil">@koma/ui v{version}</p>
-                <h1 className="mt-2 font-display text-[clamp(40px,6vw,72px)] leading-none">Two-ink print</h1>
-                <p className="mt-4 max-w-[66ch] text-lg text-pencil">
-                    Koma's design system, live. Black ink plus spot inks, the way doujinshi are printed. Shading is
-                    always screentone dots, never gradients or soft shadows. Every component lives in{' '}
-                    <code>packages/ui</code> and is shared with the mobile app. No UI kit, no animation library.
-                </p>
-
-                <Chapter code="01" title="Palette">
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                        {swatches.map((swatch) => (
-                            <Panel key={swatch.token}>
-                                <span
-                                    className="block h-20 border-b-[2.5px] border-ink"
+                <Chapter title="Colour" note="Dark first, like a cinema; light follows the system setting.">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        {[...SURFACES, ...SIGNALS].map((swatch) => (
+                            <div key={swatch.token} className="overflow-hidden rounded-lg border border-line">
+                                <div
+                                    className="h-20 border-b border-line"
                                     style={{ background: `var(${swatch.token})` }}
                                 />
-                                <span className="block px-3 py-2">
-                                    <b className="block">{swatch.name}</b>
-                                    <span className="text-sm text-pencil">{swatch.use}</span>
-                                    <code className="mt-1 block text-xs">{swatch.token}</code>
-                                </span>
-                            </Panel>
+                                <div className="grid gap-0.5 p-3">
+                                    <b className="text-sm">{swatch.name}</b>
+                                    <code className="font-mono text-xs text-subtle">{swatch.token}</code>
+                                    <span className="text-xs text-muted">{swatch.use}</span>
+                                </div>
+                            </div>
                         ))}
-                    </div>
-                    <div className="mt-3 grid grid-cols-3 gap-3">
-                        <Panel tone="light" className="h-20" aria-label="Light screentone" />
-                        <Panel tone="normal" className="h-20" aria-label="Screentone" />
-                        <Panel tone="dense" className="h-20" aria-label="Dense screentone" />
                     </div>
                 </Chapter>
 
-                <Chapter code="02" title="Type">
-                    <div className="grid gap-2.5">
-                        {faces.map((face) => (
-                            <Panel
-                                key={face.family}
-                                className="grid items-center gap-2 px-5 py-4 md:grid-cols-[220px_1fr] md:gap-5"
+                <Chapter
+                    title="Every series its own colour"
+                    note="The importer reads each poster's dominant hue; `seriesTheme` sets it, and `.k-themed` mixes the rest."
+                >
+                    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+                        {THEMES.map((theme, index) => (
+                            <div
+                                key={theme.name}
+                                className="k-themed grid gap-3 rounded-lg border border-line p-3"
+                                style={seriesTheme(theme.colour)}
                             >
-                                <span className="text-sm text-pencil">
-                                    <b className="block text-base text-text">{face.family}</b>
-                                    {face.role}
-                                </span>
-                                <span className={face.className}>{face.sample}</span>
-                            </Panel>
+                                <Portrait name={theme.title} native={theme.native} colour={theme.colour} />
+                                <div className="grid gap-0.5">
+                                    <b className="k-series-ink text-sm">{theme.name}</b>
+                                    <code className="font-mono text-xs text-subtle">{theme.colour}</code>
+                                </div>
+                                <Progress value={3 + index * 2} max={14} label="Sample progress" />
+                                <Button variant="primary" size="sm">
+                                    Watch
+                                </Button>
+                            </div>
                         ))}
                     </div>
                 </Chapter>
 
-                <Chapter code="03" title="Lettering">
-                    <div className="grid gap-3 md:grid-cols-3">
-                        <Panel className="grid min-h-44 place-items-center p-4">
-                            <Balloon>Watch party in 10!</Balloon>
-                        </Panel>
-                        <Panel className="grid min-h-44 place-items-center p-4">
-                            <Balloon kind="shout">THE TWIST!!!</Balloon>
-                        </Panel>
-                        <Panel className="grid min-h-44 place-items-center p-4">
-                            <Balloon kind="whisper">this message disappears</Balloon>
-                        </Panel>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                        <Button variant="spot">Primary action</Button>
-                        <Button>Secondary action</Button>
-                        <span className="k-chip">Chip</span>
-                        <span className="k-chip k-chip--marker">Highlighted chip</span>
-                        <span className="k-hl">highlighted text</span>
+                <Chapter
+                    title="Type"
+                    note="Geist for the interface, Zen Kaku Gothic for Japanese, Shippori Mincho for titles set large."
+                >
+                    <div className="grid gap-6">
+                        <Specimen family="Geist" role="Interface and reading">
+                            <span className="text-[clamp(32px,5vw,56px)] leading-none font-semibold tracking-[-0.045em]">
+                                Every series. Every character.
+                            </span>
+                        </Specimen>
+                        <Specimen family="Shippori Mincho" role="Native titles and names, set large">
+                            <span className="font-mincho text-[clamp(32px,5vw,56px)] leading-none font-semibold">
+                                鬼滅の刃 · 呪術廻戦
+                            </span>
+                        </Specimen>
+                        <Specimen family="Zen Kaku Gothic New" role="Japanese in running text">
+                            <span className="font-jp text-xl">おかえり。第12話の感想をどうぞ。</span>
+                        </Specimen>
+                        <Specimen family="Geist Mono" role="Counts, episode numbers, codes">
+                            <span className="font-mono text-xl tabular-nums">EP 12 / 24 · 8.91 · 1,204</span>
+                        </Specimen>
                     </div>
                 </Chapter>
 
-                <Chapter code="04" title="Reactions">
+                <Chapter title="Actions">
+                    <div className="grid gap-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button variant="primary">Add to watchlist</Button>
+                            <Button>Plan to watch</Button>
+                            <Button variant="ghost">Cancel</Button>
+                            <Button variant="danger">Delete</Button>
+                            <Button variant="primary" size="sm">
+                                Small
+                            </Button>
+                            <Button variant="primary" size="lg">
+                                Large
+                            </Button>
+                            <Button className="k-button--icon" aria-label="Search">
+                                <Icon name="search" />
+                            </Button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="k-chip">Shonen</span>
+                            <span className="k-chip" aria-current="page">
+                                Selected
+                            </span>
+                            <span className="k-chip k-chip--accent">Accent</span>
+                            <span className="k-chip k-chip--airing">Airing</span>
+                            <span className="k-badge">Badge</span>
+                            <kbd className="k-kbd">/</kbd>
+                        </div>
+                    </div>
+                </Chapter>
+
+                <Chapter title="Fields">
+                    <form className="grid max-w-md gap-4" onSubmit={(event) => event.preventDefault()}>
+                        <TextField
+                            label="Display name"
+                            name="design-name"
+                            defaultValue="Haru"
+                            hint="How other fans see you."
+                        />
+                        <TextField
+                            label="Handle"
+                            name="design-handle"
+                            defaultValue="h"
+                            error="Handles need at least 3 characters."
+                        />
+                        <input
+                            className="k-input k-input--search"
+                            type="search"
+                            placeholder="Search 3,000 series"
+                            aria-label="Search"
+                        />
+                    </form>
+                </Chapter>
+
+                <Chapter
+                    title="Posters and portraits"
+                    note="Key art loads from its original host; without it, Koma draws one."
+                >
+                    <div className="grid grid-cols-3 gap-4 sm:grid-cols-6">
+                        <Poster id={7} title="Starfall Academy" native="星降る学園" />
+                        <Poster id={12} title="The Last Ferry Home" native="終電の渡し" />
+                        <Poster id={31} title="Ironbloom" native="鉄の花" />
+                        <Portrait name="Haru Sakamoto" native="坂本春" colour="#e0707e" />
+                        <Portrait name="Mio Kisaragi" native="如月澪" colour="#6fa8dc" />
+                        <Portrait name="Rook" colour="#a989e0" />
+                    </div>
+                </Chapter>
+
+                <Chapter title="Progress and the spoiler shield">
+                    <div className="grid gap-6 md:grid-cols-2">
+                        <div className="k-card grid content-start gap-4 p-5">
+                            <div className="flex items-baseline justify-between text-sm">
+                                <span className="font-medium">Watching</span>
+                                <span className="k-num text-subtle">17 / 24</span>
+                            </div>
+                            <Progress value={17} max={24} label="17 of 24 episodes watched" />
+                            <EpisodeStrip total={24} seen={17} covered={3} />
+                        </div>
+                        <SpoilerShield label="Episode 12">
+                            <div className="grid min-h-36 content-center gap-1 p-5">
+                                <span className="text-xs text-subtle">@haru_subs · Episode 12</span>
+                                <b>The headmaster was the comet all along.</b>
+                            </div>
+                        </SpoilerShield>
+                    </div>
+                </Chapter>
+
+                <Chapter title="Reactions">
                     <ReactionSet />
                 </Chapter>
 
-                <Chapter code="05" title="Motion">
-                    <p className="mb-4 max-w-[66ch] text-pencil">
-                        Native browser features only: animatable custom properties, View Transitions, the Web Animations
-                        API and CSS spring easing. Everything turns off with reduced motion.
-                    </p>
-                    <div className="grid gap-3 md:grid-cols-3">
-                        <ToneDemo />
-                        <CutDemo />
-                        <BurstDemo />
-                        <SfxDemo />
-                        <Demo
-                            title="Tape peel"
-                            note="Spoilers sit under tape; revealing one is always a deliberate tap."
-                        >
-                            <SpoilerShield label="EP 12" className="h-full w-full">
-                                <div className="grid h-full place-items-center p-3 text-center font-bold">
-                                    The comet was the headmaster.
-                                </div>
-                            </SpoilerShield>
-                        </Demo>
-                        <TimesheetDemo />
-                    </div>
+                <Chapter title="Icons" note="Drawn for Koma on a 24-unit grid, 1.75 stroke.">
+                    <ul className="m-0 grid list-none grid-cols-4 gap-2 p-0 sm:grid-cols-8 lg:grid-cols-12">
+                        {ICONS.map((name) => (
+                            <li
+                                key={name}
+                                className="grid place-items-center gap-2 rounded-md border border-line py-4 text-muted"
+                                title={name}
+                            >
+                                <Icon name={name} size={22} />
+                                <span className="text-[10px] text-subtle">{name}</span>
+                            </li>
+                        ))}
+                    </ul>
                 </Chapter>
             </div>
-        </SiteLayout>
+        </AppLayout>
     );
 }
 
-function Chapter({ code, title, children }: { code: string; title: string; children: ReactNode }) {
+function Chapter({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
     return (
-        <section className="mt-14">
-            <div className="mb-4 flex items-baseline gap-3">
-                <span className="bg-ink px-2 font-dot text-sm text-paper">CH.{code}</span>
-                <h2 className="font-display text-3xl">{title}</h2>
+        <section className="grid gap-5">
+            <div className="grid gap-1 border-t border-line pt-5">
+                <h2 className="m-0 text-xl font-semibold tracking-[-0.02em]">{title}</h2>
+                {note ? <p className="m-0 max-w-[70ch] text-sm text-muted">{note}</p> : null}
             </div>
             {children}
         </section>
     );
 }
 
-function Demo({
-    title,
-    note,
-    action,
-    children,
-}: {
-    title: string;
-    note: string;
-    action?: ReactNode;
-    children: ReactNode;
-}) {
+function Specimen({ family, role, children }: { family: string; role: string; children: ReactNode }) {
     return (
-        <Panel className="grid content-start gap-3 p-4">
-            <div className="relative grid h-44 place-items-center overflow-hidden border-2 border-ink bg-sheet">
-                {children}
+        <div className="grid gap-2 md:grid-cols-[200px_1fr] md:items-baseline">
+            <div className="grid gap-0.5">
+                <b className="text-sm">{family}</b>
+                <span className="text-xs text-subtle">{role}</span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-                <h3 className="font-display text-xl">{title}</h3>
-                {action}
-            </div>
-            <p className="text-sm text-pencil">{note}</p>
-        </Panel>
-    );
-}
-
-function ReactionSet() {
-    const [pressed, setPressed] = useState<ReactionKind | null>(null);
-
-    return (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {(Object.keys(REACTIONS) as ReactionKind[]).map((kind) => (
-                <Panel key={kind} className="flex items-center gap-4 p-4">
-                    <Reaction
-                        kind={kind}
-                        count={pressed === kind ? 1 : 0}
-                        pressed={pressed === kind}
-                        onToggle={(on) => setPressed(on ? kind : null)}
-                    />
-                    <span className="text-sm">
-                        <b className="block">{REACTIONS[kind].meaning}</b>
-                        <span className="text-pencil">{REACTIONS[kind].romaji}</span>
-                    </span>
-                </Panel>
-            ))}
+            {children}
         </div>
     );
 }
 
-function ToneDemo() {
-    const [run, setRun] = useState(0);
+function ReactionSet() {
+    const [mine, setMine] = useState<ReactionKind | null>('toutoi');
 
     return (
-        <Demo
-            title="Tone in"
-            note="Images appear as screentone dots that grow until they join. It replaces blurry placeholders."
-            action={<Button onClick={() => setRun((count) => count + 1)}>Replay</Button>}
-        >
-            <ToneImage key={run} className="h-full w-full">
-                <Blossom className="block h-44 w-full" />
-            </ToneImage>
-        </Demo>
-    );
-}
-
-function CutDemo() {
-    const [city, setCity] = useState(true);
-
-    return (
-        <Demo
-            title="Panel cut"
-            note="Page changes cut in on a diagonal, like a manga gutter, using the View Transitions API."
-            action={<Button onClick={() => panelCut(() => setCity((current) => !current))}>Next panel</Button>}
-        >
-            <div className="h-full w-full [view-transition-name:k-panel-cut]">
-                {city ? <City className="block h-full w-full" /> : <Blossom className="block h-full w-full" />}
-            </div>
-        </Demo>
-    );
-}
-
-function BurstDemo() {
-    const [burst, setBurst] = useState(0);
-
-    return (
-        <Demo
-            title="Focus lines"
-            note="Big moments get a burst: going live, a shout, a milestone. Rare, so they still mean something."
-            action={<Button onClick={() => setBurst((count) => count + 1)}>Go live</Button>}
-        >
-            {burst > 0 && !prefersReducedMotion() ? <FocusLines key={burst} burst /> : null}
-            <span className="relative z-[1] border-[2.5px] border-ink bg-alert px-4 py-1.5 font-display text-2xl text-white">
-                ON AIR
-            </span>
-        </Demo>
-    );
-}
-
-function SfxDemo() {
-    const lettering = useRef<HTMLSpanElement>(null);
-    const kinds = Object.keys(REACTIONS) as ReactionKind[];
-    const [index, setIndex] = useState(1);
-
-    function next() {
-        setIndex((current) => (current + 1) % kinds.length);
-        requestAnimationFrame(() => pop(lettering.current));
-    }
-
-    return (
-        <Demo
-            title="Sound effect pop"
-            note="Reactions stamp in with an overshoot and a tilt, the way lettering sits on a page."
-            action={<Button onClick={next}>React</Button>}
-        >
-            <span className="k-tone absolute inset-0" />
-            <span ref={lettering} className="relative inline-block -rotate-8">
-                <Sfx size={56}>{REACTIONS[kinds[index]].kana}</Sfx>
-            </span>
-        </Demo>
-    );
-}
-
-function TimesheetDemo() {
-    const [frame, setFrame] = useState(-1);
-
-    function play() {
-        if (prefersReducedMotion()) {
-            setFrame(11);
-            return;
-        }
-
-        let current = 0;
-        const timer = window.setInterval(() => {
-            setFrame(current);
-            current += 1;
-
-            if (current > 12) {
-                window.clearInterval(timer);
-                setFrame(-1);
-            }
-        }, 83);
-    }
-
-    return (
-        <Demo
-            title="Timesheet"
-            note="The reel scrubber steps cell by cell like an animator's timesheet, at 12 frames per second."
-            action={<Button onClick={play}>Play</Button>}
-        >
-            <div className="w-[92%]">
-                <Timesheet frames={12} current={frame} />
-            </div>
-        </Demo>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Reactions">
+            {(Object.keys(REACTIONS) as ReactionKind[]).map((kind, index) => (
+                <Reaction
+                    key={kind}
+                    kind={kind}
+                    count={[1204, 846, 210, 38, 12, 97][index] ?? 0}
+                    pressed={mine === kind}
+                    onToggle={(pressed) => setMine(pressed ? kind : null)}
+                />
+            ))}
+        </div>
     );
 }

@@ -74,12 +74,29 @@ parse_args() {
     done
 }
 
+# The invented and the imported catalogues have different slugs, so scenarios say
+# {series} (the most-watched series) and {character} (its lead) and we look them up.
+resolve_path() {
+    local path="$1" url series character
+    if [[ "$path" != *"{series}"* && "$path" != *"{character}"* ]]; then
+        echo "$path"
+        return
+    fi
+    url="$(sed -nE 's/^DATABASE_URL="?([^"]*)"?$/\1/p' "$ROOT/.env")"
+    series="$(psql "$url" -Atc "SELECT slug FROM series ORDER BY watchers_count DESC, id LIMIT 1")"
+    character="$(psql "$url" -Atc "SELECT c.slug FROM character_series cs \
+        JOIN characters c ON c.id = cs.character_id WHERE cs.series_id = \
+        (SELECT id FROM series ORDER BY watchers_count DESC, id LIMIT 1) ORDER BY cs.position LIMIT 1")"
+    path="${path//\{series\}/$series}"
+    echo "${path//\{character\}/${character:-none}}"
+}
+
 # Prints "name method path expected" for each selected scenario, in file order.
 selected_scenarios() {
     local name method path expect
     grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect; do
         if [ -z "$ONLY" ] || [[ ",$ONLY," == *",$name,"* ]]; then
-            echo "$name $method $path $expect"
+            echo "$name $method $(resolve_path "$path") $expect"
         fi
     done
 }
@@ -252,7 +269,7 @@ warn_about_noise() {
 
 main() {
     parse_args "$@"
-    require oha jq curl lsof
+    require oha jq curl lsof psql
     check_only
     [ -n "$(selected_scenarios)" ] || die "no scenarios selected"
     SET="${ONLY:-all}"

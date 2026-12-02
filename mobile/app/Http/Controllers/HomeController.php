@@ -6,6 +6,7 @@ use App\Exceptions\Api\ApiFailed;
 use App\Exceptions\Api\Unauthenticated;
 use App\Services\KomaApi;
 use App\Services\TokenStore;
+use Closure;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -14,23 +15,29 @@ class HomeController extends Controller
     public function __invoke(KomaApi $api, TokenStore $tokens): Response
     {
         $status = $api->status();
+        $signedIn = fn () => $status['online'] && $tokens->get() !== null;
 
         return Inertia::render('Home', [
             'api' => $status,
-            // Skipped by "Check again", which reloads only `api`.
-            'me' => fn () => $status['online'] && $tokens->get() !== null ? $this->me($api) : null,
+            // Both skipped by "Check again", which reloads only `api`.
+            'me' => fn () => $signedIn() ? $this->unlessFailed(fn () => $api->me()['me']) : null,
+            'discover' => fn () => $signedIn() ? $this->unlessFailed(fn () => $api->discover()) : null,
         ]);
     }
 
     /**
-     * The greeting is a nice-to-have: only a revoked token (back to sign-in) stops the page.
+     * The greeting and the rails are nice-to-haves: when one can't load, the screen draws
+     * without it. Only a revoked token (back to sign-in) stops the page.
      *
-     * @return array<string, mixed>|null
+     * @template T
+     *
+     * @param  Closure(): T  $call
+     * @return T|null
      */
-    private function me(KomaApi $api): ?array
+    private function unlessFailed(Closure $call): mixed
     {
         try {
-            return $api->me()['me'];
+            return $call();
         } catch (Unauthenticated $e) {
             throw $e;
         } catch (ApiFailed) {

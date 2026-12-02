@@ -64,6 +64,36 @@ export interface SeriesCard {
     genres: string[];
     episodes_count: number;
     watchers_count: number;
+    title_romaji: string | null;
+    cover_url: string | null;
+    theme_colour: string | null;
+    score: number | null;
+}
+
+export interface CharacterCard {
+    slug: string;
+    name: string;
+    name_native: string | null;
+    kind: string | null;
+    image_url: string | null;
+}
+
+export interface CharacterDetail extends CharacterCard {
+    summary: string | null;
+    biography: string | null;
+    biography_url: string | null;
+    gender: string | null;
+    affiliation: string | null;
+    voices: string[];
+    wikidata_url: string | null;
+    series_count: number;
+}
+
+/** A series picked for a page's hero, with the synopsis and where it came from. */
+export interface Featured {
+    series: SeriesCard;
+    synopsis: string | null;
+    synopsis_url: string | null;
 }
 
 export interface EpisodeLine {

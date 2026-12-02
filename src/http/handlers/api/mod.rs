@@ -1,4 +1,6 @@
+pub mod characters;
 pub mod connections;
+pub mod discover;
 pub mod follows;
 pub mod health;
 pub mod me;

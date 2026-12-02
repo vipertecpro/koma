@@ -1,5 +1,5 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { Balloon, Button, FocusLines, Panel, TextField, Wordmark } from '@koma/ui';
+import { Backdrop, Button, Kanji, TextField, Wordmark } from '@koma/ui';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 
@@ -38,72 +38,76 @@ export default function Login({ server }: { server: string }) {
     return (
         <div className="auth">
             <Head title="Sign in" />
+            <Backdrop>
+                <Kanji className="auth__kanji">おかえり</Kanji>
+            </Backdrop>
 
-            <Wordmark size={26} />
+            <div className="auth__inner">
+                <Wordmark size={24} />
 
-            <Panel className="auth__panel">
-                <FocusLines />
-                <Balloon className="auth__balloon">Okaeri! Welcome back.</Balloon>
-            </Panel>
+                <header className="auth__head">
+                    <h1 className="page-title">Sign in</h1>
+                    <p className="lede">Welcome back. Pick up where you left off.</p>
+                </header>
 
-            <h1 className="auth__title">Sign in</h1>
-
-            {status ? (
-                <div role="status" className="k-toast">
-                    {status}
-                </div>
-            ) : null}
-
-            <form onSubmit={submit} className="auth__form" noValidate>
-                <TextField
-                    label="Email"
-                    name="email"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    required
-                    value={form.data.email}
-                    onChange={(event) => form.setData('email', event.target.value)}
-                    error={form.errors.email}
-                />
-                <TextField
-                    label="Password"
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    value={form.data.password}
-                    onChange={(event) => form.setData('password', event.target.value)}
-                    error={form.errors.password}
-                />
-                {askForCode ? (
-                    <TextField
-                        label="Authenticator code"
-                        name="code"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        pattern="[0-9 ]*"
-                        maxLength={7}
-                        required
-                        autoFocus
-                        className="k-input k-code-input"
-                        value={form.data.code}
-                        onChange={(event) => form.setData('code', event.target.value)}
-                        hint="Two-step sign-in is on for this account. Enter the six-digit code from your authenticator app."
-                        error={sentCode ? form.errors.code : undefined}
-                    />
+                {status ? (
+                    <div role="status" className="k-toast auth__toast">
+                        {status}
+                    </div>
                 ) : null}
-                <Button type="submit" variant="spot" disabled={form.processing}>
-                    {form.processing ? 'Signing in…' : 'Sign in'}
-                </Button>
-            </form>
 
-            <p className="auth__note">
-                New to Koma? Join on the web first, then sign in here.
-                <br />
-                Server: <span className="k-dot">{server}</span>
-            </p>
+                <form onSubmit={submit} className="auth__form" noValidate>
+                    <TextField
+                        label="Email"
+                        name="email"
+                        type="email"
+                        inputMode="email"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        required
+                        value={form.data.email}
+                        onChange={(event) => form.setData('email', event.target.value)}
+                        error={form.errors.email}
+                    />
+                    <TextField
+                        label="Password"
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                        value={form.data.password}
+                        onChange={(event) => form.setData('password', event.target.value)}
+                        error={form.errors.password}
+                    />
+                    {askForCode ? (
+                        <TextField
+                            label="Authenticator code"
+                            name="code"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            pattern="[0-9 ]*"
+                            maxLength={7}
+                            required
+                            autoFocus
+                            className="k-code-input"
+                            value={form.data.code}
+                            onChange={(event) => form.setData('code', event.target.value)}
+                            hint="Two-step sign-in is on for this account. Enter the six-digit code from your authenticator app."
+                            error={sentCode ? form.errors.code : undefined}
+                        />
+                    ) : null}
+                    <Button type="submit" variant="primary" size="lg" className="k-button--block" disabled={form.processing}>
+                        {form.processing ? 'Signing in…' : 'Sign in'}
+                    </Button>
+                </form>
+
+                <p className="auth__note">
+                    New to Koma? Join on the web first, then sign in here.
+                    <span className="auth__server">
+                        Server <span className="k-num">{server}</span>
+                    </span>
+                </p>
+            </div>
         </div>
     );
 }

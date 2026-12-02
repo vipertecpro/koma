@@ -6,6 +6,9 @@
 # A scenario whose route doesn't answer with the expected status is skipped and
 # reported, not measured: load-testing a 404 page tells you nothing.
 #
+# {series} is the most-watched series and {character} its lead, looked up in the
+# database, so the same file works with the invented and the imported catalogue.
+#
 # name      method  path            expected status
 up          GET     /up             200
 meta        GET     /api/v1/meta    200
@@ -18,5 +21,7 @@ followers      GET     /@demo/followers                    200
 series         GET     /series                             200
 series_search  GET     /series?q=academy                   200
 series_genre   GET     /series?genre=Mecha                 200
-series_show    GET     /series/starfall-academy            200
-episode        GET     /series/starfall-academy/ep/1       200
+series_show    GET     /series/{series}                    200
+episode        GET     /series/{series}/ep/1               200
+# The character page: two indexed lookups and a cast query
+character      GET     /characters/{character}             200

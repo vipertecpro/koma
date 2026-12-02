@@ -1,6 +1,6 @@
 /**
- * Koma's motion helpers. Every one uses a browser feature, never a library, and every one
- * does nothing when the person has asked for reduced motion.
+ * Koma's motion helpers. Every one uses a browser feature, never a library, and every one does
+ * nothing when the person has asked for reduced motion.
  */
 
 export function prefersReducedMotion(): boolean {
@@ -14,11 +14,8 @@ export function prefersReducedMotion(): boolean {
     );
 }
 
-/**
- * Runs a DOM update inside a View Transition. Elements with `view-transition-name: k-panel-cut`
- * cut in on a diagonal; browsers without the API just apply the update.
- */
-export function panelCut(update: () => void): void {
+/** Runs a DOM update inside a View Transition where the browser has one; otherwise just applies it. */
+export function viewTransition(update: () => void): void {
     if (prefersReducedMotion() || typeof document === 'undefined' || !document.startViewTransition) {
         update();
         return;
@@ -27,29 +24,14 @@ export function panelCut(update: () => void): void {
     document.startViewTransition(update);
 }
 
-/** Stamps lettering onto the page with an overshoot, the way a sound effect sits on a panel. */
-export function pop(element: Element | null, tilt = -8): void {
+/** A small press-and-settle, for toggles like reactions that should feel acknowledged. */
+export function pop(element: Element | null): void {
     if (!element || prefersReducedMotion() || !('animate' in element)) {
         return;
     }
 
-    element.animate(
-        [
-            { transform: 'scale(.2) rotate(-24deg)', opacity: 0 },
-            { transform: `scale(1) rotate(${tilt}deg)`, opacity: 1 },
-        ],
-        { duration: 700, easing: getComputedStyle(document.documentElement).getPropertyValue('--k-ease-spring') },
-    );
-}
-
-/** Peels spoiler tape off to the side. Resolves when the tape is gone. */
-export async function peelTape(tape: HTMLElement | null): Promise<void> {
-    if (!tape || prefersReducedMotion()) {
-        return;
-    }
-
-    await tape.animate(
-        [{ transform: 'rotate(-6deg) translateX(0)' }, { transform: 'rotate(-14deg) translateX(110%)' }],
-        { duration: 520, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' },
-    ).finished;
+    element.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }], {
+        duration: 320,
+        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+    });
 }

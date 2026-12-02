@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Button } from '@koma/ui';
+import { Button, Icon } from '@koma/ui';
 import { useState } from 'react';
 
 import AppShell from '../components/AppShell';
@@ -31,11 +31,12 @@ export default function Profile({ profile, following }: { profile: Fan; followin
                 profile={profile}
                 action={
                     <Button
-                        variant={following ? 'default' : 'spot'}
+                        variant={following ? 'secondary' : 'primary'}
                         aria-pressed={following}
                         disabled={busy}
                         onClick={toggleFollow}
                     >
+                        {following ? <Icon name="check" size={16} strokeWidth={2.2} /> : <Icon name="plus" size={16} strokeWidth={2.2} />}
                         {following ? 'Following' : 'Follow'}
                     </Button>
                 }

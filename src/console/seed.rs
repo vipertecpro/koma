@@ -35,6 +35,9 @@ pub async fn seed(
     /// Keep the fans and follows already seeded; replace only the series and watchlists.
     #[arg(long)]
     catalogue_only: bool,
+    /// Use the invented catalogue even when `koma:catalogue` has built the real one.
+    #[arg(long)]
+    invented: bool,
     console: &mut Console,
 ) -> laravel::Result<()> {
     let profile = match profile {
@@ -51,15 +54,30 @@ pub async fn seed(
     }
 
     let started = Instant::now();
-    let (series, episodes) = catalogue::seed_series(profile.series(), seed).await?;
+    let real = if invented { None } else { crate::catalogue::load() };
+    console.info(match &real {
+        Some(found) => format!("Loading the real catalogue (manami release {}).", found.release),
+        None => "Generating the invented catalogue. Run `koma:catalogue` first for the real one.".to_owned(),
+    });
+    let seeded = catalogue::seed_series(profile.series(), seed, real.as_ref()).await?;
     console.success(format!(
-        "{series} series and {episodes} episodes in {:.2}s.",
+        "{} series, {} episodes and {} characters in {:.2}s.",
+        seeded.series,
+        seeded.episodes,
+        seeded.characters,
         started.elapsed().as_secs_f64()
     ));
 
     let started = Instant::now();
     let loaded = bulk::without_indexes(&[("watchlist_entries", Keep::Nothing)], async {
-        let entries = catalogue::seed_watchlists(total, series, profile.watchlist_per_fan(), workers, seed).await?;
+        let entries = catalogue::seed_watchlists(
+            total,
+            seeded.episodes_per_series,
+            profile.watchlist_per_fan(),
+            workers,
+            seed,
+        )
+        .await?;
         let seconds = started.elapsed().as_secs_f64();
         console.success(format!(
             "{entries} watchlist entries in {seconds:.2}s ({:.0} rows/s), watcher counts updated.",
@@ -73,7 +91,7 @@ pub async fn seed(
         "Watchlist keys rebuilt in {:.2}s.",
         loaded.elapsed().as_secs_f64()
     ));
-    vacuum("series, episodes, watchlist_entries").await?;
+    vacuum("series, episodes, characters, character_series, watchlist_entries").await?;
 
     Ok(())
 }

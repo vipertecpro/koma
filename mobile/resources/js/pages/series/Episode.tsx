@@ -1,10 +1,14 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Button, Panel, SpoilerShield, buttonClass } from '@koma/ui';
+import { Backdrop, Button, EmptyState, Icon, Poster, SpoilerShield, buttonClass, seriesTheme } from '@koma/ui';
 import { useState } from 'react';
 
 import AppShell from '../../components/AppShell';
 import type { EpisodeLine, SeriesCard } from '../../types';
 
+/**
+ * One episode, in its series' colour: the number set large behind the title, the way to mark it
+ * watched, and its discussion, which stays under the spoiler shield until the fan catches up.
+ */
 export default function Episode({
     series,
     episode,
@@ -21,7 +25,7 @@ export default function Episode({
     next: number | null;
 }) {
     const [marking, setMarking] = useState(false);
-    const number = String(episode.number).padStart(2, '0');
+    const pad = (number: number) => String(number).padStart(2, '0');
 
     function markWatched() {
         router.post(
@@ -32,57 +36,107 @@ export default function Episode({
     }
 
     const discussion = (
-        <Panel tone="light" className="placeholder">
-            <p className="k-hand">Episode {episode.number} discussion arrives in milestone 3. Nothing has been drawn here yet!</p>
-        </Panel>
+        <EmptyState title="Discussion opens soon">
+            Episode {episode.number}'s discussion arrives in milestone 3. Until then, there is nothing to spoil.
+        </EmptyState>
     );
 
     return (
-        <AppShell title={`EP ${number}`} back={`/series/${series.slug}`}>
+        <AppShell title={`Episode ${episode.number}`} back={`/series/${series.slug}`} immersive>
             <Head title={`${series.title} · Episode ${episode.number}`} />
 
-            <section className="episode-head">
-                <Link href={`/series/${series.slug}`} className="episode-head__series">
-                    {series.title}
-                </Link>
-                <p className="episode-head__number k-dot">
-                    EPISODE {number} / {String(series.episodes_count).padStart(2, '0')}
-                </p>
-                <h2 className="episode-head__title">{episode.title}</h2>
-                <p className="episode-head__meta">
-                    {[episode.aired ? `Aired ${episode.aired}` : 'Not aired yet', `${episode.duration_minutes} min`].join(
-                        ' · ',
+            <div className="themed-page k-themed" style={seriesTheme(series.theme_colour)}>
+                <section className="hero hero--episode" aria-labelledby="episode-title">
+                    <Backdrop src={series.cover_url}>
+                        <span className="hero__numeral k-num">{pad(episode.number)}</span>
+                    </Backdrop>
+
+                    <Link href={`/series/${series.slug}`} className="series-link">
+                        <Poster
+                            id={series.id}
+                            title={series.title}
+                            native={series.title_native}
+                            src={series.cover_url}
+                            colour={series.theme_colour}
+                            className="series-link__poster"
+                            eager
+                        />
+                        <span className="series-link__text">
+                            <span className="series-link__title">{series.title}</span>
+                            {series.title_native ? (
+                                <span className="series-link__native k-series-ink" lang="ja">
+                                    {series.title_native}
+                                </span>
+                            ) : null}
+                        </span>
+                        <Icon name="chevronRight" size={16} className="list__chevron" />
+                    </Link>
+
+                    <div className="hero__titles">
+                        <p className="k-eyebrow k-series-ink">
+                            Episode <span className="k-num">{pad(episode.number)}</span>
+                            {series.episodes_count ? (
+                                <>
+                                    {' '}
+                                    of <span className="k-num">{pad(series.episodes_count)}</span>
+                                </>
+                            ) : null}
+                        </p>
+                        <h1 id="episode-title" className="hero__title">
+                            {episode.title}
+                        </h1>
+                        <p className="hero__romaji">
+                            {[episode.aired ? `Aired ${episode.aired}` : 'Not aired yet', `${episode.duration_minutes} min`].join(
+                                ' · ',
+                            )}
+                        </p>
+                    </div>
+
+                    {watched ? (
+                        <p className="watched-note">
+                            <Icon name="check" size={16} strokeWidth={2.4} />
+                            You've watched this one
+                        </p>
+                    ) : (
+                        <Button variant="primary" size="lg" className="k-button--block" onClick={markWatched} disabled={marking}>
+                            <Icon name="check" size={18} strokeWidth={2.2} />
+                            {marking ? 'Saving…' : "I've watched it"}
+                        </Button>
                     )}
-                </p>
-                {watched ? (
-                    <span className="k-chip k-chip--marker">Watched</span>
-                ) : (
-                    <Button variant="spot" onClick={markWatched} disabled={marking}>
-                        {marking ? 'Saving…' : "I've watched it"}
-                    </Button>
-                )}
-            </section>
+                </section>
 
-            {covered ? (
-                <SpoilerShield label={`Episode ${episode.number} discussion`}>{discussion}</SpoilerShield>
-            ) : (
-                discussion
-            )}
+                <section className="section" aria-labelledby="discussion">
+                    <h2 id="discussion" className="k-eyebrow">
+                        Discussion
+                    </h2>
+                    {covered ? (
+                        <SpoilerShield label={`Episode ${episode.number}`}>{discussion}</SpoilerShield>
+                    ) : (
+                        discussion
+                    )}
+                </section>
 
-            <nav className="episode-nav" aria-label="Episodes">
-                {previous !== null ? (
-                    <Link href={`/series/${series.slug}/episodes/${previous}`} className={buttonClass()}>
-                        ← EP {String(previous).padStart(2, '0')}
-                    </Link>
-                ) : (
-                    <span />
-                )}
-                {next !== null ? (
-                    <Link href={`/series/${series.slug}/episodes/${next}`} className={buttonClass()}>
-                        EP {String(next).padStart(2, '0')} →
-                    </Link>
-                ) : null}
-            </nav>
+                <nav className="ep-nav" aria-label="Episodes">
+                    {previous !== null ? (
+                        <Link href={`/series/${series.slug}/episodes/${previous}`} className={buttonClass()}>
+                            <Icon name="chevronLeft" size={16} />
+                            <span>
+                                EP <span className="k-num">{pad(previous)}</span>
+                            </span>
+                        </Link>
+                    ) : (
+                        <span />
+                    )}
+                    {next !== null ? (
+                        <Link href={`/series/${series.slug}/episodes/${next}`} className={buttonClass('secondary', 'ep-nav__next')}>
+                            <span>
+                                EP <span className="k-num">{pad(next)}</span>
+                            </span>
+                            <Icon name="chevronRight" size={16} />
+                        </Link>
+                    ) : null}
+                </nav>
+            </div>
         </AppShell>
     );
 }

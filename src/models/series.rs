@@ -24,6 +24,15 @@ pub struct Series {
     pub spoiler_window_days: i32,
     #[default]
     pub watchers_count: i64,
+    pub title_romaji: Option<String>,
+    pub mal_id: Option<i32>,
+    pub wikidata_id: Option<String>,
+    pub cover_url: Option<String>,
+    pub theme_colour: Option<String>,
+    pub score: Option<f64>,
+    #[default]
+    pub tags: Json<Vec<String>>,
+    pub synopsis_url: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -39,6 +48,40 @@ pub struct Episode {
     pub duration_minutes: i32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+#[model(route_key = "slug")]
+pub struct Character {
+    pub id: i64,
+    pub slug: String,
+    pub wikidata_id: Option<String>,
+    pub name: String,
+    pub name_native: Option<String>,
+    pub summary: Option<String>,
+    pub biography: Option<String>,
+    pub biography_url: Option<String>,
+    pub gender: Option<String>,
+    pub kind: Option<String>,
+    pub affiliation: Option<String>,
+    #[default]
+    pub voices: Json<Vec<String>>,
+    pub image_url: Option<String>,
+    #[default]
+    pub series_count: i32,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+#[factory(Character)]
+pub struct CharacterFactory;
+
+impl CharacterFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Character> {
+        create!(Character {
+            slug: fake.unique().slug(),
+            name: fake.name(),
+        })
+    }
 }
 
 #[factory(Series)]

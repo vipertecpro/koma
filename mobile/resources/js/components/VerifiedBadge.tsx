@@ -1,13 +1,19 @@
-/** A small inked star next to verified names, as on the web app. */
+/** A small seal next to verified names, as on the web app. */
 export default function VerifiedBadge({ size = 16 }: { size?: number }) {
     return (
         <svg viewBox="0 0 24 24" width={size} height={size} role="img" aria-label="Verified" className="verified">
             <path
-                d="M12 2l2.6 3.4 4.2-.6.6 4.2L22 12l-3.4 2.6.6 4.2-4.2.6L12 22l-2.6-3.4-4.2.6-.6-4.2L2 12l3.4-2.6-.6-4.2 4.2-.6z"
-                style={{ fill: 'var(--k-spot)', stroke: 'var(--k-ink)' }}
-                strokeWidth="1.5"
+                d="M12 2.5l2.4 1.9 3-.3.9 2.9 2.6 1.6-.8 2.9.8 2.9-2.6 1.6-.9 2.9-3-.3L12 21.5l-2.4-1.9-3 .3-.9-2.9-2.6-1.6.8-2.9-.8-2.9 2.6-1.6.9-2.9 3 .3z"
+                style={{ fill: 'var(--k-accent-fill)' }}
             />
-            <path d="M8 12.5l2.6 2.5L16 9.5" fill="none" style={{ stroke: 'var(--k-spot-ink)' }} strokeWidth="2.2" />
+            <path
+                d="M8.3 12.3l2.5 2.4 4.9-5"
+                fill="none"
+                stroke="#fff"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
         </svg>
     );
 }

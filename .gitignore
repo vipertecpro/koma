@@ -17,3 +17,6 @@
 /.cargo/config.local.toml
 .env.testing
 /screenshots
+
+# The catalogue importer's downloads and output (docs/06). Fetched data is never committed.
+/storage/catalogue

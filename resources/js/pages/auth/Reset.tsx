@@ -5,7 +5,7 @@ import AuthLayout from '@/layouts/AuthLayout';
 
 export default function Reset({ token, email }: { token: string; email: string }) {
     return (
-        <AuthLayout title="Choose a new password" lettering="Fresh start!">
+        <AuthLayout title="Choose a new password" subtitle="Use at least 8 characters.">
             <Head title="Reset password" />
             <Form
                 action="/reset"
@@ -23,6 +23,7 @@ export default function Reset({ token, email }: { token: string; email: string }
                             autoComplete="username"
                             defaultValue={email}
                             readOnly
+                            className="text-muted"
                             error={errors.email}
                         />
                         <TextField
@@ -41,7 +42,7 @@ export default function Reset({ token, email }: { token: string; email: string }
                             autoComplete="new-password"
                             required
                         />
-                        <Button type="submit" variant="spot" disabled={processing}>
+                        <Button type="submit" variant="primary" disabled={processing} className="mt-2 h-10 w-full">
                             Save password
                         </Button>
                     </>

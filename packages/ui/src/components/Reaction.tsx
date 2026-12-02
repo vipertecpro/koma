@@ -60,7 +60,7 @@ export function Reaction({
             title={`${reaction.romaji}: ${reaction.meaning}`}
             onClick={toggle}
         >
-            <span ref={sfx} className="k-sfx" aria-hidden="true">
+            <span ref={sfx} className="k-reaction__jp" aria-hidden="true">
                 {reaction.kana}
             </span>
             <span className="k-reaction__count" aria-hidden="true">

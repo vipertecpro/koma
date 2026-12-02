@@ -172,17 +172,18 @@ class KomaApi
         ])));
 
         return [
-            'data' => array_values(array_filter($this->expectArray($body, 'data'), 'is_array')),
+            'data' => $this->records($body, 'data'),
             'page' => (int) ($body['page'] ?? $page),
             'has_more' => (bool) ($body['has_more'] ?? false),
         ];
     }
 
     /**
-     * A series with its episodes, the fan's watchlist entry, and the episode numbers whose
-     * discussion stays under the spoiler shield for them.
+     * A series with its cast, its episodes, the fan's watchlist entry, and the episode numbers
+     * whose discussion stays under the spoiler shield for them. The synopsis comes from Wikipedia
+     * when synopsis_url is set, so the screen credits it.
      *
-     * @return array{series: array<string, mixed>, synopsis: string|null, episodes: list<array<string, mixed>>, entry: array<string, mixed>|null, covered: list<int>}
+     * @return array{series: array<string, mixed>, synopsis: string|null, synopsis_url: string|null, tags: list<string>, cast: list<array<string, mixed>>, episodes: list<array<string, mixed>>, entry: array<string, mixed>|null, covered: list<int>}
      */
     public function series(string $slug): array
     {
@@ -190,10 +191,57 @@ class KomaApi
 
         return [
             'series' => $this->expectArray($body, 'series'),
-            'synopsis' => is_string($body['synopsis'] ?? null) ? $body['synopsis'] : null,
-            'episodes' => array_values(array_filter($this->expectArray($body, 'episodes'), 'is_array')),
+            'synopsis' => $this->stringOrNull($body, 'synopsis'),
+            'synopsis_url' => $this->stringOrNull($body, 'synopsis_url'),
+            'tags' => array_values(array_filter($this->expectArray($body, 'tags'), 'is_string')),
+            'cast' => $this->records($body, 'cast'),
+            'episodes' => $this->records($body, 'episodes'),
             'entry' => is_array($body['entry'] ?? null) ? $body['entry'] : null,
             'covered' => array_values(array_map('intval', array_filter($this->expectArray($body, 'covered'), 'is_numeric'))),
+        ];
+    }
+
+    /**
+     * A character, the series they appear in (best known first), and the rest of the cast of
+     * that first series. The biography comes from Wikipedia when biography_url is set.
+     *
+     * @return array{character: array<string, mixed>, appearances: list<array<string, mixed>>, costars: list<array<string, mixed>>}
+     */
+    public function character(string $slug): array
+    {
+        $body = $this->json(fn () => $this->authorized()->get($this->characterPath($slug)));
+
+        return [
+            'character' => $this->expectArray($body, 'character'),
+            'appearances' => $this->records($body, 'appearances'),
+            'costars' => $this->records($body, 'costars'),
+        ];
+    }
+
+    /**
+     * What the home screen shows, in one request: today's featured series, where the fan left
+     * off, and the rails everyone sees.
+     *
+     * @return array{featured: array{series: array<string, mixed>, synopsis: string|null, synopsis_url: string|null}|null, continuing: list<array{series: array<string, mixed>, progress: int}>, popular: list<array<string, mixed>>, airing: list<array<string, mixed>>, top_rated: list<array<string, mixed>>}
+     */
+    public function discover(): array
+    {
+        $body = $this->json(fn () => $this->authorized()->get('/api/v1/discover'));
+        $featured = is_array($body['featured'] ?? null) ? $body['featured'] : null;
+
+        return [
+            'featured' => $featured === null ? null : [
+                'series' => $this->expectArray($featured, 'series'),
+                'synopsis' => $this->stringOrNull($featured, 'synopsis'),
+                'synopsis_url' => $this->stringOrNull($featured, 'synopsis_url'),
+            ],
+            'continuing' => array_map(fn (array $item) => [
+                'series' => $this->expectArray($item, 'series'),
+                'progress' => (int) ($item['progress'] ?? 0),
+            ], $this->records($body, 'continuing')),
+            'popular' => $this->records($body, 'popular'),
+            'airing' => $this->records($body, 'airing'),
+            'top_rated' => $this->records($body, 'top_rated'),
         ];
     }
 
@@ -331,6 +379,25 @@ class KomaApi
     }
 
     /**
+     * The objects in a list, such as the series cards in a rail. Anything else in it is dropped.
+     *
+     * @param  array<string, mixed>  $body
+     * @return list<array<string, mixed>>
+     */
+    private function records(array $body, string $key): array
+    {
+        return array_values(array_filter($this->expectArray($body, $key), 'is_array'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    private function stringOrNull(array $body, string $key): ?string
+    {
+        return is_string($body[$key] ?? null) ? $body[$key] : null;
+    }
+
+    /**
      * The API sends image paths such as "/storage/avatars/1-ab.jpg". The web view isn't on the
      * API's host, so make them absolute.
      *
@@ -374,6 +441,11 @@ class KomaApi
     private function seriesPath(string $slug, ?string $sub = null): string
     {
         return '/api/v1/series/'.rawurlencode($slug).($sub ? "/{$sub}" : '');
+    }
+
+    private function characterPath(string $slug): string
+    {
+        return '/api/v1/characters/'.rawurlencode($slug);
     }
 
     private function baseUrl(): string

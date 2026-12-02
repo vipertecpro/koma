@@ -9,7 +9,7 @@ use crate::http::handlers::auth::{
 use crate::http::handlers::desk;
 use crate::http::handlers::settings;
 use crate::http::handlers::{
-    connections, design, episodes, follows, home, landing, onboarding, profiles, series, watched_episodes,
+    characters, connections, design, episodes, follows, home, landing, onboarding, profiles, series, watched_episodes,
     watchlist_entries, watchlists,
 };
 use crate::http::middleware::{desk_access, onboarded};
@@ -110,6 +110,7 @@ pub fn routes(route: &mut Router) {
     route.get("/series", series::index);
     route.get("/series/{series:slug}", series::show);
     route.get("/series/{series:slug}/ep/{number}", episodes::show);
+    route.get("/characters/{character:slug}", characters::show);
 
     route.get("/@{user:handle}", profiles::show);
     route.get("/@{user:handle}/watchlist", watchlists::show);

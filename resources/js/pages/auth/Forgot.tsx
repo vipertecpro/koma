@@ -5,9 +5,19 @@ import AuthLayout from '@/layouts/AuthLayout';
 
 export default function Forgot() {
     return (
-        <AuthLayout title="Reset your password" lettering="It happens to everyone.">
+        <AuthLayout
+            title="Reset your password"
+            subtitle="Enter your email and we'll send you a link to choose a new password."
+            footer={
+                <>
+                    Remembered it?{' '}
+                    <Link href="/login" className="k-link font-medium">
+                        Back to log in
+                    </Link>
+                </>
+            }
+        >
             <Head title="Forgot password" />
-            <p className="mb-5 text-pencil">Enter your email and we'll send you a link to choose a new password.</p>
             <Form action="/forgot" method="post" className="grid gap-4">
                 {({ errors, processing }) => (
                     <>
@@ -20,12 +30,9 @@ export default function Forgot() {
                             autoFocus
                             error={errors.email}
                         />
-                        <Button type="submit" variant="spot" disabled={processing}>
+                        <Button type="submit" variant="primary" disabled={processing} className="mt-2 h-10 w-full">
                             Send reset link
                         </Button>
-                        <Link href="/login" className="text-sm">
-                            Back to log in
-                        </Link>
                     </>
                 )}
             </Form>

@@ -5,11 +5,25 @@ import AuthLayout from '@/layouts/AuthLayout';
 
 export default function Verify({ email }: { email: string }) {
     return (
-        <AuthLayout title="Check your email" lettering="Doki doki… did it arrive?">
+        <AuthLayout
+            title="Check your email"
+            subtitle={
+                <>
+                    We sent a six-digit code to <span className="font-medium break-all text-fg">{email}</span>. It works
+                    for 15 minutes.
+                </>
+            }
+            footer={
+                <p className="m-0 text-xs text-subtle">
+                    Running Koma locally? The email is in Mailpit at{' '}
+                    <a href="http://127.0.0.1:8025" className="k-link font-mono text-muted hover:text-fg">
+                        127.0.0.1:8025
+                    </a>
+                    .
+                </p>
+            }
+        >
             <Head title="Verify your email" />
-            <p className="mb-5 text-pencil">
-                We sent a six-digit code to <b className="text-text">{email}</b>. It works for 15 minutes.
-            </p>
             <Form action="/verify" method="post" resetOnError className="grid gap-4">
                 {({ errors, processing }) => (
                     <>
@@ -21,27 +35,26 @@ export default function Verify({ email }: { email: string }) {
                             maxLength={7}
                             required
                             autoFocus
-                            className="k-input k-code-input"
+                            className="k-code-input h-12"
                             error={errors.code}
                         />
-                        <Button type="submit" variant="spot" disabled={processing}>
+                        <Button type="submit" variant="primary" disabled={processing} className="mt-2 h-10 w-full">
                             Confirm my email
                         </Button>
                     </>
                 )}
             </Form>
-            <div className="mt-6 flex flex-wrap gap-3 text-sm">
-                <button type="button" className="text-spot underline" onClick={() => router.post('/verify/resend')}>
+            <div className="mt-5 flex items-center justify-center gap-1 border-t border-line pt-5">
+                <Button variant="ghost" size="sm" onClick={() => router.post('/verify/resend')}>
                     Send a new code
-                </button>
-                <span className="text-pencil">·</span>
-                <button type="button" className="text-pencil underline" onClick={() => router.post('/logout')}>
+                </Button>
+                <span aria-hidden="true" className="text-subtle">
+                    ·
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => router.post('/logout')}>
                     Log out
-                </button>
+                </Button>
             </div>
-            <p className="mt-6 text-sm text-pencil">
-                Running Koma locally? The email is in Mailpit at <a href="http://127.0.0.1:8025">127.0.0.1:8025</a>.
-            </p>
         </AuthLayout>
     );
 }

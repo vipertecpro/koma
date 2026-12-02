@@ -1,7 +1,7 @@
 # Series, the watchlist and the spoiler shield
 
-Milestone 2 gives Koma something to talk about: a catalogue of invented anime series with their
-episodes, a watchlist on every fan's profile, and the **spoiler shield**, the one rule that decides
+Milestone 2 gives Koma something to talk about: a catalogue of anime series with their episodes
+(real ones from open data, see [chapter 06](06-real-catalogue-and-characters.md), or invented ones), a watchlist on every fan's profile, and the **spoiler shield**, the one rule that decides
 whether something about an episode stays covered for you. Posts arrive in milestone 3 and reuse the
 same rule, so it's built and tested on its own first.
 
@@ -81,14 +81,13 @@ All three filters live in one query with bound parameters. An empty filter switc
 
 ## Covers without image files
 
-Every series cover is drawn by [`SeriesCover`](../packages/ui/src/components/SeriesCover.tsx), an
-SVG generated from the series' id. It has a screentone sky and one of eight scenes: a sunset, mountains,
-a focus-line burst, tilted panels, a crescent moon, speed lines, a city skyline or the title's
-first kanji. The native title runs down the right edge in a boxed label, the way manga covers set
-their logos. The title is lettered on an ink band, sized to fit and split over two lines when it's
-long. The same id always draws the same cover, there's nothing to store or serve, and the art is
-original. The component uses inline styles rather than Tailwind
-classes, so the mobile app draws the same covers.
+When a series has no key art (an invented series, artwork switched off, or an image that fails to
+load), [`Poster`](../packages/ui/src/components/SeriesCover.tsx) draws one from the series' id: a
+dusk gradient in one of eight hues, one of six quiet compositions (a low sun, ripples, light bands,
+a crescent moon, ridges, a halftone sphere), the native title set vertically in mincho, and the
+title along the foot. The same id always draws the same poster, nothing is stored, and the art is
+original. It uses inline styles rather than Tailwind classes, so the mobile app draws the same
+posters.
 
 ## The catalogue in The Desk
 

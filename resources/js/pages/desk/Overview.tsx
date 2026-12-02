@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { Panel } from '@koma/ui';
+import { Card, Icon } from '@koma/ui';
 
 import DeskLayout from '@/layouts/DeskLayout';
 
@@ -16,40 +16,58 @@ const format = (value: number) => new Intl.NumberFormat('en-US').format(value);
 
 export default function Overview({ numbers, permissions }: { numbers: Numbers; permissions: string[] }) {
     const tiles = [
-        { label: 'Fans', value: numbers.fans, href: '/desk/people' },
-        { label: 'Joined in the last day', value: numbers.joined_today, href: '/desk/people' },
-        { label: 'Verified', value: numbers.verified, href: '/desk/people?verified=true' },
-        { label: 'Suspended now', value: numbers.suspended, href: '/desk/people?standing=suspended' },
-        { label: 'Banned', value: numbers.banned, href: '/desk/people?standing=banned' },
-        { label: 'Staff', value: numbers.staff, href: '/desk/people?staff=true' },
+        { label: 'Fans', value: numbers.fans, href: '/desk/people', dot: '' },
+        { label: 'Joined in the last day', value: numbers.joined_today, href: '/desk/people', dot: 'bg-airing' },
+        { label: 'Verified', value: numbers.verified, href: '/desk/people?verified=true', dot: 'bg-accent' },
+        { label: 'Suspended now', value: numbers.suspended, href: '/desk/people?standing=suspended', dot: 'bg-warn' },
+        { label: 'Banned', value: numbers.banned, href: '/desk/people?standing=banned', dot: 'bg-danger' },
+        { label: 'Staff', value: numbers.staff, href: '/desk/people?staff=true', dot: '' },
     ];
 
     return (
-        <DeskLayout title="Overview">
+        <DeskLayout title="Overview" description="Who's on Koma right now, at a glance.">
             <Head title="The Desk" />
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4">
                 {tiles.map((tile) => (
                     <Link
                         key={tile.label}
                         href={tile.href}
-                        className="k-panel block p-4 text-text no-underline hover:bg-marker hover:text-on-marker"
+                        className="k-card group block p-4 no-underline transition-colors hover:border-line-strong hover:bg-surface-2 sm:p-5"
                     >
-                        <span className="block text-sm text-pencil">{tile.label}</span>
-                        <span className="font-dot text-3xl tabular-nums">{format(tile.value)}</span>
+                        <span className="flex items-center gap-2">
+                            {tile.dot ? (
+                                <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${tile.dot}`} />
+                            ) : null}
+                            <span className="k-eyebrow min-w-0 truncate">{tile.label}</span>
+                            <Icon
+                                name="arrowRight"
+                                size={14}
+                                className="ml-auto text-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                            />
+                        </span>
+                        <span className="k-num mt-3 block text-[28px] leading-none font-medium tracking-tight text-fg sm:text-[32px]">
+                            {format(tile.value)}
+                        </span>
                     </Link>
                 ))}
             </div>
-            <Panel className="mt-6 p-4 text-sm">
-                <p className="mb-2 font-bold">Your permissions</p>
-                <div className="flex flex-wrap gap-2">
+
+            <Card
+                className="mt-6"
+                title="Your permissions"
+                actions={<span className="k-num text-xs text-subtle">{permissions.length}</span>}
+            >
+                <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
                     {permissions.map((permission) => (
-                        <code key={permission}>{permission}</code>
+                        <li key={permission}>
+                            <code className="k-chip font-mono text-xs">{permission}</code>
+                        </li>
                     ))}
-                </div>
-                <p className="mt-3 text-pencil">
+                </ul>
+                <p className="mt-4 mb-0 text-sm text-muted">
                     Live activity, analytics and system health join this page in milestone 10.
                 </p>
-            </Panel>
+            </Card>
         </DeskLayout>
     );
 }

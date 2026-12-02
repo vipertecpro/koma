@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CharacterController;
 use App\Http\Controllers\ConnectionController;
 use App\Http\Controllers\EpisodeController;
 use App\Http\Controllers\FollowController;
@@ -12,7 +13,8 @@ use App\Http\Controllers\WatchedEpisodeController;
 use App\Http\Controllers\WatchlistEntryController;
 use Illuminate\Support\Facades\Route;
 
-// Handles are a-z, 0-9, "_" and "." (as on the web app's /@handle pages); series slugs are kebab-case.
+// Handles are a-z, 0-9, "_" and "." (as on the web app's /@handle pages); series and character
+// slugs are kebab-case.
 Route::pattern('handle', '[A-Za-z0-9_.]+');
 Route::pattern('slug', '[A-Za-z0-9-]+');
 Route::pattern('number', '[0-9]{1,5}');
@@ -40,4 +42,6 @@ Route::middleware('signed-in')->group(function () {
     Route::put('/series/{slug}/watchlist', [WatchlistEntryController::class, 'update'])->name('watchlist.update');
     Route::get('/series/{slug}/episodes/{number}', [EpisodeController::class, 'show'])->name('episodes.show');
     Route::post('/series/{slug}/episodes/{number}/watched', [WatchedEpisodeController::class, 'store'])->name('episodes.watched');
+
+    Route::get('/characters/{slug}', [CharacterController::class, 'show'])->name('characters.show');
 });
