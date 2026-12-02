@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import type { SharedProps } from '@/types';
 
 export default function SiteLayout({ children }: { children: ReactNode }) {
-    const { version, repository } = usePage<SharedProps>().props;
+    const { version, repository, auth } = usePage<SharedProps>().props;
 
     return (
         <div className="flex min-h-dvh flex-col">
@@ -17,16 +17,33 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
                     <nav aria-label="Main" className="ml-auto flex items-center gap-1 text-sm font-medium">
                         <Link
                             href="/design"
-                            className="px-3 py-2 text-pencil no-underline hover:bg-marker hover:text-on-marker"
+                            className="hidden px-3 py-2 text-pencil no-underline hover:bg-marker hover:text-on-marker sm:inline"
                         >
                             Design system
                         </Link>
                         <a
                             href={repository}
-                            className="px-3 py-2 text-pencil no-underline hover:bg-marker hover:text-on-marker"
+                            className="hidden px-3 py-2 text-pencil no-underline hover:bg-marker hover:text-on-marker sm:inline"
                         >
                             Source
                         </a>
+                        {auth.user ? (
+                            <Link href="/home" className="k-button ml-2 min-h-9 px-3">
+                                Home
+                            </Link>
+                        ) : (
+                            <>
+                                <Link
+                                    href="/login"
+                                    className="px-3 py-2 text-pencil no-underline hover:bg-marker hover:text-on-marker"
+                                >
+                                    Log in
+                                </Link>
+                                <Link href="/join" className="k-button k-button--spot ml-1 min-h-9 px-3">
+                                    Join
+                                </Link>
+                            </>
+                        )}
                     </nav>
                 </div>
             </header>

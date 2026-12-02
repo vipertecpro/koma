@@ -6,9 +6,10 @@ every feature lands with its admin pages, its mobile screens, millions of rows o
 benchmarks, security scans and a chapter in this README, so you can see how a real application is
 built on this stack, not just a to-do list.
 
-> **Status: milestone 0 of 11.** The foundations are in place: the design system, the database
-> setup, the seeding engine, the API, the mobile shell, benchmarks and security checks. Accounts
-> arrive in milestone 1. See [the roadmap](#roadmap).
+> **Status: milestone 1 of 11.** You can join, verify your email with a code, log in with
+> optional two-step sign-in, build a profile, follow people, and manage it all from settings.
+> Staff run The Desk: people search over a million accounts, suspensions, bans, badges, roles and an
+> audit log. Series and the spoiler shield arrive in milestone 2. See [the roadmap](#roadmap).
 
 ## What you'll learn here
 
@@ -32,10 +33,13 @@ npm install
 scripts/setup-postgres.sh          # creates the koma database and its three roles, writes .env
 scripts/db.sh migrate              # runs migrations as the owner role
 scripts/db.sh koma:seed            # 2,000 fans; add --profile showcase for 1,000,000
+brew services start mailpit        # local inbox for verification codes, http://127.0.0.1:8025
 herd link koma && herd secure koma # serves https://koma.test
 ```
 
-Open <https://koma.test>. Herd starts the app on the first request and stops it when idle. Without
+Open <https://koma.test> and log in as `demo@koma.test` with the password `password` (a seeded
+owner account; five more staff accounts are listed in [docs/04](docs/04-accounts-and-the-desk.md#try-it)).
+Herd starts the app on the first request and stops it when idle. Without
 Herd, run `laravel dev` and open <http://127.0.0.1:8000>.
 
 Run the checks the way CI does:
@@ -120,6 +124,14 @@ balloons, and sound-effect lettering for reactions (ドキドキ love it, 尊い
 
 [docs/03-design-system.md](docs/03-design-system.md) walks through the tokens and each component.
 
+## Accounts and The Desk
+
+Joining, email codes, two-step sign-in with authenticator apps, profiles with photos re-encoded in
+Rust, follows with exact counters, mobile sign-in tokens stored only as hashes, and The Desk for
+staff: role-based permissions behind an async policy that answers 404 to outsiders, people search
+over a million accounts, and an audit log the app's own database role can't edit or delete.
+[docs/04-accounts-and-the-desk.md](docs/04-accounts-and-the-desk.md) walks through each piece.
+
 ## Benchmarks
 
 [`benchmarks/run.sh`](benchmarks/run.sh) builds a release binary, serves it on its own port, warms
@@ -164,8 +176,8 @@ screens, full-size seed data, benchmarks and a docs chapter.
 | | Milestone | |
 |---|---|---|
 | M0 | Foundations | done |
-| M1 | Accounts and profiles | next |
-| M2 | Series, watchlist and the spoiler shield | |
+| M1 | Accounts and profiles | done |
+| M2 | Series, watchlist and the spoiler shield | next |
 | M3 | Posts, feed, reactions and episode discussions | |
 | M4 | Messages and group chats | |
 | M5 | Voice and video calls | |

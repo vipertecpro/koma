@@ -1,0 +1,209 @@
+mod support;
+
+use app::mail::VerificationCode;
+use app::models::User;
+use laravel::mail;
+use laravel::model::{create, update};
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn joining_creates_the_account_and_emails_a_code(app: Application) {
+    let mail = mail::fake();
+
+    app.post("/join")
+        .form([
+            ("name", "Haru Tanaka"),
+            ("handle", "Haru.T"),
+            ("email", "Haru@Example.test"),
+            ("password", "correct horse battery"),
+            ("password_confirmation", "correct horse battery"),
+        ])
+        .await
+        .assert_redirect_to("/verify");
+
+    let user = User::first_where(User::email.eq("haru@example.test"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(user.handle, "haru.t");
+    assert!(user.email_verified_at.is_none());
+    mail.assert_sent_where::<VerificationCode>(|sent| {
+        sent.has_to("haru@example.test") && sent.mailable().code.len() == 6
+    });
+}
+
+#[laravel::test]
+async fn handles_must_be_unique_and_well_formed(app: Application) {
+    User::factory().create().await.unwrap();
+    let taken = User::query().first().await.unwrap().unwrap().handle;
+
+    app.post("/join")
+        .form([
+            ("name", "A"),
+            ("handle", taken.as_str()),
+            ("email", "a@example.test"),
+            ("password", "correct horse battery"),
+            ("password_confirmation", "correct horse battery"),
+        ])
+        .await
+        .assert_invalid(&["handle"]);
+
+    app.post("/join")
+        .form([
+            ("name", "A"),
+            ("handle", "no spaces!"),
+            ("email", "b@example.test"),
+            ("password", "correct horse battery"),
+            ("password_confirmation", "correct horse battery"),
+        ])
+        .await
+        .assert_invalid(&["handle"]);
+}
+
+#[laravel::test]
+async fn the_emailed_code_verifies_the_address(app: Application) {
+    let mail = mail::fake();
+    let user = User::factory().unverified().create().await.unwrap();
+
+    let sent = app.post("/verify/resend").acting_as(&user).await;
+    sent.assert_redirect();
+    let code = mail.sent::<VerificationCode>().last().unwrap().mailable().code.clone();
+
+    app.post("/verify")
+        .acting_as(&user)
+        .form([("code", "000000")])
+        .await
+        .assert_invalid(&["code"]);
+    app.post("/verify")
+        .acting_as(&user)
+        .form([("code", code.as_str())])
+        .await
+        .assert_redirect();
+
+    let user = User::find(user.id).await.unwrap().unwrap();
+    assert!(user.email_verified_at.is_some());
+}
+
+#[laravel::test]
+async fn people_log_in_with_their_email_and_password(app: Application) {
+    let user = create!(User::factory() { email: "yui@example.test", password: "correct horse battery" })
+        .await
+        .unwrap();
+
+    app.post("/login")
+        .form([("email", "YUI@example.test"), ("password", "wrong")])
+        .await
+        .assert_invalid(&["email"])
+        .assert_guest();
+
+    app.post("/login")
+        .form([("email", "yui@example.test"), ("password", "correct horse battery")])
+        .await
+        .assert_redirect_to("/home")
+        .assert_authenticated_as(&user);
+}
+
+#[laravel::test]
+async fn banned_and_suspended_people_cannot_log_in(app: Application) {
+    let mut banned = create!(User::factory() { email: "ban@example.test", password: "correct horse battery" })
+        .await
+        .unwrap();
+    update!(banned {
+        banned_at: laravel::now()
+    })
+    .await
+    .unwrap();
+    let mut suspended = create!(User::factory() { email: "sus@example.test", password: "correct horse battery" })
+        .await
+        .unwrap();
+    update!(suspended {
+        suspended_until: laravel::now().timestamp() + 48.hours()
+    })
+    .await
+    .unwrap();
+
+    for email in ["ban@example.test", "sus@example.test"] {
+        app.post("/login")
+            .form([("email", email), ("password", "correct horse battery")])
+            .await
+            .assert_invalid(&["email"])
+            .assert_guest();
+    }
+}
+
+#[laravel::test]
+async fn two_step_sign_in_asks_for_the_authenticator_code(app: Application) {
+    let mut user = create!(User::factory() { email: "rin@example.test", password: "correct horse battery" })
+        .await
+        .unwrap();
+    let secret = support::enable_two_factor(&mut user, &["aaaaa-bbbbb"]).await;
+
+    let login = app
+        .post("/login")
+        .form([("email", "rin@example.test"), ("password", "correct horse battery")])
+        .await;
+    login.assert_redirect_to("/login/two-step").assert_guest();
+
+    app.post("/login/two-step")
+        .with_cookies_from(&login)
+        .form([("code", "123456")])
+        .await
+        .assert_invalid(&["code"]);
+
+    let code = support::code_now(&secret, "rin@example.test");
+    app.post("/login/two-step")
+        .with_cookies_from(&login)
+        .form([("code", code.as_str())])
+        .await
+        .assert_redirect_to("/home")
+        .assert_authenticated_as(&user);
+}
+
+#[laravel::test]
+async fn a_recovery_code_works_exactly_once(app: Application) {
+    let mut user = create!(User::factory() { email: "ren@example.test", password: "correct horse battery" })
+        .await
+        .unwrap();
+    support::enable_two_factor(&mut user, &["aaaaa-bbbbb", "ccccc-ddddd"]).await;
+
+    for (attempt, expect_success) in [(1, true), (2, false)] {
+        let login = app
+            .post("/login")
+            .form([("email", "ren@example.test"), ("password", "correct horse battery")])
+            .await;
+
+        let response = app
+            .post("/login/two-step")
+            .with_cookies_from(&login)
+            .form([("recovery_code", "AAAAA-BBBBB")])
+            .await;
+
+        match expect_success {
+            true => response.assert_authenticated_as(&user),
+            false => response.assert_invalid(&["code"]),
+        };
+        let _ = attempt;
+    }
+}
+
+#[laravel::test]
+async fn people_who_have_not_finished_joining_are_sent_to_the_right_step(app: Application) {
+    let unverified = User::factory().unverified().create().await.unwrap();
+    let new = User::factory().not_onboarded().create().await.unwrap();
+
+    app.get("/home")
+        .acting_as(&unverified)
+        .await
+        .assert_redirect_to("/verify");
+    app.get("/home").acting_as(&new).await.assert_redirect_to("/welcome");
+
+    app.post("/welcome/interests")
+        .acting_as(&new)
+        .json(json!({ "genres": ["Mecha", "Not a genre"] }))
+        .await
+        .assert_redirect_to("/home");
+
+    let new = User::find(new.id).await.unwrap().unwrap();
+    assert!(new.onboarded_at.is_some());
+    assert_eq!(new.favourite_genres.0, vec!["Mecha".to_string()]);
+}

@@ -402,3 +402,142 @@
         transition: none;
     }
 }
+
+/* Forms: ink boxes, a highlighter focus, errors written in red pen. */
+.k-field {
+    display: grid;
+    gap: 6px;
+}
+.k-label {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+}
+.k-hint {
+    font-size: 13px;
+    color: var(--k-pencil);
+}
+.k-input,
+.k-textarea,
+.k-select {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: var(--k-line-thin) solid var(--k-ink);
+    border-radius: 0;
+    background: var(--k-sheet);
+    color: var(--k-text);
+    font: 400 16px/1.4 var(--k-font-text);
+}
+.k-textarea {
+    min-height: 96px;
+    resize: vertical;
+}
+.k-input:focus,
+.k-textarea:focus,
+.k-select:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--k-marker);
+}
+.k-input[aria-invalid='true'],
+.k-textarea[aria-invalid='true'] {
+    border-color: var(--k-alert);
+}
+.k-error {
+    font-family: var(--k-font-hand);
+    font-size: 15px;
+    color: var(--k-alert);
+}
+.k-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    font-size: 15px;
+    cursor: pointer;
+}
+.k-check input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--k-spot);
+}
+.k-code-input {
+    font-family: var(--k-font-dot);
+    font-size: 28px;
+    letter-spacing: 0.4em;
+    text-align: center;
+}
+
+/* Avatars: a round frame in ink, initials on highlighter when there's no photo. */
+.k-avatar {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    overflow: hidden;
+    border: var(--k-line-thin) solid var(--k-ink);
+    border-radius: 50%;
+    background: var(--k-marker);
+    color: var(--k-on-marker);
+    font-family: var(--k-font-display);
+}
+.k-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* A status note that slides in under the header, like a caption box. */
+.k-toast {
+    border: var(--k-line) solid var(--k-ink);
+    background: var(--k-marker);
+    color: var(--k-on-marker);
+    padding: 10px 14px;
+    font-weight: 700;
+    box-shadow: 4px 4px 0 var(--k-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .k-toast {
+        animation: k-toast-in 0.35s var(--k-ease-spring);
+    }
+}
+@keyframes k-toast-in {
+    from {
+        transform: translateY(-12px);
+        opacity: 0;
+    }
+}
+
+/* Tabs drawn as panel captions. */
+.k-tabs {
+    display: flex;
+    gap: 0;
+    overflow-x: auto;
+    border-bottom: var(--k-line) solid var(--k-ink);
+    scrollbar-width: none;
+}
+.k-tab {
+    flex: none;
+    padding: 10px 16px;
+    border: var(--k-line) solid transparent;
+    border-bottom: 0;
+    color: var(--k-pencil);
+    font-weight: 700;
+    font-size: 14px;
+    text-decoration: none;
+    margin-bottom: calc(var(--k-line) * -1);
+}
+.k-tab[aria-current='page'] {
+    border-color: var(--k-ink);
+    background: var(--k-sheet);
+    color: var(--k-text);
+}
+
+/* The in-app "reduce motion" setting, for people whose device doesn't say so. */
+:root[data-reduced-motion] *,
+:root[data-reduced-motion] *::before,
+:root[data-reduced-motion] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+}

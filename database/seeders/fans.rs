@@ -27,7 +27,25 @@ impl Profile {
             Profile::Showcase => 1_000_000,
         }
     }
+
+    /// The average number of people each fan follows.
+    pub fn follows_per_fan(self) -> u64 {
+        match self {
+            Profile::Dev => 20,
+            Profile::Showcase => 25,
+        }
+    }
 }
+
+/// Seeded staff, one per role, so every Desk permission can be tried. All share the demo password.
+pub const STAFF: &[(u64, &str)] = &[
+    (1, "owner"),
+    (2, "admin"),
+    (3, "moderator"),
+    (4, "support"),
+    (5, "catalogue"),
+    (6, "analyst"),
+];
 
 /// Seeded accounts all share this password; hashing a million bcrypt passwords would take hours.
 pub const PASSWORD: &str = "password";
@@ -56,7 +74,7 @@ pub async fn seed_users(total: u64, workers: usize, seed: u64, password: &str) -
     let connection = db::default_connection_for::<Postgres>()?;
 
     connection
-        .query("TRUNCATE users, sessions RESTART IDENTITY")
+        .query("TRUNCATE users, sessions RESTART IDENTITY CASCADE")
         .statement()
         .await?;
 
@@ -99,8 +117,114 @@ pub async fn seed_users(total: u64, workers: usize, seed: u64, password: &str) -
     Ok(Report { users: total, workers })
 }
 
-const COPY_USERS: &str =
-    "COPY users (id, name, handle, email, bio, email_verified_at, password, created_at, updated_at) FROM STDIN";
+/// Gives the seeded staff accounts their roles.
+pub async fn seed_staff() -> laravel::Result<()> {
+    let connection = db::default_connection_for::<Postgres>()?;
+
+    for (id, role) in STAFF {
+        connection
+            .query("INSERT INTO role_user (user_id, role_id) SELECT $1, id FROM roles WHERE slug = $2 ON CONFLICT DO NOTHING")
+            .bind(*id as i64)
+            .bind(*role)
+            .statement()
+            .await?;
+    }
+
+    Ok(())
+}
+
+/// Generates about `per_fan` follows for every fan, skewed so a few accounts get very popular,
+/// as on any real network. Followers are split across workers by id, so no two workers can
+/// write the same pair. The counters are set from the rows afterwards.
+pub async fn seed_follows(users: u64, per_fan: u64, workers: usize, seed: u64) -> laravel::Result<u64> {
+    let workers = workers.clamp(1, 32);
+    let connection = db::default_connection_for::<Postgres>()?;
+    let mut running = Vec::new();
+
+    for (worker, range) in slices(users, workers).into_iter().enumerate() {
+        let mut native = connection.acquire().await?;
+        let stream = seed.wrapping_add(7_919) ^ (worker as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+
+        running.push(laravel::task::spawn(async move {
+            let mut rng = Rng::new(stream);
+            let mut written = 0u64;
+            let mut start = range.start;
+
+            while start < range.end {
+                let end = (start + BATCH / per_fan.max(1)).min(range.end).max(start + 1);
+                let rows = follow_rows(start..end, users, per_fan, &mut rng);
+                written += rows.lines().count() as u64;
+
+                let mut copy = native.copy_in_raw(COPY_FOLLOWS).await?;
+                copy.send(rows.as_bytes()).await?;
+                copy.finish().await?;
+
+                start = end;
+            }
+
+            Ok::<_, db::sqlx::Error>(written)
+        }));
+    }
+
+    let mut total = 0;
+    for worker in running {
+        total += worker.await??;
+    }
+
+    connection
+        .query(
+            "UPDATE users SET followers_count = counts.n FROM \
+             (SELECT followee_id, count(*) AS n FROM follows GROUP BY followee_id) AS counts \
+             WHERE users.id = counts.followee_id",
+        )
+        .statement()
+        .await?;
+    connection
+        .query(
+            "UPDATE users SET following_count = counts.n FROM \
+             (SELECT follower_id, count(*) AS n FROM follows GROUP BY follower_id) AS counts \
+             WHERE users.id = counts.follower_id",
+        )
+        .statement()
+        .await?;
+    connection.query("ANALYZE users").statement().await?;
+    connection.query("ANALYZE follows").statement().await?;
+
+    Ok(total)
+}
+
+const COPY_FOLLOWS: &str = "COPY follows (follower_id, followee_id, created_at) FROM STDIN";
+
+/// Follow rows for the fans in `followers` (zero-based ids). Popularity follows a cube law: the
+/// first fans by id collect most of the follows.
+pub fn follow_rows(followers: std::ops::Range<u64>, users: u64, per_fan: u64, rng: &mut Rng) -> String {
+    let mut out = String::with_capacity((followers.end - followers.start) as usize * per_fan as usize * 32);
+    let mut chosen: Vec<u64> = Vec::with_capacity(per_fan as usize * 2);
+
+    for index in followers {
+        let follower = index + 1;
+        let count = rng.below(per_fan * 2 + 1).min(users.saturating_sub(1));
+        chosen.clear();
+
+        while (chosen.len() as u64) < count {
+            let unit = (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
+            let followee = ((unit * unit * unit) * users as f64) as u64 + 1;
+
+            if followee != follower && followee <= users && !chosen.contains(&followee) {
+                chosen.push(followee);
+            }
+        }
+
+        for followee in &chosen {
+            let at = timestamp(EPOCH - rng.below(2 * 365 * 24 * 60 * 60) as i64);
+            let _ = writeln!(out, "{follower}\t{followee}\t{at}");
+        }
+    }
+
+    out
+}
+
+const COPY_USERS: &str = "COPY users (id, name, handle, email, bio, email_verified_at, onboarded_at, password, created_at, updated_at) FROM STDIN";
 
 /// Builds rows in Postgres `COPY` text format: tab-separated columns, `\N` for null.
 pub fn user_rows(ids: std::ops::Range<u64>, rng: &mut Rng, password: &str) -> String {
@@ -112,7 +236,7 @@ pub fn user_rows(ids: std::ops::Range<u64>, rng: &mut Rng, password: &str) -> St
 
         let _ = writeln!(
             out,
-            "{id}\t{name}\t{handle}\t{email}\t{bio}\t{joined}\t{password}\t{joined}\t{joined}",
+            "{id}\t{name}\t{handle}\t{email}\t{bio}\t{joined}\t{joined}\t{password}\t{joined}\t{joined}",
             id = id + 1,
             name = fan.name,
             handle = fan.handle,
@@ -146,7 +270,17 @@ impl Fan {
                 name: "Koma Demo".into(),
                 handle: DEMO_HANDLE.into(),
                 email: DEMO_EMAIL.into(),
-                bio: Some("The account the README logs in with."),
+                bio: Some("The account the README logs in with. Owner of The Desk."),
+                joined: timestamp(EPOCH - joined),
+            };
+        }
+
+        if let Some((_, role)) = STAFF.iter().find(|(staff_id, _)| *staff_id == id) {
+            return Fan {
+                name: format!("{} {}", given, "Staff"),
+                handle: format!("staff.{role}"),
+                email: format!("{role}@koma.test"),
+                bio: Some("A seeded staff account for trying The Desk."),
                 joined: timestamp(EPOCH - joined),
             };
         }

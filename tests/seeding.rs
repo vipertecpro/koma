@@ -39,11 +39,11 @@ fn every_generated_handle_is_unique_and_valid() {
 }
 
 #[test]
-fn rows_are_valid_copy_text_with_nine_columns() {
+fn rows_are_valid_copy_text_with_ten_columns() {
     let rows = user_rows(0..100, &mut Rng::new(1), "hash");
 
     for line in rows.lines() {
-        assert_eq!(line.split('\t').count(), 9, "bad row: {line}");
+        assert_eq!(line.split('\t').count(), 10, "bad row: {line}");
     }
 }
 
@@ -55,4 +55,25 @@ fn work_is_split_into_contiguous_slices_that_cover_every_id() {
     assert_eq!(parts.last().unwrap().end, 1_000_003);
     assert!(parts.windows(2).all(|pair| pair[0].end == pair[1].start));
     assert_eq!(slices(3, 8).len(), 3);
+}
+
+#[test]
+fn follow_rows_never_repeat_a_pair_or_follow_yourself() {
+    let rows = app::seeders::fans::follow_rows(0..2_000, 2_000, 20, &mut Rng::new(3));
+    let mut seen = HashSet::new();
+
+    for line in rows.lines() {
+        let mut columns = line.split('\t');
+        let follower: u64 = columns.next().unwrap().parse().unwrap();
+        let followee: u64 = columns.next().unwrap().parse().unwrap();
+
+        assert_ne!(follower, followee);
+        assert!((1..=2_000).contains(&followee));
+        assert!(
+            seen.insert((follower, followee)),
+            "duplicate pair {follower} -> {followee}"
+        );
+    }
+
+    assert!(seen.len() > 30_000, "expected about 40,000 follows, got {}", seen.len());
 }

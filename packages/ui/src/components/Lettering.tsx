@@ -67,3 +67,19 @@ export function FocusLines({ burst = false, className = '' }: { burst?: boolean;
         />
     );
 }
+
+/** A round avatar: the photo when there is one, otherwise the person's initials. */
+export function Avatar({ src, name, size = 40 }: { src?: string | null; name: string; size?: number }) {
+    const initials = name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join('');
+
+    return (
+        <span className="k-avatar" style={{ width: size, height: size, fontSize: size * 0.38 }} aria-hidden="true">
+            {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : initials}
+        </span>
+    );
+}

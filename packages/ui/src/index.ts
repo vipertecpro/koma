@@ -1,6 +1,6 @@
 export { Button, buttonClass } from './components/Button';
 export type { ButtonVariant } from './components/Button';
-export { Balloon, FocusLines, Sfx, Wordmark } from './components/Lettering';
+export { Avatar, Balloon, FocusLines, Sfx, Wordmark } from './components/Lettering';
 export { Panel } from './components/Panel';
 export { REACTIONS, Reaction, formatCount } from './components/Reaction';
 export type { ReactionKind } from './components/Reaction';
@@ -8,3 +8,4 @@ export { SpoilerShield } from './components/SpoilerShield';
 export { Timesheet } from './components/Timesheet';
 export { ToneImage } from './components/ToneImage';
 export { panelCut, peelTape, pop, prefersReducedMotion } from './motion';
+export { TextArea, TextField } from './components/Field';

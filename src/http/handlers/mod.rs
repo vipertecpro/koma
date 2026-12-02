@@ -1,3 +1,11 @@
 pub mod api;
+pub mod auth;
+pub mod connections;
 pub mod design;
+pub mod desk;
+pub mod follows;
+pub mod home;
 pub mod landing;
+pub mod onboarding;
+pub mod profiles;
+pub mod settings;

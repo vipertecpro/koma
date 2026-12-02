@@ -1,7 +1,11 @@
 use laravel::auth::{Authenticatable, RememberToken};
+use laravel::crypt::Encrypted;
+use laravel::db::Json;
 use laravel::hash::PasswordHash;
+use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 #[model]
 #[derive(Authenticatable)]
@@ -11,13 +15,86 @@ pub struct User {
     pub handle: String,
     pub email: String,
     pub bio: Option<String>,
+    pub pronouns: Option<String>,
+    #[default]
+    pub links: Json<Vec<Link>>,
+    #[default]
+    pub favourite_genres: Json<Vec<String>>,
+    pub avatar_path: Option<String>,
+    pub cover_path: Option<String>,
+    #[default]
+    pub followers_count: i64,
+    #[default]
+    pub following_count: i64,
+    pub verified_at: Option<Timestamp>,
     pub email_verified_at: Option<Timestamp>,
+    pub onboarded_at: Option<Timestamp>,
+    pub last_seen_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub suspended_until: Option<Timestamp>,
+    #[serde(skip)]
+    pub banned_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub moderation_note: Option<String>,
     #[serde(skip)]
     pub password: PasswordHash,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    #[serde(skip)]
+    pub two_factor_secret: Option<Encrypted<String>>,
+    #[serde(skip)]
+    pub two_factor_recovery_codes: Option<Encrypted<String>>,
+    #[serde(skip)]
+    pub two_factor_confirmed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+/// A link on a profile, such as a portfolio or a commissions page.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Link {
+    pub label: String,
+    pub url: String,
+}
+
+/// Where an account stands, from the platform's side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Standing {
+    Active,
+    Suspended,
+    Banned,
+}
+
+impl User {
+    pub fn standing(&self) -> Standing {
+        if self.banned_at.is_some() {
+            return Standing::Banned;
+        }
+
+        match self.suspended_until {
+            Some(until) if until > laravel::now().timestamp() => Standing::Suspended,
+            _ => Standing::Active,
+        }
+    }
+
+    pub fn has_two_factor(&self) -> bool {
+        self.two_factor_confirmed_at.is_some()
+    }
+
+    pub fn avatar_url(&self) -> Option<String> {
+        self.avatar_path.as_ref().map(|path| format!("/storage/{path}"))
+    }
+
+    pub fn cover_url(&self) -> Option<String> {
+        self.cover_path.as_ref().map(|path| format!("/storage/{path}"))
+    }
+}
+
+impl From<&User> for Address {
+    fn from(user: &User) -> Self {
+        Address::new(&user.email).with_name(&user.name)
+    }
 }
 
 #[factory(User)]
@@ -30,12 +107,17 @@ impl UserFactory {
             handle: handle_from(&fake.unique().user_name()),
             email: fake.unique().email(),
             email_verified_at: laravel::now(),
+            onboarded_at: laravel::now(),
             password: "password",
         })
     }
 
     pub fn unverified(self) -> Self {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
+    }
+
+    pub fn not_onboarded(self) -> Self {
+        self.state(|user, _| user.onboarded_at(None::<Timestamp>))
     }
 }
 
