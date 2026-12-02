@@ -1,0 +1,3 @@
+# Findings reviewed and accepted, one gitleaks fingerprint per line (commit:file:rule:line).
+# An example URL in the security docs, written before it used a <password> placeholder. Not a secret.
+b4e346b93c86d1c730e759a0a4a51670edc86be0:security/README.md:connection-url-password:37

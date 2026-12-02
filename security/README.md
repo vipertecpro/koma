@@ -34,7 +34,7 @@ it. If gitleaks finds a real secret, rotate it first (change the password or rev
 key), then think about rewriting history.
 
 `.gitleaks.toml` starts from gitleaks' built-in rules and adds one for passwords inside
-connection URLs (`postgres://user:password@host`), the secret this app is most likely
+connection URLs (`postgres://user:<password>@host`), the secret this app is most likely
 to leak. It allows exactly two known non-secrets: the `change-me` placeholders in
 `.env.example`, and the throwaway Postgres password in the CI workflow. Reports are
 written with `--redact`, so they never contain the secret itself.
