@@ -7,6 +7,8 @@ impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         Ok(props! {
             name => laravel::config().app.name.clone(),
+            version => env!("CARGO_PKG_VERSION"),
+            repository => "https://github.com/vipertecpro/koma",
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
     }

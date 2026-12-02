@@ -1,0 +1,396 @@
+/*
+ * Component styles. Plain CSS with a k- prefix, so any app can use them:
+ * the Rust web app through Tailwind, and the NativePHP app without sharing its Tailwind setup.
+ */
+
+.k-body {
+    background: var(--k-paper);
+    color: var(--k-text);
+    font-family: var(--k-font-text);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Screentone: halftone dots instead of gradients or soft shadows. */
+.k-tone {
+    background-image: radial-gradient(var(--k-tone) 1.1px, transparent 1.35px);
+    background-size: 6px 6px;
+}
+.k-tone-dense {
+    background-image: radial-gradient(var(--k-tone) 2px, transparent 2.3px);
+    background-size: 9px 9px;
+}
+.k-tone-light {
+    background-image: radial-gradient(var(--k-tone) 0.8px, transparent 1px);
+    background-size: 5px 5px;
+}
+
+/* A panel (koma) is the basic surface: ink border, no radius, no shadow. */
+.k-panel {
+    position: relative;
+    min-width: 0;
+    background: var(--k-sheet);
+    border: var(--k-line) solid var(--k-ink);
+}
+.k-panel--splash {
+    border-width: calc(var(--k-line) * 1.6);
+}
+.k-caption {
+    position: absolute;
+    top: calc(var(--k-line) * -1);
+    left: calc(var(--k-line) * -1);
+    z-index: 2;
+    padding: 4px 10px;
+    background: var(--k-sheet);
+    border: var(--k-line) solid var(--k-ink);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.k-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: var(--k-line-thin) solid var(--k-ink);
+    background: var(--k-sheet);
+    color: var(--k-text);
+    font: 700 14px/1 var(--k-font-text);
+    letter-spacing: 0.04em;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: 3px 3px 0 var(--k-ink);
+    transition:
+        transform 80ms ease-out,
+        box-shadow 80ms ease-out;
+}
+.k-button:hover {
+    background: var(--k-marker);
+    color: var(--k-on-marker);
+}
+.k-button:active {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 var(--k-ink);
+}
+.k-button:focus-visible {
+    outline: 3px solid var(--k-spot);
+    outline-offset: 3px;
+}
+.k-button--spot {
+    background: var(--k-spot);
+    color: var(--k-spot-ink);
+}
+.k-button--spot:hover {
+    background: var(--k-spot);
+    color: var(--k-spot-ink);
+    filter: brightness(1.08);
+}
+.k-button[aria-disabled='true'],
+.k-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+    box-shadow: none;
+}
+
+.k-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border: var(--k-line-thin) solid var(--k-ink);
+    background: var(--k-sheet);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+}
+.k-chip--marker {
+    background: var(--k-marker);
+    color: var(--k-on-marker);
+}
+
+.k-dot {
+    font-family: var(--k-font-dot);
+    letter-spacing: 0.04em;
+}
+.k-hand {
+    font-family: var(--k-font-hand);
+}
+.k-hl {
+    background: var(--k-marker);
+    color: var(--k-on-marker);
+    padding: 0 0.2em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+}
+
+/* Sound-effect lettering, used for reactions and big moments. */
+.k-sfx {
+    display: inline-block;
+    font-family: var(--k-font-sfx);
+    color: var(--k-spot);
+    line-height: 1;
+    white-space: nowrap;
+}
+
+/* Speech balloons. */
+.k-balloon {
+    position: relative;
+    max-width: 92%;
+    padding: 14px 22px;
+    background: var(--k-sheet);
+    border: var(--k-line) solid var(--k-ink);
+    border-radius: 50% / 46%;
+    font-weight: 700;
+    text-align: center;
+}
+.k-balloon::after {
+    content: '';
+    position: absolute;
+    left: 24%;
+    bottom: -17px;
+    width: 20px;
+    height: 20px;
+    background: var(--k-sheet);
+    border-right: var(--k-line) solid var(--k-ink);
+    border-bottom: var(--k-line) solid var(--k-ink);
+    transform: skewX(28deg) rotate(38deg);
+}
+.k-balloon--whisper {
+    border-style: dashed;
+    font-style: italic;
+}
+.k-balloon--whisper::after {
+    border-right-style: dashed;
+    border-bottom-style: dashed;
+}
+.k-balloon--shout {
+    padding: 3px;
+    border: 0;
+    border-radius: 0;
+    background: var(--k-ink);
+    clip-path: polygon(
+        50% 0,
+        58% 12%,
+        72% 4%,
+        74% 18%,
+        90% 14%,
+        84% 30%,
+        100% 36%,
+        88% 48%,
+        100% 62%,
+        84% 66%,
+        90% 84%,
+        74% 80%,
+        70% 96%,
+        58% 86%,
+        48% 100%,
+        40% 86%,
+        26% 96%,
+        24% 80%,
+        8% 84%,
+        14% 66%,
+        0 60%,
+        12% 48%,
+        0 34%,
+        16% 30%,
+        10% 14%,
+        26% 18%,
+        30% 4%,
+        42% 12%
+    );
+}
+.k-balloon--shout::after {
+    display: none;
+}
+.k-balloon--shout > span {
+    display: block;
+    padding: 26px 40px;
+    background: var(--k-sheet);
+    clip-path: inherit;
+    font-family: var(--k-font-display);
+    font-weight: 400;
+}
+
+/* Focus lines (shuuchuusen) burst around a big moment. */
+.k-focus-lines {
+    position: absolute;
+    inset: -40%;
+    pointer-events: none;
+    background: repeating-conic-gradient(from 0deg, var(--k-ink) 0deg 0.9deg, transparent 0.9deg 7deg);
+    -webkit-mask: radial-gradient(circle, transparent 26%, #000 62%);
+    mask: radial-gradient(circle, transparent 26%, #000 62%);
+}
+.k-focus-lines--burst {
+    opacity: 0;
+    animation: k-burst 0.9s ease-out;
+}
+
+/* Images ink in through growing screentone dots. */
+.k-tone-in {
+    -webkit-mask-image: radial-gradient(circle, #000 var(--k-tone-r), transparent calc(var(--k-tone-r) + 0.6px));
+    mask-image: radial-gradient(circle, #000 var(--k-tone-r), transparent calc(var(--k-tone-r) + 0.6px));
+    -webkit-mask-size: 9px 9px;
+    mask-size: 9px 9px;
+}
+.k-tone-in[data-inking='true'] {
+    animation: k-tone-in 1.3s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+/* Reactions: sound-effect stickers fans already use. */
+.k-reaction {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 3px 10px 3px 8px;
+    border: var(--k-line-thin) solid var(--k-ink);
+    background: var(--k-sheet);
+    color: var(--k-text);
+    font: 500 13px var(--k-font-text);
+    cursor: pointer;
+}
+.k-reaction .k-sfx {
+    font-size: 17px;
+}
+.k-reaction[aria-pressed='true'] {
+    background: var(--k-marker);
+    color: var(--k-on-marker);
+}
+.k-reaction__count {
+    font-family: var(--k-font-dot);
+    font-size: 13px;
+}
+.k-reaction:focus-visible {
+    outline: 3px solid var(--k-spot);
+    outline-offset: 2px;
+}
+
+/* Spoiler shield: screentone cover plus a strip of tape you peel away. */
+.k-spoiler {
+    position: relative;
+    overflow: hidden;
+    border: var(--k-line) solid var(--k-ink);
+    background: var(--k-sheet);
+}
+.k-spoiler__cover {
+    position: absolute;
+    inset: 0;
+    background-color: var(--k-raised);
+    transition: opacity 0.4s;
+}
+.k-spoiler__tape {
+    position: absolute;
+    top: 42%;
+    left: -10%;
+    width: 120%;
+    padding: 7px 0;
+    border: 0;
+    border-block: var(--k-line-thin) solid var(--k-ink);
+    background: var(--k-marker);
+    color: var(--k-on-marker);
+    font: 700 13px var(--k-font-text);
+    letter-spacing: 0.05em;
+    text-align: center;
+    transform: rotate(-6deg);
+    cursor: pointer;
+}
+.k-spoiler__tape .k-sfx {
+    margin-right: 6px;
+    font-size: 15px;
+    color: var(--k-on-marker);
+}
+.k-spoiler[data-open='true'] .k-spoiler__cover {
+    opacity: 0;
+    pointer-events: none;
+}
+.k-spoiler[data-open='true'] .k-spoiler__tape {
+    pointer-events: none;
+}
+.k-spoiler:not([data-open='true']) .k-spoiler__content {
+    visibility: hidden;
+}
+
+.k-wordmark {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.3em;
+    color: var(--k-text);
+    font-family: var(--k-font-display);
+    text-decoration: none;
+}
+.k-wordmark__kana {
+    font-family: var(--k-font-sfx);
+    font-size: 0.72em;
+    color: var(--k-spot);
+}
+
+/* Reel scrubber that steps like an animator's timesheet. */
+.k-timesheet {
+    display: grid;
+    grid-template-columns: repeat(var(--k-frames, 12), 1fr);
+    border: var(--k-line-thin) solid var(--k-ink);
+    background: var(--k-sheet);
+}
+.k-timesheet > i {
+    border-right: 1px solid var(--k-raised);
+    font: 12px/34px var(--k-font-dot);
+    font-style: normal;
+    text-align: center;
+}
+.k-timesheet > i[data-on='true'] {
+    background: var(--k-spot);
+    color: var(--k-spot-ink);
+}
+
+@keyframes k-tone-in {
+    from {
+        --k-tone-r: 0px;
+    }
+    to {
+        --k-tone-r: 7px;
+    }
+}
+
+@keyframes k-burst {
+    0% {
+        opacity: 0;
+        transform: scale(1.4) rotate(0);
+    }
+    20% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: scale(0.9) rotate(8deg);
+    }
+}
+
+/* A page or post change cuts in on a diagonal, like a manga gutter. */
+::view-transition-old(k-panel-cut) {
+    animation: none;
+}
+::view-transition-new(k-panel-cut) {
+    animation: k-cut 0.6s var(--k-ease-cut) both;
+}
+@keyframes k-cut {
+    from {
+        clip-path: polygon(0 0, 0 0, -25% 100%, -25% 100%);
+    }
+    to {
+        clip-path: polygon(0 0, 125% 0, 100% 100%, -25% 100%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .k-tone-in[data-inking='true'],
+    .k-focus-lines--burst {
+        animation: none;
+    }
+    ::view-transition-new(k-panel-cut) {
+        animation: none;
+    }
+    .k-button {
+        transition: none;
+    }
+}

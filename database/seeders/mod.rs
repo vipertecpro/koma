@@ -1,15 +1,18 @@
+pub mod fans;
+mod names;
+
 use laravel::db::seeder;
 use laravel::model::create;
 
 use crate::models::User;
 
+/// `db:seed`: the single demo account. For thousands or millions of fans, use `koma:seed`.
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
-    // User::factory().count(10).create().await?;
-
     create!(User::factory() {
-        name: "Test User",
-        email: "test@example.com",
+        name: "Koma Demo",
+        handle: fans::DEMO_HANDLE,
+        email: fans::DEMO_EMAIL,
     })
     .await?;
 

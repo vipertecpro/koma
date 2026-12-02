@@ -1,6 +1,10 @@
 use laravel::prelude::*;
-use serde_json::json;
+
+use crate::http::handlers::api::{health, meta};
 
 pub fn routes(route: &mut Router) {
-    route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
+    route.prefix("/v1").group(|route| {
+        route.get("/meta", meta::show);
+        route.get("/health", health::show);
+    });
 }

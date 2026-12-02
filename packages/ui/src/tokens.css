@@ -1,0 +1,91 @@
+/*
+ * Koma design tokens: two-ink manga print.
+ *
+ * Paper is the default theme because manga lives on paper; dark mode is "inking at night".
+ * Colour follows doujinshi printing: black ink plus spot inks. Shading is always screentone
+ * dots, never gradients or soft shadows. Every component reads these variables, so a theme
+ * switch is only a change of tokens.
+ */
+
+@property --k-tone-r {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 7px;
+}
+
+:root {
+    --k-paper: #eeefea;
+    --k-sheet: #ffffff;
+    --k-raised: #e3e4de;
+    --k-ink: #141418;
+    --k-text: #141418;
+    --k-pencil: #5a5c63;
+    --k-spot: #d10f70;
+    --k-spot-ink: #ffffff;
+    --k-marker: #ffe04a;
+    --k-on-marker: #141418;
+    --k-alert: #d42a1e;
+    --k-ok: #1e7a45;
+    --k-warn: #946600;
+    --k-tone: color-mix(in oklab, var(--k-ink) 24%, transparent);
+
+    --k-font-display: 'Dela Gothic One', 'Arial Black', 'Hiragino Sans', sans-serif;
+    --k-font-sfx: 'Rampart One', 'Dela Gothic One', 'Arial Black', sans-serif;
+    --k-font-text: 'Zen Kaku Gothic New', ui-sans-serif, system-ui, 'Hiragino Sans', 'Yu Gothic', sans-serif;
+    --k-font-hand: 'Yusei Magic', 'Marker Felt', 'Comic Sans MS', cursive;
+    --k-font-dot: 'DotGothic16', ui-monospace, 'SF Mono', Menlo, monospace;
+
+    --k-line: 2.5px;
+    --k-line-thin: 2px;
+    --k-gutter: 10px;
+    --k-ease-spring: linear(
+        0,
+        0.009,
+        0.035 2.1%,
+        0.141 4.4%,
+        0.723 12.9%,
+        0.938 16.7%,
+        1.017 19.4%,
+        1.051,
+        1.06 23.5%,
+        1.052 25.9%,
+        1.01 33.6%,
+        0.994 38.3%,
+        1
+    );
+    --k-ease-cut: cubic-bezier(0.75, 0, 0.2, 1);
+
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+        --k-paper: #121216;
+        --k-sheet: #1b1b21;
+        --k-raised: #26262e;
+        --k-ink: #e9e9e2;
+        --k-text: #edede6;
+        --k-pencil: #a3a4ab;
+        --k-spot: #ff55a8;
+        --k-spot-ink: #141418;
+        --k-alert: #ff5a4a;
+        --k-ok: #62c98b;
+        --k-warn: #e8b54a;
+        color-scheme: dark;
+    }
+}
+
+:root[data-theme='dark'] {
+    --k-paper: #121216;
+    --k-sheet: #1b1b21;
+    --k-raised: #26262e;
+    --k-ink: #e9e9e2;
+    --k-text: #edede6;
+    --k-pencil: #a3a4ab;
+    --k-spot: #ff55a8;
+    --k-spot-ink: #141418;
+    --k-alert: #ff5a4a;
+    --k-ok: #62c98b;
+    --k-warn: #e8b54a;
+    color-scheme: dark;
+}

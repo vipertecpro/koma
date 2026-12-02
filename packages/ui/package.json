@@ -1,0 +1,24 @@
+{
+    "name": "@koma/ui",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Koma's design system: tokens, fonts and React components shared by the web app and the NativePHP mobile app.",
+    "license": "MIT",
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts",
+        "./tokens.css": "./src/tokens.css",
+        "./fonts.css": "./src/fonts.css",
+        "./components.css": "./src/components.css"
+    },
+    "dependencies": {
+        "@fontsource/dela-gothic-one": "^5.3.0",
+        "@fontsource/dotgothic16": "^5.3.1",
+        "@fontsource/rampart-one": "^5.3.1",
+        "@fontsource/yusei-magic": "^5.3.0",
+        "@fontsource/zen-kaku-gothic-new": "^5.3.1"
+    },
+    "peerDependencies": {
+        "react": "^19.0.0"
+    }
+}
