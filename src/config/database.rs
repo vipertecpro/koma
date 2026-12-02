@@ -8,7 +8,7 @@ fn database(env: &Env) -> Database {
     database
         .add_connection(
             "postgres",
-            ConnectionConfig::new("postgres://postgres@127.0.0.1/laravel"),
+            ConnectionConfig::new("postgres://koma_app@127.0.0.1/koma"),
         )
         .apply_env(env);
 
