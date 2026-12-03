@@ -18,6 +18,7 @@ Read them in order, or jump to what you need. Each chapter points at the exact f
 | [09 Posts](09-posts.md) | Spoilers that never leave the server, pictures redrawn without their GPS, keyset feeds, delete versus remove, previews that can't spoil |
 | [10 Comments and replies](10-comments-and-replies.md) | A conversation deferred behind the post, threads two levels deep, spoiler comments that follow the post's shield, counts that never drift |
 | [11 Browse](11-browse.md) | One page with seven ways in, generated columns for A to Z, a statement per list instead of `OR`, a disclosure menu and a filter sheet built on `<dialog>` |
+| [24 The API](24-the-api.md) | One contract for two products: token scopes and lifetimes, versioning, errors, rate limits shared with the website, keyset cursors, one action behind every endpoint |
 | [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
 | [Security](../security/README.md) | What each scanner checks, and the latest reports |
 | [The website, the API and the app](parity.md) | Two products joined by `/api/v1`, and the table that keeps every feature in step |

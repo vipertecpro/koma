@@ -127,3 +127,29 @@ fn parse_links(text: &str) -> laravel::Result<Vec<Link>> {
 
     Ok(links)
 }
+
+/// The welcome step's genres. Skipping sends an empty list.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Interests {
+    #[serde(default)]
+    #[validate(max_items(12))]
+    pub genres: Vec<String>,
+}
+
+/// Saves the chosen genres, dropping any Koma doesn't offer, and finishes onboarding.
+pub async fn save_interests(user: &mut User, form: Interests) -> laravel::Result<()> {
+    let chosen: Vec<String> = form
+        .genres
+        .into_iter()
+        .filter(|genre| crate::support::genres::is_known(genre))
+        .collect();
+
+    update!(user {
+        favourite_genres: laravel::db::Json(chosen),
+        onboarded_at: laravel::now(),
+    })
+    .await?;
+
+    Ok(())
+}

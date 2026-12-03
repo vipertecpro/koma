@@ -145,3 +145,76 @@ pub async fn remove(user: &User, series: &Series) -> laravel::Result<()> {
     })
     .await
 }
+
+/// One line of a fan's public watchlist, as `/@handle/watchlist` and the API show it: the series
+/// card, the status, how far they are and their score. Nothing in it can spoil an episode.
+#[derive(Clone, Debug, Serialize)]
+pub struct Line {
+    pub series: crate::http::resources::SeriesCard,
+    pub status: String,
+    pub progress: i32,
+    pub score: Option<i16>,
+}
+
+/// A page of `user_id`'s watchlist, most recently changed first, and the cursor for the next page.
+/// The cursor is the last line's change time in microseconds and its series id, so a page costs
+/// the same however deep it is (the `(user_id, updated_at)` index).
+pub async fn lines(user_id: i64, before: Option<&str>, size: i64) -> laravel::Result<(Vec<Line>, Option<String>)> {
+    let (micros, id) = parse_cursor(before);
+    let (secs, rem) = (micros.div_euclid(1_000_000), micros.rem_euclid(1_000_000));
+    let limit = size + 1;
+    let rows = db::query!(
+        "SELECT series_id, status, progress, score, (extract(epoch FROM updated_at) * 1000000)::bigint \
+         FROM watchlist_entries \
+         WHERE user_id = {user_id} AND (updated_at, series_id) < \
+               (to_timestamp({secs}::float8) + {rem}::float8 * interval '1 microsecond', {id}) \
+         ORDER BY updated_at DESC, series_id DESC LIMIT {limit}"
+    )
+    .select()
+    .await?;
+
+    let mut entries = Vec::with_capacity(rows.len());
+    for row in &rows {
+        entries.push((
+            row.try_get::<i64>(0)?,
+            row.try_get::<String>(1)?,
+            row.try_get::<i32>(2)?,
+            row.try_get::<Option<i16>>(3)?,
+            row.try_get::<i64>(4)?,
+        ));
+    }
+
+    let next = (entries.len() as i64 > size).then(|| {
+        let (id, _, _, _, at) = &entries[size as usize - 1];
+        format!("{at}:{id}")
+    });
+    entries.truncate(size as usize);
+
+    let ids: Vec<i64> = entries.iter().map(|entry| entry.0).collect();
+    let series = Series::query().filter(Series::id.is_in(ids)).get().await?;
+    let lines = entries
+        .into_iter()
+        .filter_map(|(id, status, progress, score, _)| {
+            let series = series.iter().find(|series| series.id == id)?;
+            Some(Line {
+                series: crate::http::resources::SeriesCard::from(series),
+                status,
+                progress,
+                score,
+            })
+        })
+        .collect();
+
+    Ok((lines, next))
+}
+
+/// A cursor that doesn't parse starts from the top, as no cursor does.
+fn parse_cursor(before: Option<&str>) -> (i64, i64) {
+    const TOP: (i64, i64) = (253_402_300_799_000_000, i64::MAX);
+
+    before
+        .and_then(|cursor| cursor.split_once(':'))
+        .and_then(|(at, id)| Some((at.parse().ok()?, id.parse().ok()?)))
+        .filter(|(at, _): &(i64, i64)| (0..=TOP.0).contains(at))
+        .unwrap_or(TOP)
+}

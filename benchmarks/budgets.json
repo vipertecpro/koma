@@ -97,6 +97,10 @@
         "series_combined": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "watchlist": {
+            "p95_ms": 60,
+            "min_rps": 1000
         }
     }
 }

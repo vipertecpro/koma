@@ -47,3 +47,7 @@ series_type      GET  /series?format=movie                         200
 series_donghua   GET  /series?origin=cn                            200
 series_az        GET  /series?letter=m                             200
 series_combined  GET  /series?genre=Action&format=tv&sort=newest   200
+# track F: API parity. A fan's watchlist through the keyset query the API pages with
+# (watchlist::lines, the (user_id, updated_at) index); GET /api/v1/users/{handle}/watchlist runs the
+# same statement fifty lines at a time behind the per-fan API limit.
+watchlist        GET  /@demo/watchlist                             200

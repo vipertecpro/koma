@@ -1,0 +1,9 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Hi {{ name }}</h1>
+    <p>Someone just tried to use this email address for another Koma account. It already belongs to your account, so nothing changed.</p>
+    <p>If it was you, sign in with this address, or reset your password from the sign-in page if you've forgotten it.</p>
+    <p>If it wasn't you, you can ignore this email.</p>
+{% endblock %}

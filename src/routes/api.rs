@@ -7,8 +7,13 @@ use crate::http::handlers::api::{
     follows, health, me, meta, oshi, place_stamps, post_comments, posts, profiles, series, tokens, upcoming,
     user_posts, watched_episodes, watchlist_entries,
 };
+// track F: API parity
+use crate::http::handlers::api::{
+    accounts, email_verification, onboarding, password_reset_links, password_resets, settings, setup, user_cards,
+    verification_codes, watchlists,
+};
 use crate::routes::throttles;
-use crate::services::api_tokens::ApiTokens;
+use crate::services::api_tokens::{ApiTokens, SetupTokens};
 
 pub fn routes(route: &mut Router) {
     route.prefix("/v1").group(|route| {
@@ -18,12 +23,49 @@ pub fn routes(route: &mut Router) {
             .post("/tokens", tokens::store)
             .middleware(Throttle::per_minute(10).bucket("api-tokens"));
 
+        // track F: API parity. Joining and resetting a password need no token. The setup group
+        // takes any live token, `setup` included, and holds only what an account needs before
+        // it's set up; everything else stays behind the full-token group below.
+        route.post("/accounts", accounts::store).middleware(throttles::join());
+        route
+            .post("/accounts/verification", accounts::verify)
+            .middleware(throttles::verify());
+        route
+            .post("/accounts/verification/resend", accounts::resend)
+            .middleware(throttles::verify_resend());
+        route
+            .post("/password-reset-links", password_reset_links::store)
+            .middleware(throttles::forgot());
+        route
+            .post("/password-resets", password_resets::store)
+            .middleware(throttles::password_resets());
+        route
+            .middleware(Authenticate::via::<SetupTokens>())
+            .middleware(throttles::api())
+            .group(|route| {
+                route.get("/me/setup", setup::show);
+                // Any live token may sign its own phone out, a `setup` one included.
+                route.delete("/tokens/current", tokens::destroy);
+                route
+                    .post("/me/verification", email_verification::store)
+                    .middleware(throttles::verify());
+                route
+                    .post("/me/verification/resend", verification_codes::store)
+                    .middleware(throttles::verify_resend());
+                route
+                    .post("/me/onboarding/profile", onboarding::profile::store)
+                    .middleware(throttles::profile_changes())
+                    .middleware(LimitUploads::megabytes(20));
+                route
+                    .put("/me/onboarding/interests", onboarding::interests::update)
+                    .middleware(throttles::profile_changes());
+            });
+
         // The throttle comes after the guard, so it counts per fan rather than per address.
         route
             .middleware(Authenticate::via::<ApiTokens>())
             .middleware(throttles::api())
             .group(|route| {
-                route.delete("/tokens/current", tokens::destroy);
                 route.get("/me", me::show);
                 route.get("/me/card", fan_cards::show);
                 route.get("/me/upcoming", upcoming::index);
@@ -85,6 +127,39 @@ pub fn routes(route: &mut Router) {
                         watched_episodes::store,
                     )
                     .middleware(throttles::watched());
+
+                // track F: API parity
+                route.get("/users/{user:handle}/watchlist", watchlists::index);
+                route.get("/users/{user:handle}/card", user_cards::show);
+                route
+                    .post("/me/profile", settings::profile::update)
+                    .middleware(throttles::profile_changes())
+                    .middleware(LimitUploads::megabytes(20));
+                route
+                    .put("/me/email", settings::email::update)
+                    .middleware(throttles::account_changes());
+                route
+                    .put("/me/password", settings::password::update)
+                    .middleware(throttles::account_changes());
+                route.get("/me/security", settings::security::show);
+                route
+                    .post("/me/two-factor", settings::two_factor::store)
+                    .middleware(throttles::account_changes());
+                route
+                    .delete("/me/two-factor", settings::two_factor::destroy)
+                    .middleware(throttles::account_changes());
+                route
+                    .post("/me/two-factor/confirmation", settings::two_factor_confirmations::store)
+                    .middleware(throttles::account_changes());
+                route
+                    .post("/me/recovery-codes", settings::recovery_codes::store)
+                    .middleware(throttles::account_changes());
+                route
+                    .delete("/me/devices/{id}", settings::devices::destroy)
+                    .middleware(throttles::account_changes());
+                route
+                    .delete("/me/browser-sessions", settings::browser_sessions::destroy)
+                    .middleware(throttles::account_changes());
             });
     });
 }

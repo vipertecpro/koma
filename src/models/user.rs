@@ -28,6 +28,10 @@ pub struct User {
     pub following_count: i64,
     pub verified_at: Option<Timestamp>,
     pub email_verified_at: Option<Timestamp>,
+    /// A new address waiting for its code (`actions::verification`). Never sent to a browser or
+    /// the app as part of the account; the Settings pages show it on their own.
+    #[serde(skip)]
+    pub pending_email: Option<String>,
     pub onboarded_at: Option<Timestamp>,
     pub last_seen_at: Option<Timestamp>,
     /// The character this fan holds dearest, their 推し.

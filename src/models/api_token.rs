@@ -12,5 +12,9 @@ pub struct ApiToken {
     pub token_hash: String,
     pub last_used_at: Option<Timestamp>,
     pub expires_at: Timestamp,
+    /// `full`, or `setup` for an account still verifying its email or choosing its interests
+    /// (see `actions::tokens`).
+    #[default]
+    pub scope: String,
     pub created_at: Timestamp,
 }

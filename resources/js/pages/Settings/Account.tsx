@@ -1,9 +1,9 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, Link } from '@inertiajs/react';
 import { Button, TextField } from '@koma/ui';
 
 import SettingsLayout, { SettingsBody, SettingsFooter, SettingsSection } from '@/layouts/SettingsLayout';
 
-export default function Account({ email }: { email: string }) {
+export default function Account({ email, pending_email }: { email: string; pending_email: string | null }) {
     return (
         <SettingsLayout>
             <Head title="Account settings" />
@@ -11,6 +11,16 @@ export default function Account({ email }: { email: string }) {
                 title="Email"
                 description="A new address has to be confirmed with a code before it counts."
             >
+                {pending_email && (
+                    <p className="m-0 px-4 pt-4 text-sm text-muted sm:px-6" role="status">
+                        Waiting for the code sent to{' '}
+                        <span className="font-medium break-all text-fg">{pending_email}</span>. Until it's entered, your
+                        account stays on {email}.{' '}
+                        <Link href="/verify" className="k-link">
+                            Enter the code
+                        </Link>
+                    </p>
+                )}
                 <Form action="/settings/email" method="put" resetOnSuccess={['password']}>
                     {({ errors, processing }) => (
                         <>
