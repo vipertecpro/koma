@@ -13,14 +13,23 @@ use crate::http::handlers::{
     home, landing, onboarding, oshi, post_comments, posts, profiles, series, series_lookup, watched_episodes,
     watchlist_entries, watchlists,
 };
-use crate::http::middleware::{desk_access, onboarded};
-use crate::routes::throttles;
+use crate::http::middleware::{desk_access, onboarded, realtime_grants};
+use crate::routes::{channels, throttles};
 // track D: messages
 use crate::routes::messages;
 
 pub fn routes(route: &mut Router) {
     route.get("/", landing::show);
     route.get("/design", design::show);
+
+    // track D: realtime. Signs the page's subscriptions with its session. A guest is refused by
+    // the channel's own check, so this sits outside the signed-in groups, as the framework's
+    // `routing.channels` would put it, but with a bucket and the credentials guard.
+    route
+        .post("/broadcasting/auth", channels::grants())
+        .scope_bindings()
+        .middleware(throttles::channel_grants())
+        .middleware(realtime_grants);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/join", registration::create);

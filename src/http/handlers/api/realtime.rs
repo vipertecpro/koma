@@ -4,8 +4,9 @@ use serde_json::json;
 
 use crate::models::User;
 
-/// Where the app's web view connects, and the fan's own channel. Realtime is null while the
-/// server isn't broadcasting; the app then refetches whenever it comes back to the front.
+/// Where a native socket would connect, once a plugin exists, and the fan's own channel. The app
+/// has no socket today and polls `GET /conversations/pulse` instead. Realtime is null while the
+/// server isn't broadcasting; clients then refetch whenever they come back to the front.
 pub async fn show(Authenticated(me): Authenticated<User>) -> Json<serde_json::Value> {
     Json(json!({
         "realtime": crate::config::realtime::client(),

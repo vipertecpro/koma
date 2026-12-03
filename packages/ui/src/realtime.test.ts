@@ -125,10 +125,14 @@ describe('Realtime', () => {
         client.connect();
         last().establish();
         const errors: unknown[] = [];
-        client.subscribe('private-users.8').bind('subscription_error', (error) => errors.push(error));
+        const channel = client.subscribe('private-users.8');
+        channel.bind('subscription_error', (error) => errors.push(error));
 
         await vi.waitFor(() => expect(errors).toHaveLength(1));
         expect(last().sent).toEqual([]);
+        // What `useSubscribed` reads: a refused grant (such as the 403 the server gives while
+        // realtime has no credentials) leaves the channel unsubscribed, so pages keep polling.
+        expect(channel.subscribed).toBe(false);
     });
 
     it('tracks presence members and stamps whispers with the sender the server names', async () => {

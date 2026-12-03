@@ -91,6 +91,63 @@ async fn clients_are_told_realtime_is_off_while_nothing_is_published(app: Applic
         .equals("realtime", json!(null));
 }
 
+/// Production today: no realtime service, so the `reverb` connection has no key or secret.
+fn without_realtime_credentials() -> Application {
+    app::testing::configure()
+        .with_envs([("REVERB_APP_KEY", ""), ("REVERB_APP_SECRET", "")])
+        .create()
+}
+
+#[laravel::test(app = without_realtime_credentials)]
+async fn without_credentials_both_doors_refuse_rather_than_fail(app: Application) {
+    let fan = User::factory().create().await.unwrap();
+    let token = app::actions::tokens::issue(&fan, "test phone").await.unwrap();
+
+    // A clean refusal, not a 500 and never a grant signed with an empty secret: the page's
+    // `authorize` throws on it, `useSubscribed` stays false and the page keeps polling.
+    app.post("/broadcasting/auth")
+        .acting_as(&fan)
+        .form([("socket_id", "123.456"), ("channel_name", own(&fan).as_str())])
+        .await
+        .assert_forbidden();
+    app.post("/api/v1/broadcasting/auth")
+        .token(&token)
+        .json(json!({ "socket_id": "123.456", "channel_name": own(&fan) }))
+        .await
+        .assert_forbidden();
+    app.get("/api/v1/realtime")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("realtime", json!(null));
+}
+
+#[laravel::test]
+async fn grants_have_their_own_bucket_on_both_doors(app: Application) {
+    let fan = User::factory().create().await.unwrap();
+    let token = app::actions::tokens::issue(&fan, "test phone").await.unwrap();
+
+    for _ in 0..30 {
+        app.post("/broadcasting/auth")
+            .acting_as(&fan)
+            .form([("socket_id", "123.456"), ("channel_name", own(&fan).as_str())])
+            .await
+            .assert_ok();
+    }
+    app.post("/broadcasting/auth")
+        .acting_as(&fan)
+        .form([("socket_id", "123.456"), ("channel_name", own(&fan).as_str())])
+        .await
+        .assert_status(429)
+        .assert_header_present("retry-after");
+    // The bucket counts per fan, whichever door asks.
+    app.post("/api/v1/broadcasting/auth")
+        .token(&token)
+        .json(json!({ "socket_id": "123.456", "channel_name": own(&fan) }))
+        .await
+        .assert_status(429);
+}
+
 #[test]
 fn the_client_settings_fall_back_to_the_publishing_address() {
     use app::config::realtime::Realtime;

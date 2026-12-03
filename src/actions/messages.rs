@@ -397,6 +397,8 @@ async fn waiting_on(conversation_id: i64, sender: i64) -> laravel::Result<bool> 
 
 /// Members who hear about a conversation: accepted, and with `requests`, those yet to answer.
 async fn audience(conversation_id: i64, except: i64, requests: bool) -> laravel::Result<Vec<i64>> {
+    // track B: block filter goes here (drop anyone `except` blocked or who blocked them, so the
+    // typing, `message.sent`, `conversation.updated` and group signals skip blocked pairs)
     db::query!(
         "SELECT user_id FROM conversation_members WHERE conversation_id = {conversation_id} \
          AND user_id <> {except} AND (status = 'active' OR ({requests} AND status = 'request')) \
@@ -856,6 +858,7 @@ pub async fn read(conversation: &Conversation, reader: &User, message_id: i64) -
         .update()
         .await?;
         if receipts && upto > now.seen_message_id {
+            // track B: block filter goes here (no read receipts between blocked pairs in a group)
             let watchers = db::query!(
                 "SELECT m.user_id FROM conversation_members m JOIN users u ON u.id = m.user_id \
                  WHERE m.conversation_id = {id} AND m.user_id <> {reader_id} AND m.status = 'active' \
@@ -906,6 +909,8 @@ pub async fn typing(conversation: &Conversation, fan: &User) -> laravel::Result<
 /// Accepts a request: the conversation moves to the inbox, and the others learn it was accepted.
 pub async fn accept(conversation: &Conversation, fan: &User) -> laravel::Result<()> {
     let (id, fan_id, group) = (conversation.id, fan.id, conversation.is_group());
+    // track B: block filter goes here (a request from someone the fan has since blocked, or who
+    // blocked them, can't be accepted: answer 404 as if it were gone)
 
     let result = db::transaction(async |_| {
         lock(id).await?;
@@ -1460,6 +1465,8 @@ pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::R
     // The newest message each person may see: after they joined, not yet disappeared, not from a
     // banned author, and no newer than their own place in the list (an invitation to a group stays
     // the invitation until it's accepted).
+    // track B: block filter goes here (with `requests`, hide requests whose sender the fan blocked
+    // or who blocked the fan; they stay in the table so unblocking brings them back)
     let mut rows = db::query!(
         "SELECT c.id, c.kind, c.name, c.members_count, c.disappear_after, m.unread_count, m.activity_id, \
                 l.id AS last_id, l.user_id AS last_author, l.kind AS last_kind, l.body AS last_body, \

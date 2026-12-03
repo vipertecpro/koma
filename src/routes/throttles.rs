@@ -5,9 +5,14 @@
 use laravel::http::middleware::Throttle;
 use laravel::rate_limit::Limit;
 
-/// Every request the app makes, as a backstop behind the limits below.
+/// Every request the app makes, as a backstop behind the limits below. It has to sit above what
+/// one fan does by hand in a lively chat, where every message bucket counts here too: 30 sends,
+/// 10 new conversations, 30 changes, 120 read positions and 30 typing signals make 220 a minute,
+/// and the screens' own reads (the pulse, catch-ups, the inbox) add a few dozen more. At 300, the
+/// named buckets refuse a runaway client first, and this one only catches a script spread across
+/// many routes. Below that sum, one busy conversation would lock the fan out of the whole app.
 pub fn api() -> Throttle {
-    Throttle::per_minute(120).bucket("api")
+    Throttle::per_minute(300).bucket("api")
 }
 
 pub fn follows() -> Throttle {
@@ -130,4 +135,11 @@ pub fn message_reads() -> Throttle {
 /// The page sends "typing" at most every few seconds while someone writes.
 pub fn typing() -> Throttle {
     Throttle::per_minute(30).bucket("typing")
+}
+
+/// Signing a channel subscription, on the website's session route and the app's token route. A
+/// page asks once per connection and again after each reconnect, so a flaky network stays well
+/// inside it; a script asking for signatures in a loop doesn't.
+pub fn channel_grants() -> Throttle {
+    Throttle::per_minute(30).bucket("channel-grants")
 }

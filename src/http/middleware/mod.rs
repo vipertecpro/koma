@@ -154,3 +154,15 @@ pub async fn desk_access(auth: Auth<User>, request: Request, next: Next) -> lara
 
     Ok(next.run(request).await)
 }
+
+/// Refuses a channel grant with a plain `403` while realtime has no credentials, as production
+/// does today. Clients are already told `realtime: null`; a stale tab or a script still asking
+/// gets the same refusal as a channel it may not join, and the page keeps polling.
+#[middleware]
+pub async fn realtime_grants(request: Request, next: Next) -> laravel::Result<Response> {
+    if !crate::routes::channels::signable() {
+        return Err(laravel::abort(403));
+    }
+
+    Ok(next.run(request).await)
+}

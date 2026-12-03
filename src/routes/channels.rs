@@ -1,5 +1,6 @@
 use laravel::auth::Authenticated;
 use laravel::broadcast::Channels;
+use laravel::config::broadcasting::ConnectionConfig;
 use laravel::prelude::*;
 
 use crate::models::User;
@@ -16,11 +17,24 @@ pub fn routes(channel: &mut Channels) {
     channel.private("users.{user}", own_channel);
 }
 
-/// The same channels, as a handler for the app's token-guarded route.
-pub fn for_api() -> Channels {
+/// The channels as a route handler, for the website's session route and the app's token route.
+/// Both are registered by hand rather than with `routing.channels`, so each carries its own
+/// throttle and the `signable` guard.
+pub fn grants() -> Channels {
     let mut channels = Channels::default();
     routes(&mut channels);
     channels
+}
+
+/// Whether grants can be signed: the `reverb` connection has its app id, key and secret.
+/// Production has none until the owner picks a realtime service, and the framework then fails
+/// inside the handler with a `500`; the routes refuse first instead (`middleware::realtime_grants`).
+pub fn signable() -> bool {
+    matches!(
+        laravel::config().broadcasting.connections.get("reverb"),
+        Some(ConnectionConfig::Reverb(reverb))
+            if !reverb.app_id.is_empty() && !reverb.key.is_empty() && !reverb.secret.is_empty()
+    )
 }
 
 /// A fan's own channel: new messages, requests and unread counts, for them alone.

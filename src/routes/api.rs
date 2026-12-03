@@ -8,6 +8,7 @@ use crate::http::handlers::api::{
     follows, health, me, meta, oshi, place_stamps, post_comments, posts, profiles, series, tokens, upcoming,
     user_posts, watched_episodes, watchlist_entries,
 };
+use crate::http::middleware::realtime_grants;
 // track F: API parity
 use crate::http::handlers::api::{
     accounts, email_verification, onboarding, password_reset_links, password_resets, settings, setup, user_cards,
@@ -68,7 +69,10 @@ pub fn routes(route: &mut Router) {
             .middleware(throttles::api())
             .group(|route| {
                 // track D: realtime
-                route.post("/broadcasting/auth", channels::for_api());
+                route
+                    .post("/broadcasting/auth", channels::grants())
+                    .middleware(throttles::channel_grants())
+                    .middleware(realtime_grants);
                 route.get("/realtime", realtime::show);
                 messages::api(route);
 
