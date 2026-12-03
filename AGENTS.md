@@ -2,6 +2,10 @@
 
 This is a full-stack Laravel for Rust application with an Inertia + React + TypeScript + Tailwind frontend.
 
+**Read [`docs/rulebook.md`](docs/rulebook.md) before any change.** It holds Koma's rules: two
+products joined only by `/api/v1`, security first, the edge-case checklist, coding standards,
+dependency updates, Fable's review gates and where progress is tracked. It wins over defaults.
+
 ## Project Layout
 
 - `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, routing, and middleware.

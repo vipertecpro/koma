@@ -7,8 +7,11 @@ Koma is two products joined by one contract:
 - **[koma-mobile](https://github.com/vipertecpro/koma-mobile)** is the phone app: NativePHP for
   Mobile v4 with SuperNative screens (PHP and Blade rendered as SwiftUI and Jetpack Compose). It
   shares no front-end code with the website.
-- **`/api/v1`** is the only thing they share. The app signs in for a token (`POST /api/v1/tokens`)
-  and does everything else through the API.
+- **`/api/v1`** is the only thing they share at run time. The app signs in for a token
+  (`POST /api/v1/tokens`) and does everything else through the API.
+- **[`design/tokens.json`](../design/tokens.json)** is the only file they share: the brand's
+  colours, fonts and radii. The look is the same on both; the experience is native to each
+  ([chapter 03](03-design-system.md#one-brand-two-native-apps)).
 
 The rule: **a feature is done when a fan can use it on the website and in the app.** The table below
 lists every fan-facing feature with its website route, its API endpoints and its app screen. A new
