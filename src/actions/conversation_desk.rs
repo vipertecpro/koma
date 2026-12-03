@@ -291,16 +291,21 @@ pub async fn read_reported(
     Ok(json!({ "id": message_id, "body": body }))
 }
 
-/// Whether `reporter` may report `message_id` (see `reports::file`), meaning they can read it
-/// (they're an accepted member who joined before it was sent) and it isn't their own.
+/// Whether `reporter` may report `message_id` (see `reports::file`), meaning they can read it and
+/// it isn't their own: they joined before it was sent, and they've accepted, or it's a one-to-one
+/// request they're reading. Someone invited to a group sees only the invitation, and in a group
+/// text from someone a block stands between and the reporter is hidden, so neither is reportable.
 pub async fn reportable(message_id: i64, reporter: i64) -> laravel::Result<bool> {
     Ok(db::query!(
-        "SELECT EXISTS (SELECT 1 FROM messages msg JOIN conversation_members m \
-             ON m.conversation_id = msg.conversation_id AND m.user_id = {reporter} \
+        "SELECT EXISTS (SELECT 1 FROM messages msg JOIN conversations c ON c.id = msg.conversation_id \
+         JOIN conversation_members m ON m.conversation_id = msg.conversation_id AND m.user_id = {reporter} \
          WHERE msg.id = {message_id} AND msg.kind = 'text' AND msg.user_id IS DISTINCT FROM {reporter} \
-         AND m.status IN ('active', 'request') AND msg.id > m.visible_from \
+         AND (m.status = 'active' OR (m.status = 'request' AND c.kind = 'direct')) AND msg.id > m.visible_from \
          AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
-         AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL))"
+         AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL) \
+         AND (c.kind = 'direct' OR NOT EXISTS (SELECT 1 FROM blocks b \
+             WHERE (b.blocker_id = {reporter} AND b.blocked_id = msg.user_id) \
+                OR (b.blocker_id = msg.user_id AND b.blocked_id = {reporter}))))"
     )
     .scalar::<bool>()
     .await?

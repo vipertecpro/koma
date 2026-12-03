@@ -349,7 +349,11 @@ export default function Show({ conversation, limits }: { conversation: Conversat
                     </div>
                 ) : null}
 
-                <Composer id={id} limits={limits} block={conversation.send_block} />
+                <Composer
+                    id={id}
+                    limits={limits}
+                    block={conversation.closed ? 'This conversation is closed.' : conversation.send_block}
+                />
             </div>
         </AppLayout>
     );

@@ -265,8 +265,19 @@ fans' messages that opens the report sheet (chapter 16).
 
 **Blocks are track B's too.** Neither fan finds the other to message or among contacts; neither can
 write in their direct conversation (`404`) or accept a request across the block, and such a request
-leaves the requests list and badge. In a group both stay, but typing, receipts, live updates and
-notifications no longer pass between the two.
+leaves the requests list, the badge and the pulse. The direct conversation stays in both inboxes
+with its past, marked `closed` with no reason given, so neither client offers a composer.
+
+In a group both stay, and **each one's messages are hidden from the other, both ways**: neither
+sees the other's text on the page or as the inbox preview, counts it unread, gets its
+`message.sent` signal or its bell line, or can report it. Typing and receipts don't pass between
+them either, in the signal or in the conversation's `seen` list. Of the two rules that keep the
+page, the count and the signals in step, this is the safer: the person who blocked never reads the
+one they blocked, and the hiding is done in SQL, not by the clients. Events ("Ren renamed the
+group", "Ren left") still show to everyone, because they describe the group both are in, so
+`conversation.updated` reaches every member and titles and member lists stay right. Blocking or
+unblocking recounts the pair's unread numbers in the groups they share, so what they'd already
+sent each other leaves the count, or comes back to it.
 
 ## The app's API
 
@@ -278,7 +289,7 @@ to non-members.
 | `GET /conversations?folder=inbox\|requests&before=` | A page of the inbox or requests: cards with title, people, last message preview, unread count; `next` cursor; `unread` totals; `read_receipts` |
 | `GET /conversations/pulse` | `version` and `unread` totals (see "The pulse") |
 | `POST /conversations` | Starts a direct conversation (`to`, `body`, optional `client_id`) or a group (`name`, `handles[]`); returns the conversation |
-| `GET /conversations/{id}?before=` | The conversation: members, `people`, timer, `send_block`, a page of messages, `next`, `seen`, `read_message_id` |
+| `GET /conversations/{id}?before=` | The conversation: members, `people`, timer, `send_block`, `closed`, a page of messages, `next`, `seen`, `read_message_id` |
 | `GET /conversations/{id}?after=` | The same, carrying only messages after the cursor; `more` when there are over 100 |
 | `PUT /conversations/{id}` | Renames (`name`) or sets the timer (`disappearing`: `off`, `day`, `week`); returns the conversation |
 | `POST /conversations/{id}/messages` | Sends `body`, with an optional `client_id`; returns the message's `id`. A repeat with the same `client_id` returns the first one's |
@@ -293,7 +304,7 @@ to non-members.
 | `PUT /me/read-receipts` | Turns receipts on or off (`on`); returns `read_receipts` |
 
 Fields are only ever added within v1 (`people` and `more` arrived with the catch-up, `window`,
-`continues` and `client_id` with the review), so an older app keeps working. A native app with no socket polls the pulse while it's in the foreground, and
+`continues` and `client_id` with the review, `closed` with the A-B-G merge gate), so an older app keeps working. A native app with no socket polls the pulse while it's in the foreground, and
 asks it again on resume. When the version changes, it reloads the list or catches the open
 conversation up by cursor.
 

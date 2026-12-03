@@ -1212,6 +1212,18 @@ async fn a_block_closes_a_direct_conversation_both_ways(app: Application) {
     block(&app, &aki, &ren).await;
     let broadcasts = broadcast::fake();
 
+    // Both are shown it closed, with no reason, so neither is offered a composer (Fable N8).
+    app.get(format!("/messages/{conversation}"))
+        .acting_as(&ren)
+        .await
+        .assert_inertia()
+        .equals("conversation.closed", true)
+        .equals("conversation.send_block", serde_json::Value::Null);
+    app.get(format!("/api/v1/conversations/{conversation}"))
+        .token(&aki_token)
+        .await
+        .assert_json_path("closed", true);
+
     // Neither can write in it, start another, or find the other among their contacts.
     for (from, to, token) in [(&ren, &aki, &ren_token), (&aki, &ren, &aki_token)] {
         app.post(format!("/messages/{conversation}/messages"))
@@ -1265,10 +1277,26 @@ async fn a_request_from_someone_blocked_is_hidden_and_cannot_be_accepted(app: Ap
         .has_count("list.conversations", 0)
         .equals("messages_unread.requests", 0);
     let token = app::actions::tokens::issue(&aki, "phone").await.unwrap();
-    app.get("/api/v1/conversations?folder=requests")
+    let list: serde_json::Value = app
+        .get("/api/v1/conversations?folder=requests")
         .token(&token)
         .await
-        .assert_json_count_at("conversations", 0);
+        .assert_json_count_at("conversations", 0)
+        .json();
+    // The pulse the app's badge and the website's fallback read agrees with the list (Fable N1).
+    let pulse: serde_json::Value = app
+        .get("/api/v1/conversations/pulse")
+        .token(&token)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(pulse["unread"], list["unread"]);
+    assert_eq!(pulse["unread"]["requests"], 0);
+    app.get("/messages/pulse")
+        .acting_as(&aki)
+        .await
+        .assert_ok()
+        .assert_json_path("unread.requests", 0);
     app.post(format!("/messages/{conversation}/acceptance"))
         .acting_as(&aki)
         .await
@@ -1525,4 +1553,146 @@ async fn a_member_reports_a_message_and_staff_decide_it(app: Application) {
         .assert_json_path("data.0.target_type", "message")
         .assert_json_path("data.0.about", ren.handle.as_str())
         .assert_json_path("data.0.outcome", "action");
+}
+
+/// The texts `user` reads in a conversation, through the app's API.
+async fn texts(app: &Application, user: &User, conversation: i64) -> Vec<String> {
+    let token = app::actions::tokens::issue(user, "phone").await.unwrap();
+    let view: serde_json::Value = app
+        .get(format!("/api/v1/conversations/{conversation}"))
+        .token(token)
+        .await
+        .assert_ok()
+        .json();
+    view["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|message| message["kind"] == "text")
+        .map(|message| message["text"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[laravel::test]
+async fn in_a_group_a_block_hides_each_ones_messages_and_receipts_from_the_other(app: Application) {
+    let admin = fan().await;
+    let aki = fan().await;
+    let ren = fan().await;
+    for person in [&aki, &ren] {
+        follow(person, &admin).await;
+    }
+    let conversation = group(&app, &admin, "Rewatch club", &[&aki, &ren]).await;
+    say(&app, &admin, conversation, "Welcome").await;
+    let welcome = latest_message(conversation).await;
+    app.post(format!("/messages/{conversation}/read"))
+        .acting_as(&aki)
+        .json(json!({ "message_id": welcome }))
+        .await
+        .assert_ok();
+    say(&app, &ren, conversation, "Before the block").await;
+    assert_eq!(unread_of(conversation, &aki).await, 1);
+
+    // Blocking takes Ren's text out of Aki's count at once (Fable N3), and Ren no longer sees how
+    // far Aki has read (N2).
+    block(&app, &aki, &ren).await;
+    assert_eq!(unread_of(conversation, &aki).await, 0);
+    let ren_token = app::actions::tokens::issue(&ren, "phone").await.unwrap();
+    let view: serde_json::Value = app
+        .get(format!("/api/v1/conversations/{conversation}"))
+        .token(&ren_token)
+        .await
+        .assert_ok()
+        .json();
+    let seen: Vec<i64> = view["seen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|seen| seen["user_id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(seen, [admin.id]);
+    assert_eq!(texts(&app, &aki, conversation).await, ["Welcome"]);
+
+    // What Ren writes now: the page, the inbox preview, the count, the pulse and the signals agree.
+    let broadcasts = broadcast::fake();
+    say(&app, &ren, conversation, "Friday at eight?").await;
+    assert_eq!(
+        broadcasts.broadcast_named("message.sent")[0].channels,
+        [format!("private-users.{}", admin.id)]
+    );
+    assert_eq!(unread_of(conversation, &aki).await, 0);
+    assert_eq!(unread_of(conversation, &admin).await, 2);
+    assert_eq!(texts(&app, &aki, conversation).await, ["Welcome"]);
+    let aki_token = app::actions::tokens::issue(&aki, "phone").await.unwrap();
+    app.get("/api/v1/conversations")
+        .token(&aki_token)
+        .await
+        .assert_json_path("conversations.0.last.text", "Welcome")
+        .assert_json_path("conversations.0.unread", 0);
+    app.get("/api/v1/conversations/pulse")
+        .token(&aki_token)
+        .await
+        .assert_json_path("unread.inbox", 0);
+    // Reading recounts by the same rule.
+    app.post(format!("/messages/{conversation}/read"))
+        .acting_as(&aki)
+        .json(json!({ "message_id": welcome }))
+        .await
+        .assert_ok()
+        .assert_json_path("unread", 0);
+
+    // Unblocking brings Ren's text back, unread.
+    app.delete(format!("/@{}/block", ren.handle))
+        .acting_as(&aki)
+        .await
+        .assert_redirect();
+    assert_eq!(unread_of(conversation, &aki).await, 2);
+    assert_eq!(
+        texts(&app, &aki, conversation).await,
+        ["Welcome", "Before the block", "Friday at eight?"]
+    );
+
+    // It works both ways, and the group's own changes still reach both.
+    block(&app, &aki, &ren).await;
+    say(&app, &aki, conversation, "Hello all").await;
+    assert_eq!(unread_of(conversation, &ren).await, 0);
+    assert!(!texts(&app, &ren, conversation).await.contains(&"Hello all".to_owned()));
+    let broadcasts = broadcast::fake();
+    app.delete(format!("/api/v1/conversations/{conversation}/members/{}", ren.handle))
+        .token(&ren_token)
+        .await
+        .assert_no_content();
+    let updated = broadcasts.broadcast_named("conversation.updated");
+    assert!(
+        updated[0].channels.contains(&format!("private-users.{}", aki.id)),
+        "Aki's member list doesn't go stale"
+    );
+}
+
+#[laravel::test]
+async fn only_what_a_member_can_read_can_be_reported(app: Application) {
+    let admin = fan().await;
+    let aki = fan().await;
+    let mio = fan().await;
+    follow(&aki, &admin).await;
+    // Mio doesn't follow the admin, so Mio is invited and sees only the invitation.
+    let conversation = group(&app, &admin, "Rewatch club", &[&aki, &mio]).await;
+    assert_eq!(status(conversation, &mio).await, "request");
+    say(&app, &admin, conversation, "Spoilers ahead").await;
+    let message = latest_message(conversation).await;
+    let id = message.to_string();
+    let form = [
+        ("target_type", "message"),
+        ("target_id", id.as_str()),
+        ("reason", "harassment"),
+    ];
+    app.post("/reports").acting_as(&mio).form(form).await.assert_not_found();
+
+    // Nor can someone a block hides it from (Fable N3).
+    block(&app, &aki, &admin).await;
+    app.post("/reports").acting_as(&aki).form(form).await.assert_not_found();
+    let reports = db::query!("SELECT count(*) FROM reports WHERE target_type = 'message'")
+        .scalar::<i64>()
+        .await
+        .unwrap();
+    assert_eq!(reports, Some(0));
 }

@@ -66,6 +66,8 @@ export interface ConversationView {
     members_count: number;
     disappear_after: number | null;
     send_block: string | null;
+    /** A one-to-one conversation nobody can write in any more. No reason is given. */
+    closed: boolean;
     read_receipts: boolean;
     messages: ChatMessage[];
     next: number | null;

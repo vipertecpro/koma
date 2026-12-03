@@ -24,7 +24,7 @@ use laravel::db;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::actions::{follows, mentions};
+use crate::actions::{follows, mentions, messages};
 use crate::models::User;
 
 /// Whose things one reader never sees, worked out once per request.
@@ -167,6 +167,8 @@ pub async fn block(me: &User, them: &User) -> laravel::Result<bool> {
         .insert()
         .await?;
         follows::sever(blocker, blocked).await?;
+        // In a group they share, each one's text leaves the other's unread count.
+        messages::recount_between(blocker, blocked).await?;
 
         Ok(inserted.rows_affected() == 1)
     })
@@ -175,11 +177,17 @@ pub async fn block(me: &User, them: &User) -> laravel::Result<bool> {
 
 pub async fn unblock(me: &User, them: &User) -> laravel::Result<bool> {
     let (blocker, blocked) = (me.id, them.id);
-    let deleted = db::query!("DELETE FROM blocks WHERE blocker_id = {blocker} AND blocked_id = {blocked}")
-        .delete()
-        .await?;
 
-    Ok(deleted == 1)
+    db::transaction(async |_| {
+        let deleted = db::query!("DELETE FROM blocks WHERE blocker_id = {blocker} AND blocked_id = {blocked}")
+            .delete()
+            .await?;
+        // In a group they share, each one's text comes back, and so does what's unread of it.
+        messages::recount_between(blocker, blocked).await?;
+
+        Ok(deleted == 1)
+    })
+    .await
 }
 
 pub async fn mute(me: &User, them: &User) -> laravel::Result<bool> {

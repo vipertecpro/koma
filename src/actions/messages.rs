@@ -11,6 +11,13 @@
 //! - A block (track B) works here too: neither fan finds the other to message, a direct
 //!   conversation between them refuses new messages, a request across it is hidden and can't be
 //!   accepted, and in a group neither gets the other's typing, receipts or message signals.
+//! - **In a group, a block hides each one's messages from the other, both ways.** Neither sees,
+//!   counts, is signalled about or is notified of the other's text, so the page, the inbox
+//!   preview, the unread count and the live signals always agree. Hiding is the safer of the two
+//!   consistent rules: the blocker never reads the person they blocked. Events ("Ren renamed the
+//!   group") still show to everyone, because they describe the group both are still in, and
+//!   `conversation.updated` reaches every member so titles and member lists stay right. Blocking
+//!   or unblocking recounts the pair's shared groups (`recount_between`).
 //!
 //! See docs/23-messages.md.
 
@@ -241,6 +248,9 @@ pub struct ConversationView {
     pub disappear_after: Option<i32>,
     /// Why the composer is closed, when it is.
     pub send_block: Option<String>,
+    /// A one-to-one conversation a block stands in, so nobody can write in it. No reason is given:
+    /// the person blocked isn't told which of them did it, or that it was a block.
+    pub closed: bool,
     pub read_receipts: bool,
     /// Oldest first.
     pub messages: Vec<MessageCard>,
@@ -435,8 +445,8 @@ async fn requester(conversation_id: i64, fan: i64) -> laravel::Result<Option<i64
 }
 
 /// Members who hear about a conversation: accepted, and with `requests`, those yet to answer.
-/// Anyone a block stands between and `except` is left out, so typing, `message.sent`,
-/// `conversation.updated` and group signals (and message notifications) skip blocked pairs.
+/// Anyone a block stands between and `except` is left out, so typing, `message.sent` and message
+/// notifications skip blocked pairs (`conversation.updated` in a group doesn't: `tell_updated`).
 async fn audience(conversation_id: i64, except: i64, requests: bool) -> laravel::Result<Vec<i64>> {
     db::query!(
         "SELECT m.user_id FROM conversation_members m WHERE m.conversation_id = {conversation_id} \
@@ -447,6 +457,29 @@ async fn audience(conversation_id: i64, except: i64, requests: bool) -> laravel:
     )
     .select_as::<i64>()
     .await
+}
+
+/// Tells the others that the conversation itself changed: its name, timer, members or roles. In a
+/// group every member hears, blocked pairs included, because the change shows to all of them as an
+/// event (see the module docs). A one-to-one conversation keeps to `audience`.
+async fn tell_updated(conversation: &Conversation, except: i64, requests: bool) -> laravel::Result<()> {
+    let id = conversation.id;
+    let others = match conversation.is_group() {
+        true => {
+            db::query!(
+                "SELECT user_id FROM conversation_members WHERE conversation_id = {id} AND user_id <> {except} \
+             AND (status = 'active' OR ({requests} AND status = 'request')) ORDER BY user_id"
+            )
+            .select_as::<i64>()
+            .await?
+        }
+        false => audience(id, except, requests).await?,
+    };
+    Signal::new("conversation.updated", others, json!({ "conversation_id": id }))
+        .dispatch()
+        .await?;
+
+    Ok(())
 }
 
 fn clean_body(raw: &str, field: &'static str) -> laravel::Result<String> {
@@ -787,7 +820,8 @@ async fn send_clean(
         .await?;
         // Someone invited to a group hasn't agreed to hear from it: their invitation keeps its one
         // unread and its place, however much the group says. A one-to-one request moves and counts,
-        // and the cap keeps that to three.
+        // and the cap keeps that to three. In a group, a member a block stands between and the
+        // sender never sees this message, so their row doesn't move or count it either.
         db::query!(
             "UPDATE conversation_members SET activity_id = {message_id}, \
                  unread_count = unread_count + CASE WHEN user_id = {sender_id} THEN 0 ELSE 1 END, \
@@ -795,7 +829,10 @@ async fn send_clean(
                  seen_message_id = CASE WHEN user_id = {sender_id} AND {receipts} THEN {message_id} \
                                    ELSE seen_message_id END, \
                  waiting_sent = waiting_sent + CASE WHEN user_id = {sender_id} AND {waiting} THEN 1 ELSE 0 END \
-             WHERE conversation_id = {id} AND (status = 'active' OR (status = 'request' AND NOT {group}))"
+             WHERE conversation_id = {id} AND (status = 'active' OR (status = 'request' AND NOT {group})) \
+             AND (NOT {group} OR user_id = {sender_id} OR NOT EXISTS (SELECT 1 FROM blocks b \
+                 WHERE (b.blocker_id = {sender_id} AND b.blocked_id = user_id) \
+                    OR (b.blocker_id = user_id AND b.blocked_id = {sender_id})))"
         )
         .update()
         .await?;
@@ -858,7 +895,7 @@ pub async fn set_read_receipts(fan: &User, on: bool) -> laravel::Result<()> {
 /// their own receipts on are told.
 pub async fn read(conversation: &Conversation, reader: &User, message_id: i64) -> laravel::Result<i32> {
     let me = open(conversation, reader).await?;
-    let (id, reader_id) = (conversation.id, reader.id);
+    let (id, reader_id, group) = (conversation.id, reader.id, conversation.is_group());
     let receipts = me.is_active() && read_receipts(reader_id).await?;
     let left = AtomicI64::new(i64::from(me.unread_count));
 
@@ -887,12 +924,16 @@ pub async fn read(conversation: &Conversation, reader: &User, message_id: i64) -
         }
         let from = now.visible_from;
         // What's left: text from others after this point that the reader can see. A banned
-        // author's messages are hidden from the page, so they don't count either.
+        // author's messages are hidden from the page, so they don't count either, and nor in a
+        // group does text from someone a block stands between and the reader.
         let unread = db::query!(
             "SELECT count(*)::int FROM messages msg WHERE msg.conversation_id = {id} AND msg.id > {upto} \
              AND msg.id > {from} AND msg.kind = 'text' AND msg.user_id IS DISTINCT FROM {reader_id} \
              AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
-             AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL)"
+             AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL) \
+             AND (NOT {group} OR NOT EXISTS (SELECT 1 FROM blocks b \
+                 WHERE (b.blocker_id = {reader_id} AND b.blocked_id = msg.user_id) \
+                    OR (b.blocker_id = msg.user_id AND b.blocked_id = {reader_id})))"
         )
         .scalar::<i32>()
         .await?
@@ -992,10 +1033,7 @@ pub async fn accept(conversation: &Conversation, fan: &User) -> laravel::Result<
             // and the pulse an app without a live connection polls changes.
             post_event(id, fan_id, json!({ "type": "accepted" })).await?;
         }
-        let others = audience(id, fan_id, false).await?;
-        Signal::new("conversation.updated", others, json!({ "conversation_id": id }))
-            .dispatch()
-            .await?;
+        tell_updated(conversation, fan_id, false).await?;
 
         Ok(())
     })
@@ -1082,10 +1120,7 @@ pub async fn leave(conversation: &Conversation, fan: &User) -> laravel::Result<(
         ensure_admin(id).await?;
         recount_members(id).await?;
         post_event(id, fan_id, json!({ "type": "left" })).await?;
-        let others = audience(id, fan_id, false).await?;
-        Signal::new("conversation.updated", others, json!({ "conversation_id": id }))
-            .dispatch()
-            .await?;
+        tell_updated(conversation, fan_id, false).await?;
 
         Ok(())
     })
@@ -1174,10 +1209,7 @@ pub async fn add_members(conversation: &Conversation, adder: &User, handles: &[S
         Signal::new("conversation.added", added, json!({ "conversation_id": id }))
             .dispatch()
             .await?;
-        let others = audience(id, adder_id, false).await?;
-        Signal::new("conversation.updated", others, json!({ "conversation_id": id }))
-            .dispatch()
-            .await?;
+        tell_updated(conversation, adder_id, false).await?;
 
         Ok(())
     })
@@ -1228,10 +1260,7 @@ pub async fn remove_member(conversation: &Conversation, admin_user: &User, targe
         )
         .dispatch()
         .await?;
-        let others = audience(id, admin_id, false).await?;
-        Signal::new("conversation.updated", others, json!({ "conversation_id": id }))
-            .dispatch()
-            .await?;
+        tell_updated(conversation, admin_id, false).await?;
 
         Ok(())
     })
@@ -1284,10 +1313,7 @@ pub async fn set_role(
         .await?;
         let kind = if role == "admin" { "promoted" } else { "demoted" };
         post_event(id, admin_id, json!({ "type": kind, "target": target_id })).await?;
-        let others = audience(id, admin_id, false).await?;
-        Signal::new("conversation.updated", others, json!({ "conversation_id": id }))
-            .dispatch()
-            .await?;
+        tell_updated(conversation, admin_id, false).await?;
 
         Ok(())
     })
@@ -1371,10 +1397,7 @@ pub async fn update_settings(conversation: &Conversation, fan: &User, form: &Set
             changed = true;
         }
         if changed {
-            let others = audience(id, fan_id, true).await?;
-            Signal::new("conversation.updated", others, json!({ "conversation_id": id }))
-                .dispatch()
-                .await?;
+            tell_updated(conversation, fan_id, true).await?;
         }
 
         Ok(())
@@ -1384,35 +1407,10 @@ pub async fn update_settings(conversation: &Conversation, fan: &User, form: &Set
     saved(result, || ())
 }
 
-/// What `fan` has unread, for the badge on every page.
+/// What `fan` has unread, for the badge on every page. The pulse's own numbers, so the badge, the
+/// list and the pulse an app polls can never disagree.
 pub async fn unread(fan_id: i64) -> laravel::Result<Unread> {
-    #[derive(db::FromRow)]
-    struct Row {
-        inbox: i64,
-        requests: i64,
-    }
-
-    // A request from someone blocked either way isn't listed (see `list`), so it isn't counted.
-    let row = db::query!(
-        "SELECT coalesce(sum(m.unread_count) FILTER (WHERE m.status = 'active'), 0)::bigint AS inbox, \
-                count(*) FILTER (WHERE m.status = 'request' AND NOT EXISTS ( \
-                    SELECT 1 FROM conversation_members o JOIN conversations c ON c.id = o.conversation_id \
-                    JOIN blocks b ON (b.blocker_id = {fan_id} AND b.blocked_id = o.user_id) \
-                                  OR (b.blocker_id = o.user_id AND b.blocked_id = {fan_id}) \
-                    WHERE o.conversation_id = m.conversation_id AND o.user_id <> {fan_id} \
-                    AND (c.kind = 'direct' OR o.user_id = m.invited_by))) AS requests \
-         FROM conversation_members m \
-         WHERE m.user_id = {fan_id} AND m.unread_count > 0 AND m.status IN ('active', 'request')"
-    )
-    .select_as::<Row>()
-    .await?
-    .into_iter()
-    .next();
-
-    Ok(row.map_or(Unread { inbox: 0, requests: 0 }, |row| Unread {
-        inbox: row.inbox,
-        requests: row.requests,
-    }))
+    Ok(pulse(fan_id).await?.unread)
 }
 
 fn decrypt(cipher: Option<String>) -> Option<String> {
@@ -1528,6 +1526,8 @@ pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::R
     // The newest message each person may see: after they joined, not yet disappeared, not from a
     // banned author, and no newer than their own place in the list (an invitation to a group stays
     // the invitation until it's accepted).
+    // In a group, text from someone a block stands between and the fan isn't a preview either (see
+    // the module docs).
     // With `requests`, a request from someone a block stands between and the fan is hidden: the
     // other person in a one-to-one, whoever invited them to a group. The row stays, so unblocking
     // brings it back.
@@ -1543,6 +1543,8 @@ pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::R
              AND msg.id <= m.activity_id AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
              AND (msg.kind = 'event' OR NOT EXISTS ( \
                  SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL)) \
+             AND (c.kind = 'direct' OR msg.kind = 'event' OR msg.user_id IS NULL \
+                  OR msg.user_id <> ALL(string_to_array({hidden}, ',')::bigint[])) \
              ORDER BY msg.id DESC LIMIT 1) l ON true \
          WHERE m.user_id = {fan_id} AND m.status = {status} AND m.activity_id < {before} \
          AND (NOT {requests} OR NOT EXISTS (SELECT 1 FROM conversation_members o \
@@ -1684,7 +1686,11 @@ pub async fn view_window(conversation: &Conversation, fan: &User, window: Window
     let me = open(conversation, fan).await?;
     let (id, fan_id) = (conversation.id, fan.id);
     let from = me.visible_from;
-    let direct = !conversation.is_group();
+    let (direct, group) = (!conversation.is_group(), conversation.is_group());
+    // In a group, text from someone a block stands between and the fan is left out, both ways (see the
+    // module docs); a direct conversation between them is closed instead and keeps its past.
+    let visibility = Visibility::of(Some(fan_id)).await?;
+    let hidden = visibility.everywhere();
 
     #[derive(db::FromRow)]
     struct Row {
@@ -1708,6 +1714,8 @@ pub async fn view_window(conversation: &Conversation, fan: &User, window: Window
                  WHERE msg.conversation_id = {id} AND msg.id > {from} AND msg.id < {before} \
                  AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
                  AND (u.id IS NULL OR u.banned_at IS NULL OR msg.kind = 'event') \
+                 AND (NOT {group} OR msg.kind = 'event' OR u.id IS NULL \
+                      OR u.id <> ALL(string_to_array({hidden}, ',')::bigint[])) \
                  ORDER BY msg.id DESC LIMIT {PAGE} + 1"
             )
             .select_as::<Row>()
@@ -1727,6 +1735,8 @@ pub async fn view_window(conversation: &Conversation, fan: &User, window: Window
                  WHERE msg.conversation_id = {id} AND msg.id > {after} \
                  AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
                  AND (u.id IS NULL OR u.banned_at IS NULL OR msg.kind = 'event') \
+                 AND (NOT {group} OR msg.kind = 'event' OR u.id IS NULL \
+                      OR u.id <> ALL(string_to_array({hidden}, ',')::bigint[])) \
                  ORDER BY msg.id LIMIT {CATCH_UP} + 1"
             )
             .select_as::<Row>()
@@ -1765,11 +1775,12 @@ pub async fn view_window(conversation: &Conversation, fan: &User, window: Window
 
     let my_receipts = read_receipts(fan_id).await?;
     // Receipts are mutual: you see others' only while yours are on, and only theirs that are on.
+    // None pass between two people a block stands between, as in `read`'s signal.
     let seen = match my_receipts && me.is_active() {
         true => member_rows
             .iter()
             .filter(|row| row.user_id != fan_id && row.status == "active" && row.read_receipts)
-            .filter(|row| row.seen_message_id > 0)
+            .filter(|row| row.seen_message_id > 0 && !visibility.hides(row.user_id))
             .map(|row| Seen {
                 user_id: row.user_id,
                 message_id: row.seen_message_id,
@@ -1831,6 +1842,10 @@ pub async fn view_window(conversation: &Conversation, fan: &User, window: Window
             .find(|member| !member.is_me)
             .map_or_else(|| "Just you".to_owned(), |member| member.person.name.clone()),
     };
+    let closed = direct
+        && member_rows
+            .iter()
+            .any(|row| row.user_id != fan_id && visibility.hides(row.user_id));
     let send_block = match me.is_request() {
         true => None,
         false => send_block(id, conversation.is_group(), fan_id)
@@ -1854,6 +1869,7 @@ pub async fn view_window(conversation: &Conversation, fan: &User, window: Window
         members_count: conversation.members_count,
         disappear_after: conversation.disappear_after,
         send_block,
+        closed,
         read_receipts: my_receipts,
         messages,
         next,
@@ -1879,12 +1895,19 @@ pub async fn pulse(fan_id: i64) -> laravel::Result<Pulse> {
         waiting: i64,
     }
 
+    // A request from someone a block stands between isn't listed (see `list`), so it isn't counted:
+    // the other person in a one-to-one, whoever invited the fan to a group.
     let row = db::query!(
-        "SELECT coalesce(sum(activity_id), 0)::bigint AS activity, count(*) AS conversations, \
-                count(*) FILTER (WHERE status = 'request') AS requests, \
-                coalesce(sum(unread_count) FILTER (WHERE status = 'active'), 0)::bigint AS inbox, \
-                count(*) FILTER (WHERE status = 'request' AND unread_count > 0) AS waiting \
-         FROM conversation_members WHERE user_id = {fan_id} AND status IN ('active', 'request')"
+        "SELECT coalesce(sum(m.activity_id), 0)::bigint AS activity, count(*) AS conversations, \
+                count(*) FILTER (WHERE m.status = 'request') AS requests, \
+                coalesce(sum(m.unread_count) FILTER (WHERE m.status = 'active'), 0)::bigint AS inbox, \
+                count(*) FILTER (WHERE m.status = 'request' AND m.unread_count > 0 AND NOT EXISTS ( \
+                    SELECT 1 FROM conversation_members o JOIN conversations c ON c.id = o.conversation_id \
+                    JOIN blocks b ON (b.blocker_id = {fan_id} AND b.blocked_id = o.user_id) \
+                                  OR (b.blocker_id = o.user_id AND b.blocked_id = {fan_id}) \
+                    WHERE o.conversation_id = m.conversation_id AND o.user_id <> {fan_id} \
+                    AND (c.kind = 'direct' OR o.user_id = m.invited_by))) AS waiting \
+         FROM conversation_members m WHERE m.user_id = {fan_id} AND m.status IN ('active', 'request')"
     )
     .select_as::<Row>()
     .await?
@@ -1951,19 +1974,7 @@ pub async fn sweep() -> laravel::Result<u64> {
             .update()
             .await?;
             // A group invitation keeps its one unread: it counts the invitation, not messages.
-            db::query!(
-                "UPDATE conversation_members m SET unread_count = ( \
-                     SELECT count(*) FROM messages msg WHERE msg.conversation_id = m.conversation_id \
-                     AND msg.id > m.read_message_id AND msg.id > m.visible_from AND msg.kind = 'text' \
-                     AND msg.user_id IS DISTINCT FROM m.user_id \
-                     AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
-                     AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL)) \
-                 FROM conversations c \
-                 WHERE c.id = m.conversation_id AND m.conversation_id = ANY(string_to_array({list}, ',')::bigint[]) \
-                 AND m.unread_count > 0 AND (m.status = 'active' OR (m.status = 'request' AND c.kind = 'direct'))"
-            )
-            .update()
-            .await?;
+            recount(&list, "", true).await?;
 
             Ok(touched)
         })
@@ -1975,6 +1986,60 @@ pub async fn sweep() -> laravel::Result<u64> {
     }
 
     Ok(total)
+}
+
+/// Recounts what's unread for members of the conversations in `list` (ids, comma-separated):
+/// everyone in them, or with `people`, only those fans; with `shrinking`, only those with some
+/// unread left, for when messages have only gone. The same rule `read` counts by: text from
+/// others after the member's read position that they can see, so not disappeared, not by a banned
+/// author and, in a group, not by someone a block stands between and them. A group invitation
+/// keeps its one unread: it counts the invitation, not messages.
+async fn recount(list: &str, people: &str, shrinking: bool) -> laravel::Result<u64> {
+    db::query!(
+        "UPDATE conversation_members m SET unread_count = ( \
+             SELECT count(*) FROM messages msg WHERE msg.conversation_id = m.conversation_id \
+             AND msg.id > m.read_message_id AND msg.id > m.visible_from AND msg.kind = 'text' \
+             AND msg.user_id IS DISTINCT FROM m.user_id \
+             AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
+             AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL) \
+             AND (c.kind = 'direct' OR NOT EXISTS (SELECT 1 FROM blocks b \
+                 WHERE (b.blocker_id = m.user_id AND b.blocked_id = msg.user_id) \
+                    OR (b.blocker_id = msg.user_id AND b.blocked_id = m.user_id)))) \
+         FROM conversations c \
+         WHERE c.id = m.conversation_id AND m.conversation_id = ANY(string_to_array({list}, ',')::bigint[]) \
+         AND ({people} = '' OR m.user_id = ANY(string_to_array({people}, ',')::bigint[])) \
+         AND (NOT {shrinking} OR m.unread_count > 0) \
+         AND (m.status = 'active' OR (m.status = 'request' AND c.kind = 'direct'))"
+    )
+    .update()
+    .await
+}
+
+/// Puts right the unread counts of two fans in the groups they share, after a block between them
+/// starts or ends: their text to each other leaves or comes back (see the module docs). Call it in
+/// the transaction that writes the block.
+pub async fn recount_between(a: i64, b: i64) -> laravel::Result<()> {
+    let shared = db::query!(
+        "SELECT m.conversation_id FROM conversation_members m \
+         JOIN conversation_members o ON o.conversation_id = m.conversation_id AND o.user_id = {b} \
+         JOIN conversations c ON c.id = m.conversation_id AND c.kind = 'group' \
+         WHERE m.user_id = {a} ORDER BY m.conversation_id"
+    )
+    .select_as::<i64>()
+    .await?;
+    if shared.is_empty() {
+        return Ok(());
+    }
+    let list = shared.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    // Locked in id order, as the sweep does, so a send committing meanwhile isn't overwritten.
+    db::query!(
+        "SELECT id FROM conversations WHERE id = ANY(string_to_array({list}, ',')::bigint[]) ORDER BY id FOR UPDATE"
+    )
+    .select_as::<i64>()
+    .await?;
+    recount(&list, &format!("{a},{b}"), false).await?;
+
+    Ok(())
 }
 
 /// People `fan` follows who may be messaged, most recently followed first, for the composer.
