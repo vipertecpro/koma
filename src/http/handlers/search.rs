@@ -1,7 +1,9 @@
+use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::actions::search::{self, Kind, Results};
+use crate::models::User;
 
 /// `?q=…&kind=…&page=…`. Anything unusable falls back: a missing or long `q` searches nothing,
 /// an unknown `kind` searches everything, a bad `page` is the first.
@@ -19,13 +21,15 @@ pub struct SearchQuery {
 }
 
 /// `/search`: every kind at once, or one kind a page at a time. Public, like the pages it finds.
-pub async fn index(Query(query): Query<SearchQuery>) -> laravel::Result<Page> {
-    let results = search::run(&query.q, Kind::parse(&query.kind), query.page, search::ALL).await?;
+pub async fn index(auth: Auth<User>, Query(query): Query<SearchQuery>) -> laravel::Result<Page> {
+    let viewer = auth.user().await?.map(|user| user.id);
+    let results = search::run(&query.q, Kind::parse(&query.kind), query.page, search::ALL, viewer).await?;
 
     Ok(inertia::render("Search", props! { results }))
 }
 
 /// The header's quick search: a few of each kind as JSON, for the list under the search field.
-pub async fn quick(Query(query): Query<SearchQuery>) -> laravel::Result<Json<Results>> {
-    Ok(Json(search::run(&query.q, Kind::All, 1, search::QUICK).await?))
+pub async fn quick(auth: Auth<User>, Query(query): Query<SearchQuery>) -> laravel::Result<Json<Results>> {
+    let viewer = auth.user().await?.map(|user| user.id);
+    Ok(Json(search::run(&query.q, Kind::All, 1, search::QUICK, viewer).await?))
 }

@@ -34,6 +34,9 @@ pub enum Kind {
     Post,
     Comment,
     User,
+    /// A private message: decided like a profile (warn, suspend or ban), never removed, since only
+    /// the conversation's members can read it.
+    Message,
 }
 
 impl Kind {
@@ -42,6 +45,7 @@ impl Kind {
             Kind::Post => "post",
             Kind::Comment => "comment",
             Kind::User => "user",
+            Kind::Message => "message",
         }
     }
 }
@@ -107,6 +111,9 @@ pub async fn decide(
     }
     if outcome == "removed" && kind == Kind::User {
         invalid!(outcome => "A profile can't be removed. Warn, suspend or ban instead.");
+    }
+    if outcome == "removed" && kind == Kind::Message {
+        invalid!(outcome => "A message can't be removed. Warn, suspend or ban instead.");
     }
     if outcome == "removed" && !exists(kind, id).await? {
         invalid!(outcome => "Its author deleted it already, so there's nothing to remove.");
@@ -249,6 +256,10 @@ async fn exists(kind: Kind, id: i64) -> laravel::Result<bool> {
         Kind::Post => Post::find(id).await?.is_some(),
         Kind::Comment => Comment::find(id).await?.is_some(),
         Kind::User => User::find(id).await?.is_some(),
+        Kind::Message => db::query!("SELECT EXISTS (SELECT 1 FROM messages WHERE id = {id})")
+            .scalar::<bool>()
+            .await?
+            .unwrap_or(false),
     })
 }
 
@@ -270,7 +281,7 @@ async fn take_down(staff: &User, kind: Kind, id: i64, reason: &str) -> laravel::
             }
             Ok(None)
         }
-        Kind::User => Ok(None),
+        Kind::User | Kind::Message => Ok(None),
     }
 }
 
@@ -378,13 +389,28 @@ pub async fn case(staff: &User, kind: Kind, id: i64) -> laravel::Result<Option<C
                 .select_one_as::<Content>()
                 .await?
             }
-            Kind::User => None,
+            Kind::User | Kind::Message => None,
         };
-    let gone = kind != Kind::User && content.is_none();
+    // A message's text stays out of the case: staff read it on The Desk's conversation page, where
+    // the read is audited, and only while a report about it is open.
+    let conversation = match kind {
+        Kind::Message => {
+            db::query!("SELECT conversation_id FROM messages WHERE id = {id}")
+                .scalar::<i64>()
+                .await?
+        }
+        _ => None,
+    };
+    let gone = match kind {
+        Kind::User => false,
+        Kind::Message => conversation.is_none(),
+        Kind::Post | Kind::Comment => content.is_none(),
+    };
     let link = match (kind, &content) {
         (Kind::Post, Some(found)) => Some(format!("/p/{}", found.post_id)),
         (Kind::Comment, Some(found)) => Some(format!("/p/{}#comments", found.post_id)),
         (Kind::User, _) => Some(format!("/@{}", person.handle)),
+        (Kind::Message, _) => conversation.map(|conversation| format!("/desk/conversations/{conversation}")),
         _ => None,
     };
     let (text, removed, held, pictures) = match (kind, content) {

@@ -1,9 +1,20 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Avatar, Button, ChatThread, Icon, buttonClass, useChannel, useResume, useSubscribed } from '@koma/ui';
+import {
+    Avatar,
+    Button,
+    ChatThread,
+    Icon,
+    ReportSheet,
+    buttonClass,
+    useChannel,
+    useResume,
+    useSubscribed,
+} from '@koma/ui';
 import type { ChatMessage, ChatSeen } from '@koma/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 
+import { sendReport } from '@/components/Report';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import AppLayout from '@/layouts/AppLayout';
 import { UNREAD_CHANGED, inView, newClientId, send, timerLabel, tooFast } from '@/messages';
@@ -35,6 +46,7 @@ export default function Show({ conversation, limits }: { conversation: Conversat
     const [loadingOlder, setLoadingOlder] = useState(false);
     const [atFoot, setAtFoot] = useState(true);
     const [notice, setNotice] = useState<string | null>(null);
+    const [reporting, setReporting] = useState<number | null>(null);
     const [, setTick] = useState(0);
     const anchor = useRef<number | null>(null);
     const end = useRef<HTMLDivElement>(null);
@@ -278,8 +290,20 @@ export default function Show({ conversation, limits }: { conversation: Conversat
                     </p>
                 ) : null}
 
-                <ChatThread messages={shown} people={people} seen={seen} group={group} typing={typingNames} />
-                {/* track B: report a message goes here */}
+                <ChatThread
+                    messages={shown}
+                    people={people}
+                    seen={seen}
+                    group={group}
+                    typing={typingNames}
+                    onReport={(message) => setReporting(message.id)}
+                />
+                <ReportSheet
+                    open={reporting !== null}
+                    onClose={() => setReporting(null)}
+                    target={{ type: 'message', id: reporting ?? 0, label: 'this message' }}
+                    send={sendReport}
+                />
                 {/* Scrolled to with room for the composer (and the tab bar on phones) below it. */}
                 <div ref={end} className="scroll-mb-[calc(150px+env(safe-area-inset-bottom))] md:scroll-mb-24" />
 

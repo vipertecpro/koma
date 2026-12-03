@@ -1,5 +1,6 @@
 mod support;
 
+use app::actions::watchlist::{self, Status};
 use app::actions::{blocks, follows, tokens};
 use app::models::{Comment, Post, User};
 use laravel::db;
@@ -75,6 +76,12 @@ async fn a_blocked_fan_finds_no_profile_anywhere(app: Application) {
         .token(&token)
         .await
         .assert_not_found();
+    for path in ["/watchlist", "/card"] {
+        app.get(format!("/api/v1/users/{}{path}", ayu.handle))
+            .token(&token)
+            .await
+            .assert_not_found();
+    }
 
     // Asking to block back, or to mute, can't be used to learn who blocked you.
     app.post(format!("/@{}/block", ayu.handle))
@@ -397,4 +404,145 @@ async fn home_never_suggests_someone_blocked_or_muted(app: Application) {
     response.assert_inertia().has_count("suggestions", 1);
     assert!(response.text().contains(&other.handle));
     assert!(!response.text().contains(&blocker.handle));
+}
+
+/// The ids of the posts in a JSON list.
+fn ids(body: &serde_json::Value, at: &str) -> Vec<i64> {
+    body[at]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|post| post["id"].as_i64().unwrap())
+        .collect()
+}
+
+#[laravel::test]
+async fn blocks_and_mutes_reach_the_feed_saved_posts_tags_and_fan_search(app: Application) {
+    let (ayu, ben, cho) = (fan().await, fan().await, fan().await);
+    let series = support::series_with_episodes(1, Some(60)).await;
+    for watcher in [&ayu, &ben, &cho] {
+        watchlist::save(watcher, &series, Status::Watching, 1, None)
+            .await
+            .unwrap();
+    }
+    let mut written = Vec::new();
+    for author in [&ben, &cho] {
+        app.post("/posts")
+            .acting_as(author)
+            .form([
+                ("body", "Episode 1 #frieren"),
+                ("series", series.slug.as_str()),
+                ("episode", "1"),
+            ])
+            .await
+            .assert_redirect();
+        written.push(
+            Post::query()
+                .order_by(Post::id.desc())
+                .first()
+                .await
+                .unwrap()
+                .unwrap()
+                .id,
+        );
+    }
+    let (bens, chos) = (written[0], written[1]);
+    let token = tokens::issue(&ayu, "phone").await.unwrap();
+    for post in [bens, chos] {
+        app.post(format!("/api/v1/posts/{post}/save"))
+            .token(&token)
+            .await
+            .assert_ok();
+    }
+    let lists = async || {
+        let feed = app.get("/api/v1/feed").token(&token).await.assert_ok().json();
+        let saved = app.get("/api/v1/saved").token(&token).await.assert_ok().json();
+        let tag = app.get("/api/v1/tags/frieren").token(&token).await.assert_ok().json();
+        (ids(&feed, "posts"), ids(&saved, "posts"), ids(&tag, "posts"))
+    };
+    let found = async |path: String| -> bool {
+        let body = app.get(path).token(&token).await.assert_ok().json();
+        body["fans"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|fan| fan["handle"] == ben.handle.as_str())
+    };
+    assert_eq!(lists().await, (vec![chos, bens], vec![chos, bens], vec![chos, bens]));
+    assert!(found(format!("/api/v1/search/quick?q={}", ben.handle)).await);
+
+    // A mute quiets the feed and the tag page, never what Ayu chose to keep, nor search.
+    app.post(format!("/@{}/mute", ben.handle))
+        .acting_as(&ayu)
+        .await
+        .assert_redirect();
+    assert_eq!(lists().await, (vec![chos], vec![chos, bens], vec![chos]));
+    assert!(found(format!("/api/v1/search/quick?q={}", ben.handle)).await);
+
+    // A block takes Ben out of all of them, the website's feed and search included, and Ben loses
+    // Ayu the same way.
+    block(&app, &ayu, &ben).await;
+    assert_eq!(lists().await, (vec![chos], vec![chos], vec![chos]));
+    assert!(!found(format!("/api/v1/search/quick?q={}", ben.handle)).await);
+    assert!(!found(format!("/api/v1/search?q={}&kind=fans", ben.handle)).await);
+    app.get("/home")
+        .acting_as(&ayu)
+        .await
+        .assert_inertia()
+        .has_count("feed.data", 1)
+        .equals("feed.data.0.id", chos);
+    let web: serde_json::Value = app
+        .get(format!("/search/quick?q={}", ayu.handle))
+        .acting_as(&ben)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(web["fans"]["items"], json!([]));
+    // A guest still finds both.
+    let guest: serde_json::Value = app.get(format!("/search/quick?q={}", ayu.handle)).await.json();
+    assert_eq!(guest["fans"]["items"][0]["handle"], ayu.handle.as_str());
+}
+
+#[laravel::test]
+async fn a_block_hides_what_the_blocked_fan_did_from_notifications(app: Application) {
+    let (ayu, ben, cho) = (fan().await, fan().await, fan().await);
+    follows::follow(&ben, &ayu).await.unwrap();
+    follows::follow(&cho, &ayu).await.unwrap();
+    let ayus = create!(Post {
+        user_id: ayu.id,
+        body: "Ayu's post"
+    })
+    .await
+    .unwrap();
+    app.post(format!("/p/{}/reaction", ayus.id))
+        .acting_as(&ben)
+        .form([("kind", "doki")])
+        .await
+        .assert_ok();
+    let token = tokens::issue(&ayu, "phone").await.unwrap();
+    app.get("/api/v1/notifications/unread")
+        .token(&token)
+        .await
+        .assert_json_path("unread", 2);
+
+    block(&app, &ayu, &ben).await;
+
+    // Ben's reaction is gone; the follow group is Cho's alone, counted without Ben.
+    app.get("/api/v1/notifications")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_count_at("notifications", 1)
+        .assert_json_path("notifications.0.kind", "follow")
+        .assert_json_path("notifications.0.actor.handle", cho.handle.as_str())
+        .assert_json_path("notifications.0.others", 0);
+    app.get("/api/v1/notifications/unread")
+        .token(&token)
+        .await
+        .assert_json_path("unread", 1);
+    app.get("/notifications")
+        .acting_as(&ayu)
+        .await
+        .assert_inertia()
+        .has_count("notifications.data", 1);
 }

@@ -186,7 +186,7 @@ pub async fn release(kind: Kind, id: i64) -> laravel::Result<Option<i64>> {
             }
             Ok(None)
         }
-        Kind::User => Ok(None),
+        Kind::User | Kind::Message => Ok(None),
     }
 }
 

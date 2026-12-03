@@ -129,7 +129,7 @@ function PeopleList({
     );
 }
 
-const WHAT = { post: 'A post', comment: 'A comment', user: 'The profile of' } as const;
+const WHAT = { post: 'A post', comment: 'A comment', user: 'The profile of', message: 'A message' } as const;
 
 /** What a reporter hears once staff decide: never which sanction, never who. */
 const HEARD = { removed: 'Removed', action: 'Action taken', no_action: 'No rule broken', closed: 'Closed' } as const;
@@ -202,7 +202,7 @@ function ReportList({ reports, older }: { reports: MyReport[]; older: number | n
     );
 }
 
-const YOUR = { post: 'your post', comment: 'your comment', user: 'your profile' } as const;
+const YOUR = { post: 'your post', comment: 'your comment', user: 'your profile', message: 'your message' } as const;
 
 function headline(decision: MyDecision): string {
     switch (decision.outcome) {

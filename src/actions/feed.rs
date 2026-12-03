@@ -17,14 +17,17 @@ use crate::models::User;
 pub const MAX_FOLLOWS: i64 = 2_000;
 pub const MAX_SERIES: i64 = 500;
 
-/// Who may appear in a feed. Written once and spliced into each branch, inside its `LATERAL`
-/// and before its `LIMIT`: applied afterwards, one hidden author's newer posts could use up a
-/// series' slots, and everyone else's older posts there would be skipped for good once the
-/// cursor moved past them.
+/// Who may appear in a feed: not banned, no block either way with the reader (`$1`), and not
+/// muted by them (track B). Written once and spliced into each branch, inside its `LATERAL` and
+/// before its `LIMIT`: applied afterwards, one hidden author's newer posts could use up a series'
+/// slots, and everyone else's older posts there would be skipped for good once the cursor moved
+/// past them. Each probe is one primary-key or index lookup.
 macro_rules! visible_author {
     () => {
-        "NOT EXISTS (SELECT 1 FROM users b WHERE b.id = posts.user_id AND b.banned_at IS NOT NULL)"
-        // track B: block filter goes here (blocks both ways and mutes, as NOT EXISTS probes on $1)
+        "NOT EXISTS (SELECT 1 FROM users b WHERE b.id = posts.user_id AND b.banned_at IS NOT NULL) \
+         AND NOT EXISTS (SELECT 1 FROM blocks k WHERE k.blocker_id = $1 AND k.blocked_id = posts.user_id) \
+         AND NOT EXISTS (SELECT 1 FROM blocks k WHERE k.blocker_id = posts.user_id AND k.blocked_id = $1) \
+         AND NOT EXISTS (SELECT 1 FROM mutes m WHERE m.muter_id = $1 AND m.muted_id = posts.user_id)"
     };
 }
 
@@ -87,6 +90,7 @@ pub async fn page(reader: &User, before: Option<i64>) -> laravel::Result<Feed> {
 
     let ids = ids(reader.id, before, PAGE + 1).await?;
     // Staff reading their own home are fans like anyone else: it never shows what The Desk would.
+    // The ids are already filtered for blocks and mutes (`visible_author!`).
     posts::feed(ids, Reader::Fan(Some(reader.id)), Cover::UnseenEpisodes, "").await
 }
 

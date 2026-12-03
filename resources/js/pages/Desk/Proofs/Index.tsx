@@ -6,7 +6,7 @@ import { KeyHelp, focusInView, useShortcuts } from '@/components/Shortcuts';
 import DeskLayout, { DeskEmpty } from '@/layouts/DeskLayout';
 import type { QueuedReport } from '@/types';
 
-const KIND = { post: 'Post', comment: 'Comment', user: 'Profile' } as const;
+const KIND = { post: 'Post', comment: 'Comment', user: 'Profile', message: 'Message' } as const;
 
 export function reasonLabel(key: string): string {
     return REPORT_REASONS.find((reason) => reason.key === key)?.label ?? key;

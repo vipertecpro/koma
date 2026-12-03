@@ -269,7 +269,15 @@ export interface Replies {
 }
 
 // Track A: notifications (docs/14).
-export type NotificationKind = 'follow' | 'reaction' | 'comment' | 'reply' | 'mention' | 'oshi_birthday';
+export type NotificationKind =
+    | 'follow'
+    | 'reaction'
+    | 'comment'
+    | 'reply'
+    | 'mention'
+    | 'oshi_birthday'
+    | 'message'
+    | 'group_added';
 
 export interface AppNotification {
     id: number;
@@ -284,6 +292,8 @@ export interface AppNotification {
     post_id: number | null;
     comment_id: number | null;
     character: { slug: string; name: string; image_url: string | null } | null;
+    /** Message notifications: the conversation, whether it's a group, and whether it's still a request. */
+    conversation: { id: number; group: boolean; request: boolean } | null;
     url: string;
 }
 
@@ -354,6 +364,9 @@ export interface CharacterPreview {
 
 // Track B (safety).
 
+/** What can be reported and decided. A message is never removed, only its author warned or worse. */
+export type ReportedKind = 'post' | 'comment' | 'user' | 'message';
+
 /** How the reader stands with someone whose profile they're on. */
 export interface Relation {
     blocking: boolean;
@@ -372,7 +385,7 @@ export interface ListedPerson {
 /** One of your own reports, as Settings → Safety lists it: never who decided. */
 export interface MyReport {
     id: number;
-    target_type: 'post' | 'comment' | 'user';
+    target_type: ReportedKind;
     reason: string;
     about: string | null;
     status: 'open' | 'closed';
@@ -384,7 +397,7 @@ export interface MyReport {
 
 /** One thing waiting in the Proof desk: every open report about it, grouped. */
 export interface QueuedReport {
-    target_type: 'post' | 'comment' | 'user';
+    target_type: ReportedKind;
     target_id: number;
     target_user_id: number;
     handle: string;
@@ -408,7 +421,7 @@ export type Outcome = 'dismissed' | 'removed' | 'warned' | 'suspended' | 'banned
 /** A decision in a fan's history on the Proof desk. Only staff see `by`. */
 export interface PastDecision {
     id: number;
-    target_type: 'post' | 'comment' | 'user';
+    target_type: ReportedKind;
     target_id: number;
     outcome: Outcome;
     reason: string;
@@ -431,7 +444,7 @@ export interface CaseReport {
 
 /** Everything the Proof desk shows about one reported thing. */
 export interface ProofCase {
-    target_type: 'post' | 'comment' | 'user';
+    target_type: ReportedKind;
     target_id: number;
     person: { id: number; handle: string; name: string; standing: 'active' | 'suspended' | 'banned' };
     content: string | null;
@@ -453,7 +466,7 @@ export interface ProofCase {
 /** A decision about your own things, as Settings → Safety lists it: never who decided. */
 export interface MyDecision {
     id: number;
-    target_type: 'post' | 'comment' | 'user';
+    target_type: ReportedKind;
     target_id: number;
     outcome: Exclude<Outcome, 'dismissed'>;
     reason: string;

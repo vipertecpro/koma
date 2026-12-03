@@ -3,6 +3,7 @@
 
 use laravel::db;
 
+use crate::actions::blocks::Visibility;
 use crate::actions::posts::{self, Cover, Feed, PAGE, Reader};
 use crate::models::User;
 
@@ -35,15 +36,19 @@ struct Saved {
 }
 
 /// A page of the fan's saved posts, newest saved first. The cursor is the save, not the post, so
-/// an old post saved today comes first. Posts since removed, or by authors since banned, are
-/// skipped before the LIMIT; the save stays, so they return if the post is restored.
+/// an old post saved today comes first. Posts since removed, by authors since banned, or by fans a
+/// block now stands between (track B) are skipped before the LIMIT; the save stays, so they return
+/// if the post is restored or the block lifted. A mute doesn't hide what the fan chose to keep.
 pub async fn page(fan: &User, before: Option<i64>) -> laravel::Result<Feed> {
     let (user_id, before, limit) = (fan.id, before.unwrap_or(i64::MAX), PAGE + 1);
+    let visibility = Visibility::of(Some(user_id)).await?;
+    let hidden = visibility.everywhere();
     let saved = db::query!(
         "SELECT s.id, s.post_id FROM saved_posts s JOIN posts ON posts.id = s.post_id \
          WHERE s.user_id = {user_id} AND s.id < {before} AND posts.removed_at IS NULL \
          AND NOT EXISTS (SELECT 1 FROM users b WHERE b.id = posts.user_id AND b.banned_at IS NOT NULL) \
-         ORDER BY s.id DESC LIMIT {limit}" // track B: block filter goes here, as in feed::visible_author!
+         AND posts.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
+         ORDER BY s.id DESC LIMIT {limit}"
     )
     .select_as::<Saved>()
     .await?;
@@ -52,7 +57,7 @@ pub async fn page(fan: &User, before: Option<i64>) -> laravel::Result<Feed> {
     let ids: Vec<i64> = saved.iter().take(PAGE as usize).map(|saved| saved.post_id).collect();
 
     Ok(Feed {
-        posts: posts::hydrate(&ids, Reader::Fan(Some(fan.id)), Cover::Marked, "").await?,
+        posts: posts::hydrate(&ids, Reader::Fan(Some(fan.id)), Cover::Marked, hidden).await?,
         next,
     })
 }

@@ -9,6 +9,7 @@ use laravel::db;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
+use crate::actions::blocks::Visibility;
 use crate::actions::posts::{self, Cover, Feed, PAGE, Reader};
 use crate::models::User;
 
@@ -167,21 +168,25 @@ pub async fn find(name: &str) -> laravel::Result<Option<Tag>> {
     )
 }
 
-/// A page of the tag's posts, newest first. Removed posts and hidden authors are skipped before
-/// the LIMIT, as in the home feed, so a run of them never leaves a page short or ends it early.
-/// The tag page brings strangers' posts to you unasked, so it covers as the home feed does.
+/// A page of the tag's posts, newest first. Removed posts and hidden authors (banned, a block
+/// either way or muted, track B) are skipped before the LIMIT, as in the home feed, so a run of
+/// them never leaves a page short or ends it early. The tag page brings strangers' posts to you
+/// unasked, so it covers as the home feed does.
 pub async fn posts(tag: &Tag, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
     let (tag_id, before, limit) = (tag.id, before.unwrap_or(i64::MAX), PAGE + 1);
+    let visibility = Visibility::of(reader.viewer()).await?;
+    let hidden = visibility.in_lists();
     let ids = db::query!(
         "SELECT ph.post_id FROM post_hashtags ph JOIN posts ON posts.id = ph.post_id \
          WHERE ph.hashtag_id = {tag_id} AND ph.post_id < {before} AND posts.removed_at IS NULL \
          AND NOT EXISTS (SELECT 1 FROM users b WHERE b.id = posts.user_id AND b.banned_at IS NOT NULL) \
-         ORDER BY ph.post_id DESC LIMIT {limit}" // track B: block filter goes here (blocks both ways and mutes), as in feed::visible_author!
+         AND posts.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
+         ORDER BY ph.post_id DESC LIMIT {limit}"
     )
     .select_as::<i64>()
     .await?;
 
-    posts::feed(ids, reader, Cover::UnseenEpisodes, "").await
+    posts::feed(ids, reader, Cover::UnseenEpisodes, hidden).await
 }
 
 /// A tag as The Desk lists it.

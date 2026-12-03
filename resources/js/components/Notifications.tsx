@@ -1,14 +1,37 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Avatar, Icon, buttonClass } from '@koma/ui';
+import { Avatar, Icon, buttonClass, useChannel, useResume } from '@koma/ui';
 import type { IconName } from '@koma/ui';
+import { useCallback, useEffect, useState } from 'react';
 
 import { timeAgo } from '@/components/Post';
 import { send } from '@/lib/send';
+import { send as fetchJson } from '@/messages';
 import type { AppNotification, NotificationKind, SharedProps } from '@/types';
 
-/** The header's bell, with the unread count from the shared props. */
+/**
+ * The header's bell, with the unread count from the shared props. Between page loads a
+ * `notifications.changed` signal on the fan's own channel, or the tab coming back, asks the count
+ * again; without realtime the count simply waits for the next page.
+ */
 export function NotificationBell({ current }: { current?: 'page' }) {
-    const count = usePage<SharedProps>().props.unread ?? 0;
+    const { auth, unread } = usePage<SharedProps>().props;
+    const me = auth.user;
+    const [count, setCount] = useState(unread ?? 0);
+
+    useEffect(() => setCount(unread ?? 0), [unread]);
+
+    const signedIn = me !== null;
+    const refresh = useCallback(() => {
+        if (!signedIn) return;
+        void fetchJson('GET', '/notifications/unread')
+            .then(async (response) => (response.ok ? ((await response.json()) as { unread: number }) : null))
+            .then((answer) => answer && setCount(answer.unread))
+            .catch(() => undefined);
+    }, [signedIn]);
+
+    useChannel(me ? `private-users.${me.id}` : null, { 'notifications.changed': refresh });
+    useResume(refresh);
+
     const shown = count >= 100 ? '99+' : String(count);
     const label = count === 0 ? 'Notifications' : `Notifications, ${count >= 100 ? 'more than 99' : count} unread`;
 
@@ -36,14 +59,25 @@ export const KIND_ICON: Record<NotificationKind, IconName> = {
     reply: 'message',
     mention: 'user',
     oshi_birthday: 'cake',
+    message: 'message',
+    group_added: 'users',
 };
 
-const VERB: Record<Exclude<NotificationKind, 'oshi_birthday'>, (comment: boolean) => string> = {
+const thing = (item: AppNotification) => (item.comment_id !== null ? 'comment' : 'post');
+
+const VERB: Record<Exclude<NotificationKind, 'oshi_birthday'>, (item: AppNotification) => string> = {
     follow: () => 'followed you',
-    reaction: (comment) => `reacted to your ${comment ? 'comment' : 'post'}`,
+    reaction: (item) => `reacted to your ${thing(item)}`,
     comment: () => 'commented on your post',
     reply: () => 'replied to your comment',
-    mention: (comment) => `mentioned you in a ${comment ? 'comment' : 'post'}`,
+    mention: (item) => `mentioned you in a ${thing(item)}`,
+    message: (item) =>
+        item.conversation?.group
+            ? 'wrote in a group chat'
+            : item.conversation?.request
+              ? 'wants to message you'
+              : 'sent you a message',
+    group_added: (item) => (item.conversation?.request ? 'invited you to a group chat' : 'added you to a group chat'),
 };
 
 /** One group: who, what, when, and the fan's own words it's about. Opening it marks it read. */
@@ -95,7 +129,7 @@ export function NotificationItem({ item, onRead }: { item: AppNotification; onRe
                                 {item.others > 0
                                     ? ` and ${item.others} ${item.others === 1 ? 'other' : 'others'}`
                                     : ''}{' '}
-                                {VERB[item.kind](item.comment_id !== null)}
+                                {VERB[item.kind](item)}
                             </>
                         )}
                     </span>

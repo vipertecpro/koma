@@ -17,6 +17,7 @@ use serde::Serialize;
 
 use crate::actions::blocks;
 use crate::actions::comments;
+use crate::actions::conversation_desk;
 use crate::actions::decisions;
 use crate::actions::posts::{self, Reader};
 use crate::models::{Standing, User};
@@ -52,7 +53,7 @@ const EXCERPT_LIMIT: i32 = 1000;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct ReportForm {
-    #[validate(required, one_of("post", "comment", "user"))]
+    #[validate(required, one_of("post", "comment", "user", "message"))]
     pub target_type: String,
     #[validate(required, min_value(1), invalid = "That isn't something you can report.")]
     pub target_id: i64,
@@ -185,6 +186,22 @@ async fn target(reporter: &User, kind: &str, id: i64) -> laravel::Result<(i64, O
                 }),
             )
         }
+        // No excerpt: a message is end-to-end private, so its text isn't copied into plain-text
+        // reports. Staff read it on The Desk, one at a time and audited, while the report is open.
+        "message" => {
+            let reporter_id = reporter.id;
+            let author = db::query!(
+                "SELECT user_id, NULL::text AS excerpt FROM messages \
+                 WHERE id = {id} AND kind = 'text' AND user_id IS NOT NULL"
+            )
+            .select_one_as::<Row>()
+            .await?;
+            let own = author.as_ref().is_some_and(|row| row.user_id == reporter_id);
+            if !own && !conversation_desk::reportable(id, reporter_id).await? {
+                return Err(laravel::abort(404));
+            }
+            (own, author)
+        }
         _ => return Err(laravel::abort(404)),
     };
 
@@ -296,6 +313,7 @@ pub async fn queue(viewer: &User) -> laravel::Result<Vec<Queued>> {
         urgent: bool,
         excerpt: Option<String>,
         comment_post_id: Option<i64>,
+        message_conversation_id: Option<i64>,
         gone: bool,
         first_reported: String,
         held: bool,
@@ -306,9 +324,12 @@ pub async fn queue(viewer: &User) -> laravel::Result<Vec<Queued>> {
                 g.excerpt, g.first_reported, g.held, \
                 CASE g.target_type WHEN 'comment' THEN (SELECT c.post_id FROM comments c WHERE c.id = g.target_id) END \
                     AS comment_post_id, \
+                CASE g.target_type WHEN 'message' THEN (SELECT m.conversation_id FROM messages m WHERE m.id = g.target_id) END \
+                    AS message_conversation_id, \
                 CASE g.target_type \
                     WHEN 'post' THEN NOT EXISTS (SELECT 1 FROM posts p WHERE p.id = g.target_id) \
                     WHEN 'comment' THEN NOT EXISTS (SELECT 1 FROM comments c WHERE c.id = g.target_id) \
+                    WHEN 'message' THEN NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = g.target_id) \
                     ELSE false END AS gone, \
                 (SELECT string_agg(reason, ',' ORDER BY n DESC, reason) FROM \
                     (SELECT x.reason, count(*) AS n FROM reports x \
@@ -339,6 +360,9 @@ pub async fn queue(viewer: &User) -> laravel::Result<Vec<Queued>> {
                 (_, true) => None,
                 ("post", _) => Some(format!("/p/{}", row.target_id)),
                 ("comment", _) => row.comment_post_id.map(|post| format!("/p/{post}#comments")),
+                ("message", _) => row
+                    .message_conversation_id
+                    .map(|conversation| format!("/desk/conversations/{conversation}")),
                 _ => Some(format!("/@{}", row.handle)),
             };
             Queued {

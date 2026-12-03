@@ -8,6 +8,9 @@
 //!   send shows as seen, and you aren't told if they decline.
 //! - Bodies and group names are encrypted with the app key before they reach the database.
 //! - Live signals carry ids only and go to the people who are members when they're sent.
+//! - A block (track B) works here too: neither fan finds the other to message, a direct
+//!   conversation between them refuses new messages, a request across it is hidden and can't be
+//!   accepted, and in a group neither gets the other's typing, receipts or message signals.
 //!
 //! See docs/23-messages.md.
 
@@ -22,6 +25,8 @@ use laravel::validation::{InvalidInput, invalid};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::actions::blocks::{self, Visibility};
+use crate::actions::notifications::{self, About};
 use crate::actions::posts;
 use crate::events::signals::{Signal, Typing};
 use crate::models::{Conversation, User};
@@ -298,11 +303,15 @@ async fn reachable(handles: &[String], asker: i64) -> laravel::Result<HashMap<St
         handle: String,
     }
 
-    // track B: block filter goes here (leave out anyone who blocked `asker` or whom `asker` blocked)
+    // A block either way hides them like anyone else who can't be messaged. A mute doesn't:
+    // someone looked up by name is someone the asker went looking for.
+    let visibility = Visibility::of(Some(asker)).await?;
+    let hidden = visibility.everywhere();
     let found = db::query!(
         "SELECT id, handle FROM users WHERE handle = ANY(string_to_array({list}, ',')) AND id <> {asker} \
          AND onboarded_at IS NOT NULL AND banned_at IS NULL \
-         AND (suspended_until IS NULL OR suspended_until <= now())"
+         AND (suspended_until IS NULL OR suspended_until <= now()) \
+         AND id <> ALL(string_to_array({hidden}, ',')::bigint[])"
     )
     .select_as::<Found>()
     .await?;
@@ -395,14 +404,46 @@ async fn waiting_on(conversation_id: i64, sender: i64) -> laravel::Result<bool> 
     .unwrap_or(false))
 }
 
-/// Members who hear about a conversation: accepted, and with `requests`, those yet to answer.
-async fn audience(conversation_id: i64, except: i64, requests: bool) -> laravel::Result<Vec<i64>> {
-    // track B: block filter goes here (drop anyone `except` blocked or who blocked them, so the
-    // typing, `message.sent`, `conversation.updated` and group signals skip blocked pairs)
+/// Whether a block stands between `sender` and the other person in a one-to-one conversation.
+async fn blocked_pair(conversation_id: i64, sender: i64) -> laravel::Result<bool> {
+    let other = db::query!(
+        "SELECT user_id FROM conversation_members WHERE conversation_id = {conversation_id} AND user_id <> {sender}"
+    )
+    .scalar::<i64>()
+    .await?;
+
+    Ok(match other {
+        Some(other) => blocks::between(sender, other).await?,
+        None => false,
+    })
+}
+
+/// Who asked `fan` in: the other person in a one-to-one, or whoever invited them to a group.
+async fn requester(conversation_id: i64, fan: i64) -> laravel::Result<Option<i64>> {
     db::query!(
-        "SELECT user_id FROM conversation_members WHERE conversation_id = {conversation_id} \
-         AND user_id <> {except} AND (status = 'active' OR ({requests} AND status = 'request')) \
-         ORDER BY user_id"
+        "SELECT asker FROM ( \
+             SELECT CASE WHEN c.kind = 'direct' THEN ( \
+                        SELECT o.user_id FROM conversation_members o \
+                        WHERE o.conversation_id = c.id AND o.user_id <> {fan} LIMIT 1) \
+                    ELSE m.invited_by END AS asker \
+             FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = {fan} \
+             WHERE c.id = {conversation_id}) found \
+         WHERE asker IS NOT NULL"
+    )
+    .scalar::<i64>()
+    .await
+}
+
+/// Members who hear about a conversation: accepted, and with `requests`, those yet to answer.
+/// Anyone a block stands between and `except` is left out, so typing, `message.sent`,
+/// `conversation.updated` and group signals (and message notifications) skip blocked pairs.
+async fn audience(conversation_id: i64, except: i64, requests: bool) -> laravel::Result<Vec<i64>> {
+    db::query!(
+        "SELECT m.user_id FROM conversation_members m WHERE m.conversation_id = {conversation_id} \
+         AND m.user_id <> {except} AND (m.status = 'active' OR ({requests} AND m.status = 'request')) \
+         AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = {except} AND b.blocked_id = m.user_id) \
+         AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = m.user_id AND b.blocked_id = {except}) \
+         ORDER BY m.user_id"
     )
     .select_as::<i64>()
     .await
@@ -543,8 +584,9 @@ pub async fn create_group(creator: &User, name: &str, handles: &[String]) -> lar
         )
         .update()
         .await?;
-        // track A: notification goes here (added to a group, or a group request)
-        Signal::new("conversation.added", all_of(&joining, &requests), json!({ "conversation_id": id }))
+        let added = all_of(&joining, &requests);
+        notifications::notify_all(&added, creator, About::GroupAdded { conversation_id: id }).await?;
+        Signal::new("conversation.added", added, json!({ "conversation_id": id }))
             .dispatch()
             .await?;
 
@@ -722,7 +764,11 @@ async fn send_clean(
             return Err(InvalidInput::new().with("body", reason).into());
         }
         let waiting = !group && waiting_on(id, sender_id).await?;
-        // track B: block filter goes here (a direct conversation with someone who blocked you)
+        // A block either way closes a direct conversation to new messages, from both sides, as if
+        // it weren't there. Asked under the conversation's lock, after the block's own commit.
+        if !group && blocked_pair(id, sender_id).await? {
+            return Err(laravel::abort(404));
+        }
 
         let message_id = db::query!(
             "INSERT INTO messages (conversation_id, user_id, kind, body, expires_at, created_at, client_id) \
@@ -755,7 +801,8 @@ async fn send_clean(
         .await?;
 
         let recipients = audience(id, sender_id, !group).await?;
-        // track A: notification goes here (a new message, or a new request)
+        // One group per conversation in the bell, never the text (track A).
+        notifications::notify_all(&recipients, sender, About::Message { conversation_id: id }).await?;
         Signal::new(
             "message.sent",
             recipients,
@@ -858,11 +905,14 @@ pub async fn read(conversation: &Conversation, reader: &User, message_id: i64) -
         .update()
         .await?;
         if receipts && upto > now.seen_message_id {
-            // track B: block filter goes here (no read receipts between blocked pairs in a group)
+            // No receipts between a blocked pair in a group, either way.
             let watchers = db::query!(
                 "SELECT m.user_id FROM conversation_members m JOIN users u ON u.id = m.user_id \
                  WHERE m.conversation_id = {id} AND m.user_id <> {reader_id} AND m.status = 'active' \
-                 AND u.read_receipts ORDER BY m.user_id"
+                 AND u.read_receipts \
+                 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = {reader_id} AND b.blocked_id = m.user_id) \
+                 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = m.user_id AND b.blocked_id = {reader_id}) \
+                 ORDER BY m.user_id"
             )
             .select_as::<i64>()
             .await?;
@@ -873,6 +923,10 @@ pub async fn read(conversation: &Conversation, reader: &User, message_id: i64) -
             )
             .dispatch()
             .await?;
+        }
+        // Caught up here, so the bell's line about this conversation is read too (track A).
+        if unread == 0 {
+            notifications::read_conversation(reader_id, id).await?;
         }
         // The reader's other tabs and devices update their unread badge.
         let totals = self::unread(reader_id).await?;
@@ -909,8 +963,13 @@ pub async fn typing(conversation: &Conversation, fan: &User) -> laravel::Result<
 /// Accepts a request: the conversation moves to the inbox, and the others learn it was accepted.
 pub async fn accept(conversation: &Conversation, fan: &User) -> laravel::Result<()> {
     let (id, fan_id, group) = (conversation.id, fan.id, conversation.is_group());
-    // track B: block filter goes here (a request from someone the fan has since blocked, or who
-    // blocked them, can't be accepted: answer 404 as if it were gone)
+    // A request from someone the fan has since blocked, or who blocked them, can't be accepted:
+    // it's hidden from the requests folder, and here it answers 404 as if it were gone.
+    if let Some(from) = requester(id, fan_id).await?
+        && blocks::between(fan_id, from).await?
+    {
+        return Err(laravel::abort(404));
+    }
 
     let result = db::transaction(async |_| {
         lock(id).await?;
@@ -1110,14 +1169,11 @@ pub async fn add_members(conversation: &Conversation, adder: &User, handles: &[S
         }
         add_rows(id, adder_id, &joining, &requests, last).await?;
         recount_members(id).await?;
-        // track A: notification goes here (added to a group, or a group request)
-        Signal::new(
-            "conversation.added",
-            all_of(&joining, &requests),
-            json!({ "conversation_id": id }),
-        )
-        .dispatch()
-        .await?;
+        let added = all_of(&joining, &requests);
+        notifications::notify_all(&added, adder, About::GroupAdded { conversation_id: id }).await?;
+        Signal::new("conversation.added", added, json!({ "conversation_id": id }))
+            .dispatch()
+            .await?;
         let others = audience(id, adder_id, false).await?;
         Signal::new("conversation.updated", others, json!({ "conversation_id": id }))
             .dispatch()
@@ -1336,10 +1392,17 @@ pub async fn unread(fan_id: i64) -> laravel::Result<Unread> {
         requests: i64,
     }
 
+    // A request from someone blocked either way isn't listed (see `list`), so it isn't counted.
     let row = db::query!(
-        "SELECT coalesce(sum(unread_count) FILTER (WHERE status = 'active'), 0)::bigint AS inbox, \
-                count(*) FILTER (WHERE status = 'request') AS requests \
-         FROM conversation_members WHERE user_id = {fan_id} AND unread_count > 0 AND status IN ('active', 'request')"
+        "SELECT coalesce(sum(m.unread_count) FILTER (WHERE m.status = 'active'), 0)::bigint AS inbox, \
+                count(*) FILTER (WHERE m.status = 'request' AND NOT EXISTS ( \
+                    SELECT 1 FROM conversation_members o JOIN conversations c ON c.id = o.conversation_id \
+                    JOIN blocks b ON (b.blocker_id = {fan_id} AND b.blocked_id = o.user_id) \
+                                  OR (b.blocker_id = o.user_id AND b.blocked_id = {fan_id}) \
+                    WHERE o.conversation_id = m.conversation_id AND o.user_id <> {fan_id} \
+                    AND (c.kind = 'direct' OR o.user_id = m.invited_by))) AS requests \
+         FROM conversation_members m \
+         WHERE m.user_id = {fan_id} AND m.unread_count > 0 AND m.status IN ('active', 'request')"
     )
     .select_as::<Row>()
     .await?
@@ -1465,8 +1528,11 @@ pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::R
     // The newest message each person may see: after they joined, not yet disappeared, not from a
     // banned author, and no newer than their own place in the list (an invitation to a group stays
     // the invitation until it's accepted).
-    // track B: block filter goes here (with `requests`, hide requests whose sender the fan blocked
-    // or who blocked the fan; they stay in the table so unblocking brings them back)
+    // With `requests`, a request from someone a block stands between and the fan is hidden: the
+    // other person in a one-to-one, whoever invited them to a group. The row stays, so unblocking
+    // brings it back.
+    let visibility = Visibility::of(Some(fan_id)).await?;
+    let hidden = visibility.everywhere();
     let mut rows = db::query!(
         "SELECT c.id, c.kind, c.name, c.members_count, c.disappear_after, m.unread_count, m.activity_id, \
                 l.id AS last_id, l.user_id AS last_author, l.kind AS last_kind, l.body AS last_body, \
@@ -1479,6 +1545,10 @@ pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::R
                  SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL)) \
              ORDER BY msg.id DESC LIMIT 1) l ON true \
          WHERE m.user_id = {fan_id} AND m.status = {status} AND m.activity_id < {before} \
+         AND (NOT {requests} OR NOT EXISTS (SELECT 1 FROM conversation_members o \
+             WHERE o.conversation_id = c.id AND o.user_id <> {fan_id} \
+             AND (c.kind = 'direct' OR o.user_id = m.invited_by) \
+             AND o.user_id = ANY(string_to_array({hidden}, ',')::bigint[]))) \
          ORDER BY m.activity_id DESC, m.conversation_id DESC LIMIT {LIST_PAGE} + 1"
     )
     .select_as::<Row>()
@@ -1848,8 +1918,9 @@ pub async fn sweep() -> laravel::Result<u64> {
         let touched = db::transaction(async |_| {
             let touched = db::query!(
                 "WITH gone AS (DELETE FROM messages WHERE id IN ( \
-                     SELECT id FROM messages WHERE expires_at <= now() ORDER BY expires_at LIMIT 1000 \
-                     FOR UPDATE SKIP LOCKED) RETURNING conversation_id) \
+                     SELECT id FROM messages WHERE expires_at <= now() \
+                     AND NOT EXISTS (SELECT 1 FROM reported_messages r WHERE r.message_id = messages.id) \
+                     ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED) RETURNING conversation_id) \
                  SELECT conversation_id FROM gone"
             )
             .select_as::<i64>()
@@ -1908,12 +1979,15 @@ pub async fn sweep() -> laravel::Result<u64> {
 
 /// People `fan` follows who may be messaged, most recently followed first, for the composer.
 pub async fn contacts(fan_id: i64) -> laravel::Result<Vec<Person>> {
-    // track B: block filter goes here
+    // Blocking ends a follow, so this is a second fence: nobody a block stands between, either way.
+    let visibility = Visibility::of(Some(fan_id)).await?;
+    let hidden = visibility.everywhere();
     let rows = db::query!(
         "SELECT u.id, u.name, u.handle, u.avatar_path, u.verified_at IS NOT NULL AS verified \
          FROM follows f JOIN users u ON u.id = f.followee_id \
          WHERE f.follower_id = {fan_id} AND u.onboarded_at IS NOT NULL AND u.banned_at IS NULL \
          AND (u.suspended_until IS NULL OR u.suspended_until <= now()) \
+         AND u.id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
          ORDER BY f.created_at DESC, u.id LIMIT 60"
     )
     .select_as::<PersonRow>()

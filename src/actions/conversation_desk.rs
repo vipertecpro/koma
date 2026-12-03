@@ -261,15 +261,13 @@ pub async fn read_reported(
     request: &Request,
 ) -> laravel::Result<serde_json::Value> {
     let message_id = message.id;
-    // Reported, and not yet due to disappear: once its time is up it's gone for everyone, staff
-    // included, even if the sweep hasn't deleted it yet.
-    let reported = db::query!(
-        "SELECT EXISTS (SELECT 1 FROM reported_messages r JOIN messages msg ON msg.id = r.message_id \
-         WHERE r.message_id = {message_id} AND (msg.expires_at IS NULL OR msg.expires_at > now()))"
-    )
-    .scalar::<bool>()
-    .await?
-    .unwrap_or(false);
+    // Reported, with a report still open: the view counts only those. A disappearing message
+    // someone reported waits past its time (the sweep skips it) so staff can read it before
+    // deciding; once decided it's private again and the next sweep deletes it.
+    let reported = db::query!("SELECT EXISTS (SELECT 1 FROM reported_messages WHERE message_id = {message_id})")
+        .scalar::<bool>()
+        .await?
+        .unwrap_or(false);
     if message.conversation_id != conversation.id || message.kind != "text" || !reported {
         return Err(laravel::abort(404));
     }
@@ -293,8 +291,8 @@ pub async fn read_reported(
     Ok(json!({ "id": message_id, "body": body }))
 }
 
-/// Interface for track B's reports: whether `reporter` may report `message_id`, meaning they can
-/// read it (they're an accepted member who joined before it was sent) and it isn't their own.
+/// Whether `reporter` may report `message_id` (see `reports::file`), meaning they can read it
+/// (they're an accepted member who joined before it was sent) and it isn't their own.
 pub async fn reportable(message_id: i64, reporter: i64) -> laravel::Result<bool> {
     Ok(db::query!(
         "SELECT EXISTS (SELECT 1 FROM messages msg JOIN conversation_members m \

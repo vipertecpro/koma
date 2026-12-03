@@ -1,4 +1,5 @@
 import { Avatar } from './Brand';
+import { Icon } from './Icon';
 
 /** A message as the website and the app receive it. Events carry a ready-made description. */
 export interface ChatMessage {
@@ -65,12 +66,15 @@ export function ChatThread({
     seen,
     group,
     typing,
+    onReport,
 }: {
     messages: ChatMessage[];
     people: ChatPerson[];
     seen: ChatSeen[];
     group: boolean;
     typing: string[];
+    /** Offers a flag beside each message from someone else, which the page answers with its report sheet. */
+    onReport?: (message: ChatMessage) => void;
 }) {
     const byId = new Map(people.map((person) => [person.id, person]));
     const lastMine = [...messages].reverse().find((message) => message.by_me && message.kind === 'text');
@@ -139,6 +143,17 @@ export function ChatThread({
                                     </span>
                                 ) : null}
                             </p>
+                            {onReport && !message.by_me && message.author_id !== null ? (
+                                <button
+                                    type="button"
+                                    className="k-chat__report"
+                                    onClick={() => onReport(message)}
+                                    aria-label={`Report this message${author ? ` from ${author.name}` : ''}`}
+                                    title="Report"
+                                >
+                                    <Icon name="flag" size={14} />
+                                </button>
+                            ) : null}
                         </div>
                         {message === lastMine && seenBy > 0 ? (
                             <span className="k-chat__note">{group ? `Seen by ${seenBy}` : 'Seen'}</span>

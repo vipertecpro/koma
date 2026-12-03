@@ -2452,6 +2452,42 @@ a:focus-visible > .k-portrait img {
 .k-chat__row[data-mine] {
     justify-content: flex-end;
 }
+/* A flag beside someone else's message. With a mouse it shows on hover or focus, so a busy thread
+   isn't a column of flags; on touch screens it's always there, since there's no hover. */
+.k-chat__report {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    align-self: center;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--k-text-3);
+    cursor: pointer;
+    transition:
+        background var(--k-fast) var(--k-ease),
+        color var(--k-fast) var(--k-ease),
+        opacity var(--k-fast) var(--k-ease);
+}
+.k-chat__report:hover {
+    background: var(--k-danger-soft);
+    color: var(--k-danger);
+}
+.k-chat__report:focus-visible {
+    outline: none;
+    box-shadow: var(--k-focus);
+}
+@media (hover: hover) and (pointer: fine) {
+    .k-chat__report {
+        opacity: 0;
+    }
+    .k-chat__row:hover .k-chat__report,
+    .k-chat__report:focus-visible {
+        opacity: 1;
+    }
+}
 .k-chat__note {
     align-self: flex-end;
     margin: 2px 6px 0;

@@ -786,24 +786,18 @@ async fn the_app_starts_reads_and_answers_conversations_with_its_token(app: Appl
         .assert_json_path("contacts.0.handle", ren.handle.as_str());
 }
 
-async fn report(message_id: i64) {
-    // Stands in for track B's reports until they exist. A view's definition can't take a bound
-    // parameter, so it reads from a small table instead.
-    db::query!("CREATE TABLE IF NOT EXISTS test_reports (message_id bigint PRIMARY KEY)")
-        .statement()
+/// The recipient reports a message the way the report sheet does.
+async fn report(app: &Application, reporter: &User, message: i64) {
+    let id = message.to_string();
+    app.post("/reports")
+        .acting_as(reporter)
+        .form([
+            ("target_type", "message"),
+            ("target_id", id.as_str()),
+            ("reason", "harassment"),
+        ])
         .await
-        .unwrap();
-    db::query!(
-        "CREATE OR REPLACE VIEW reported_messages AS \
-         SELECT message_id, now() AS first_reported_at, 2::bigint AS reports_count FROM test_reports"
-    )
-    .statement()
-    .await
-    .unwrap();
-    db::query!("INSERT INTO test_reports (message_id) VALUES ({message_id})")
-        .insert()
-        .await
-        .unwrap();
+        .assert_redirect();
 }
 
 #[laravel::test]
@@ -868,13 +862,13 @@ async fn the_desk_shows_who_talked_and_never_what(app: Application) {
     let reveal = format!("/desk/conversations/{conversation}/reported/{message}");
     app.post(&reveal).acting_as(&moderator).await.assert_not_found();
 
-    report(message).await;
+    report(&app, &aki, message).await;
     app.get(format!("/desk/conversations/{conversation}"))
         .acting_as(&moderator)
         .await
         .assert_inertia()
         .has_count("detail.reported", 1)
-        .equals("detail.reported.0.reports_count", 2);
+        .equals("detail.reported.0.reports_count", 1);
     app.post(&reveal).acting_as(&helper).await.assert_forbidden();
     app.post(&reveal)
         .acting_as(&moderator)
@@ -1179,4 +1173,356 @@ async fn a_banned_authors_messages_leave_previews_and_counts(app: Application) {
         .await
         .assert_ok();
     assert_eq!(unread_of(conversation, &aki).await, 0);
+}
+
+async fn block(app: &Application, me: &User, them: &User) {
+    app.post(format!("/@{}/block", them.handle))
+        .acting_as(me)
+        .await
+        .assert_redirect();
+}
+
+/// The fan's notifications, as the app reads them.
+async fn notices(app: &Application, user: &User) -> serde_json::Value {
+    app.get("/api/v1/notifications")
+        .token(app::actions::tokens::issue(user, "phone").await.unwrap())
+        .await
+        .assert_ok()
+        .json()
+}
+
+async fn notices_unread(user: &User) -> i64 {
+    app::actions::notifications::unread(user.id).await.unwrap()
+}
+
+#[laravel::test]
+async fn a_block_closes_a_direct_conversation_both_ways(app: Application) {
+    let aki = fan().await;
+    let ren = fan().await;
+    follow(&aki, &ren).await;
+    follow(&ren, &aki).await;
+    let conversation = direct(&app, &ren, &aki, "Hi").await;
+    let aki_token = app::actions::tokens::issue(&aki, "phone").await.unwrap();
+    let ren_token = app::actions::tokens::issue(&ren, "phone").await.unwrap();
+    app.get("/api/v1/contacts")
+        .token(&aki_token)
+        .await
+        .assert_json_path("contacts.0.handle", ren.handle.as_str());
+
+    block(&app, &aki, &ren).await;
+    let broadcasts = broadcast::fake();
+
+    // Neither can write in it, start another, or find the other among their contacts.
+    for (from, to, token) in [(&ren, &aki, &ren_token), (&aki, &ren, &aki_token)] {
+        app.post(format!("/messages/{conversation}/messages"))
+            .acting_as(from)
+            .form([("body", "Still there?")])
+            .await
+            .assert_not_found();
+        app.post(format!("/api/v1/conversations/{conversation}/messages"))
+            .token(token)
+            .json(json!({ "body": "Still there?" }))
+            .await
+            .assert_not_found();
+        app.post("/messages")
+            .acting_as(from)
+            .form([("to", to.handle.as_str()), ("body", "Hello")])
+            .await
+            .assert_invalid_messages(&[("to", "You can't message that person.")]);
+        app.get("/api/v1/contacts")
+            .token(token)
+            .await
+            .assert_json_count_at("contacts", 0);
+    }
+    // Typing reaches nobody, and nothing was sent.
+    app.post(format!("/messages/{conversation}/typing"))
+        .acting_as(&ren)
+        .await
+        .assert_no_content();
+    assert!(broadcasts.broadcast_named("conversation.typing").is_empty());
+    assert!(broadcasts.broadcast_named("message.sent").is_empty());
+    let count = db::query!("SELECT count(*) FROM messages WHERE conversation_id = {conversation}")
+        .scalar::<i64>()
+        .await
+        .unwrap();
+    assert_eq!(count, Some(1));
+}
+
+#[laravel::test]
+async fn a_request_from_someone_blocked_is_hidden_and_cannot_be_accepted(app: Application) {
+    let aki = fan().await;
+    let kai = fan().await;
+    let conversation = direct(&app, &kai, &aki, "Hi! Loved your post.").await;
+    assert_eq!(status(conversation, &aki).await, "request");
+    assert_eq!(messages::unread(aki.id).await.unwrap().requests, 1);
+
+    block(&app, &aki, &kai).await;
+
+    app.get("/messages?folder=requests")
+        .acting_as(&aki)
+        .await
+        .assert_inertia()
+        .has_count("list.conversations", 0)
+        .equals("messages_unread.requests", 0);
+    let token = app::actions::tokens::issue(&aki, "phone").await.unwrap();
+    app.get("/api/v1/conversations?folder=requests")
+        .token(&token)
+        .await
+        .assert_json_count_at("conversations", 0);
+    app.post(format!("/messages/{conversation}/acceptance"))
+        .acting_as(&aki)
+        .await
+        .assert_not_found();
+    app.post(format!("/api/v1/conversations/{conversation}/acceptance"))
+        .token(&token)
+        .await
+        .assert_not_found();
+    assert_eq!(status(conversation, &aki).await, "request");
+}
+
+#[laravel::test]
+async fn in_a_group_a_block_stops_signals_and_notifications_between_the_two(app: Application) {
+    let admin = fan().await;
+    let aki = fan().await;
+    let ren = fan().await;
+    for person in [&aki, &ren] {
+        follow(person, &admin).await;
+    }
+    let conversation = group(&app, &admin, "Rewatch club", &[&aki, &ren]).await;
+    block(&app, &aki, &ren).await;
+    let broadcasts = broadcast::fake();
+
+    // A group stays open to both; only what passes between them stops.
+    say(&app, &ren, conversation, "Friday at eight?").await;
+    let sent = broadcasts.broadcast_named("message.sent");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].channels, [format!("private-users.{}", admin.id)]);
+    app.post(format!("/messages/{conversation}/typing"))
+        .acting_as(&aki)
+        .await
+        .assert_no_content();
+    let typing = broadcasts.broadcast_named("conversation.typing");
+    assert_eq!(typing[0].channels, [format!("private-users.{}", admin.id)]);
+
+    let (aki_id, ren_id) = (aki.id, ren.id);
+    let told =
+        db::query!("SELECT count(*) FROM notifications WHERE kind = 'message' AND user_id IN ({aki_id}, {ren_id})")
+            .scalar::<i64>()
+            .await
+            .unwrap();
+    assert_eq!(told, Some(0));
+    assert_eq!(
+        notices(&app, &admin).await["notifications"][0]["summary"],
+        format!("{} wrote in a group chat", ren.name)
+    );
+}
+
+#[laravel::test]
+async fn messages_and_group_invitations_notify_once_per_conversation(app: Application) {
+    let aki = fan().await;
+    let ren = fan().await;
+    let kai = fan().await;
+    follow(&aki, &ren).await;
+
+    let conversation = direct(&app, &ren, &aki, "One").await;
+    say(&app, &ren, conversation, "Two").await;
+    let request = direct(&app, &kai, &aki, "Hi! Loved your post.").await;
+    let list = notices(&app, &aki).await;
+    assert_eq!(list["notifications"].as_array().unwrap().len(), 2);
+    assert_eq!(list["notifications"][0]["kind"], "message");
+    assert_eq!(
+        list["notifications"][0]["summary"],
+        format!("{} wants to message you", kai.name)
+    );
+    assert_eq!(list["notifications"][0]["url"], format!("/messages/{request}"));
+    assert_eq!(
+        list["notifications"][0]["conversation"],
+        json!({ "id": request, "group": false, "request": true })
+    );
+    assert_eq!(
+        list["notifications"][1]["summary"],
+        format!("{} sent you a message", ren.name)
+    );
+    assert_eq!(list["notifications"][1]["others"], 0);
+    // Nobody's words leave the conversation, and the sender hears nothing of their own.
+    assert_eq!(list["notifications"][1]["excerpt"], json!(null));
+    assert!(!list.to_string().contains("One") && !list.to_string().contains("Two"));
+    let ren_id = ren.id;
+    let own = db::query!("SELECT count(*) FROM notifications WHERE user_id = {ren_id} AND kind = 'message'")
+        .scalar::<i64>()
+        .await
+        .unwrap();
+    assert_eq!(own, Some(0));
+
+    // Reading the conversation reads its notification too.
+    app.post(format!("/messages/{conversation}/read"))
+        .acting_as(&aki)
+        .json(json!({ "message_id": i64::MAX }))
+        .await
+        .assert_ok();
+    assert_eq!(notices_unread(&aki).await, 1);
+
+    // A group: a follower is added, anyone else invited; a fan who muted messages hears nothing.
+    let admin = fan().await;
+    let mio = fan().await;
+    follow(&aki, &admin).await;
+    app.put("/settings/notifications")
+        .acting_as(&mio)
+        .json(json!({ "kind": "message", "enabled": false }))
+        .await
+        .assert_ok();
+    let club = group(&app, &admin, "Rewatch club", &[&aki, &mio]).await;
+    assert_eq!(
+        notices(&app, &aki).await["notifications"][0]["summary"],
+        format!("{} added you to a group chat", admin.name)
+    );
+    let mios = notices(&app, &mio).await;
+    assert_eq!(mios["notifications"][0]["kind"], "group_added");
+    assert_eq!(
+        mios["notifications"][0]["summary"],
+        format!("{} invited you to a group chat", admin.name)
+    );
+    app.post(format!("/messages/{club}/members"))
+        .acting_as(&admin)
+        .json(json!({ "handles": [ren.handle] }))
+        .await
+        .assert_redirect();
+    assert_eq!(notices(&app, &ren).await["notifications"][0]["kind"], "group_added");
+
+    say(&app, &admin, club, "Friday at eight?").await;
+    assert_eq!(
+        notices(&app, &aki).await["notifications"][0]["summary"],
+        format!("{} wrote in a group chat", admin.name)
+    );
+    let mio_id = mio.id;
+    let muted = db::query!("SELECT count(*) FROM notifications WHERE user_id = {mio_id} AND kind = 'message'")
+        .scalar::<i64>()
+        .await
+        .unwrap();
+    assert_eq!(muted, Some(0));
+
+    // Removed from the group, its notifications go with it.
+    app.delete(format!("/messages/{club}/members/{}", aki.handle))
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+    let after = notices(&app, &aki).await;
+    assert!(
+        after["notifications"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|notice| notice["conversation"]["id"] != club)
+    );
+}
+
+#[laravel::test]
+async fn a_member_reports_a_message_and_staff_decide_it(app: Application) {
+    let aki = fan().await;
+    let ren = fan().await;
+    let kai = fan().await;
+    follow(&aki, &ren).await;
+    let conversation = direct(&app, &ren, &aki, "Before the timer").await;
+    app.put(format!("/messages/{conversation}/settings"))
+        .acting_as(&aki)
+        .form([("disappearing", "day")])
+        .await
+        .assert_redirect();
+    say(&app, &ren, conversation, "Something nasty").await;
+    let message = latest_message(conversation).await;
+    let id = message.to_string();
+    let form = [
+        ("target_type", "message"),
+        ("target_id", id.as_str()),
+        ("reason", "harassment"),
+    ];
+
+    // A guest, its author, and someone outside the conversation can't report it.
+    app.post("/reports").form(form).await.assert_redirect_to("/login");
+    app.post("/reports")
+        .acting_as(&ren)
+        .form(form)
+        .await
+        .assert_invalid(&["target_id"]);
+    app.post("/reports").acting_as(&kai).form(form).await.assert_not_found();
+    app.post("/api/v1/reports")
+        .token(app::actions::tokens::issue(&kai, "phone").await.unwrap())
+        .json(json!({ "target_type": "message", "target_id": message, "reason": "harassment" }))
+        .await
+        .assert_not_found();
+
+    report(&app, &aki, message).await;
+    report(&app, &aki, message).await;
+    #[derive(db::FromRow)]
+    struct Row {
+        target_user_id: i64,
+        excerpt: Option<String>,
+    }
+    let rows = db::query!("SELECT target_user_id, excerpt FROM reports WHERE target_type = 'message'")
+        .select_as::<Row>()
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1, "a second report from the same fan is the same report");
+    assert_eq!(rows[0].target_user_id, ren.id);
+    assert_eq!(rows[0].excerpt, None, "a message's text is never copied into a report");
+
+    // Its time runs out while the report waits: the sweep keeps it for staff.
+    db::query!("UPDATE messages SET expires_at = now() - interval '1 second' WHERE id = {message}")
+        .update()
+        .await
+        .unwrap();
+    assert_eq!(messages::sweep().await.unwrap(), 0);
+    let kept = db::query!("SELECT count(*) FROM messages WHERE id = {message}")
+        .scalar::<i64>()
+        .await
+        .unwrap();
+    assert_eq!(kept, Some(1));
+    let moderator = fan().await;
+    support::grant(&moderator, "moderator").await;
+    let reveal = format!("/desk/conversations/{conversation}/reported/{message}");
+    app.post(&reveal)
+        .acting_as(&moderator)
+        .await
+        .assert_ok()
+        .assert_json_path("body", "Something nasty");
+
+    let case = format!("/desk/proofs/message/{message}");
+    app.get(&case).acting_as(&aki).await.assert_not_found();
+    app.get(&case)
+        .acting_as(&moderator)
+        .await
+        .assert_inertia()
+        .equals("case.target_type", "message")
+        .equals("case.person.handle", ren.handle.as_str())
+        .equals("case.content", json!(null))
+        .equals("case.link", format!("/desk/conversations/{conversation}"))
+        .equals("case.gone", false)
+        .has_count("case.reports", 1);
+    app.get("/desk/proofs")
+        .acting_as(&moderator)
+        .await
+        .assert_inertia()
+        .equals("queue.0.target_type", "message")
+        .equals("queue.0.link", format!("/desk/conversations/{conversation}"));
+    app.post(format!("{case}/decision"))
+        .acting_as(&moderator)
+        .form([("outcome", "removed"), ("reason", "Harassment")])
+        .await
+        .assert_invalid(&["outcome"]);
+    app.post(format!("{case}/decision"))
+        .acting_as(&moderator)
+        .form([("outcome", "warned"), ("reason", "Harassment")])
+        .await
+        .assert_redirect();
+
+    // Decided: private again, and gone at the next sweep.
+    app.post(&reveal).acting_as(&moderator).await.assert_not_found();
+    assert_eq!(messages::sweep().await.unwrap(), 1);
+    let token = app::actions::tokens::issue(&aki, "phone").await.unwrap();
+    app.get("/api/v1/me/reports")
+        .token(&token)
+        .await
+        .assert_json_path("data.0.target_type", "message")
+        .assert_json_path("data.0.about", ren.handle.as_str())
+        .assert_json_path("data.0.outcome", "action");
 }

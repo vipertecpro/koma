@@ -12,6 +12,7 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 
 use crate::actions::posts::Author;
+use crate::events::signals::Signal;
 use crate::models::User;
 
 pub const PAGE: i64 = 20;
@@ -19,7 +20,16 @@ pub const PAGE: i64 = 20;
 /// costs the same as everyone else.
 pub const MAX_UNREAD: i64 = 100;
 /// What a fan can turn off in Settings. The database checks the same list.
-pub const KINDS: [&str; 6] = ["follow", "reaction", "comment", "reply", "mention", "oshi_birthday"];
+pub const KINDS: [&str; 8] = [
+    "follow",
+    "reaction",
+    "comment",
+    "reply",
+    "mention",
+    "oshi_birthday",
+    "message",
+    "group_added",
+];
 
 /// What happened. The kind and its subject travel together, so a caller can't pair a reaction
 /// with a follow's subject.
@@ -39,6 +49,11 @@ pub enum About {
     PostMention { post_id: i64 },
     /// The recipient was mentioned in a comment.
     CommentMention { post_id: i64, comment_id: i64 },
+    /// A message, or a request, in a conversation the recipient is in (track D). One group per
+    /// conversation; it never carries the text.
+    Message { conversation_id: i64 },
+    /// The recipient was added or invited to a group (track D).
+    GroupAdded { conversation_id: i64 },
 }
 
 impl About {
@@ -49,6 +64,8 @@ impl About {
             About::Comment { .. } => "comment",
             About::Reply { .. } => "reply",
             About::PostMention { .. } | About::CommentMention { .. } => "mention",
+            About::Message { .. } => "message",
+            About::GroupAdded { .. } => "group_added",
         }
     }
 
@@ -62,13 +79,15 @@ impl About {
             About::Reply { thread_id, .. } => format!("reply:{thread_id}"),
             About::PostMention { post_id } => format!("mention:post:{post_id}"),
             About::CommentMention { comment_id, .. } => format!("mention:comment:{comment_id}"),
+            About::Message { conversation_id } => format!("message:{conversation_id}"),
+            About::GroupAdded { conversation_id } => format!("group_added:{conversation_id}"),
         }
     }
 
     /// The post and comment the group is about.
     fn subject(self) -> (Option<i64>, Option<i64>) {
         match self {
-            About::Follow => (None, None),
+            About::Follow | About::Message { .. } | About::GroupAdded { .. } => (None, None),
             About::PostReaction { post_id } | About::Comment { post_id } | About::PostMention { post_id } => {
                 (Some(post_id), None)
             }
@@ -76,6 +95,14 @@ impl About {
                 (Some(post_id), Some(comment_id))
             }
             About::Reply { post_id, thread_id } => (Some(post_id), Some(thread_id)),
+        }
+    }
+
+    /// The conversation the group is about, for messages.
+    fn conversation(self) -> Option<i64> {
+        match self {
+            About::Message { conversation_id } | About::GroupAdded { conversation_id } => Some(conversation_id),
+            _ => None,
         }
     }
 }
@@ -86,46 +113,78 @@ impl About {
 ///
 /// Nobody hears about their own doing. A fan who already appears in the unread group changes
 /// nothing, so taking a reaction back and giving it again can't push a group to the top over and
-/// over. A kind the recipient turned off is never stored.
+/// over. A kind the recipient turned off is never stored, and neither is anything from a fan the
+/// recipient muted or a block stands between (track B).
 pub async fn notify(recipient_id: i64, actor: &User, about: About) -> laravel::Result<()> {
-    if recipient_id == actor.id {
+    notify_all(&[recipient_id], actor, about).await
+}
+
+/// `notify` for several recipients in one statement, such as everyone in a group a message
+/// reaches. Recipients are taken in id order, so two writers locking the same groups never
+/// deadlock.
+pub async fn notify_all(recipients: &[i64], actor: &User, about: About) -> laravel::Result<()> {
+    let recipients: Vec<i64> = recipients.iter().copied().filter(|id| *id != actor.id).collect();
+    if recipients.is_empty() {
         return Ok(());
     }
 
+    let list = recipients.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
     let (actor_id, kind, key) = (actor.id, about.kind(), about.group_key());
     let (post_id, comment_id) = about.subject();
+    let conversation_id = about.conversation();
 
-    // One statement settles it: open the group or move it to the top, unless this fan is already
-    // in it or the kind is muted. The partial unique index means two events at once share a group.
-    let group = db::query!(
-        "WITH known AS ( \
-           SELECT 1 FROM notifications n JOIN notification_actors a ON a.notification_id = n.id \
-           WHERE n.user_id = {recipient_id} AND n.group_key = {key} AND n.read_at IS NULL AND a.actor_id = {actor_id}) \
-         INSERT INTO notifications (user_id, kind, group_key, post_id, comment_id, created_at, updated_at) \
-         SELECT {recipient_id}, {kind}, {key}, {post_id}, {comment_id}, now(), now() \
-         WHERE NOT EXISTS (SELECT 1 FROM known) \
-           AND NOT EXISTS (SELECT 1 FROM notification_mutes m WHERE m.user_id = {recipient_id} AND m.kind = {kind}) \
-         ON CONFLICT (user_id, group_key) WHERE read_at IS NULL \
-         DO UPDATE SET seq = nextval('notifications_seq'), updated_at = now() \
-         RETURNING id" // track B: skip when the recipient has blocked or muted the actor (one more NOT EXISTS).
+    // One statement settles it for everyone: open each group or move it to the top, unless this
+    // fan is already in it, the kind is off, or the recipient blocked, was blocked by or muted the
+    // actor. The partial unique index means two events at once share a group. The wall clock, not
+    // the transaction's, orders who joined last even when several join inside one transaction.
+    let told = db::query!(
+        "WITH targets AS ( \
+           SELECT t.user_id FROM unnest(string_to_array({list}, ',')::bigint[]) AS t(user_id) \
+           WHERE NOT EXISTS (SELECT 1 FROM notifications n JOIN notification_actors a ON a.notification_id = n.id \
+                             WHERE n.user_id = t.user_id AND n.group_key = {key} AND n.read_at IS NULL \
+                               AND a.actor_id = {actor_id}) \
+             AND NOT EXISTS (SELECT 1 FROM notification_mutes m WHERE m.user_id = t.user_id AND m.kind = {kind}) \
+             AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = t.user_id AND b.blocked_id = {actor_id}) \
+             AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = {actor_id} AND b.blocked_id = t.user_id) \
+             AND NOT EXISTS (SELECT 1 FROM mutes m WHERE m.muter_id = t.user_id AND m.muted_id = {actor_id}) \
+           ORDER BY t.user_id), \
+         grouped AS ( \
+           INSERT INTO notifications (user_id, kind, group_key, post_id, comment_id, conversation_id, created_at, updated_at) \
+           SELECT user_id, {kind}, {key}, {post_id}, {comment_id}, {conversation_id}, now(), now() FROM targets \
+           ON CONFLICT (user_id, group_key) WHERE read_at IS NULL \
+           DO UPDATE SET seq = nextval('notifications_seq'), updated_at = now() \
+           RETURNING id, user_id), \
+         joined AS ( \
+           INSERT INTO notification_actors (notification_id, actor_id, created_at) \
+           SELECT id, {actor_id}, clock_timestamp() FROM grouped \
+           ON CONFLICT (notification_id, actor_id) DO NOTHING) \
+         SELECT user_id FROM grouped ORDER BY user_id"
     )
-    .scalar::<i64>()
+    .select_as::<i64>()
     .await?;
 
-    if let Some(id) = group {
-        // The wall clock, not the transaction's: it orders who joined last even when several
-        // fans join inside one long transaction.
-        db::query!(
-            "INSERT INTO notification_actors (notification_id, actor_id, created_at) \
-             VALUES ({id}, {actor_id}, clock_timestamp()) ON CONFLICT (notification_id, actor_id) DO NOTHING"
-        )
-        .statement()
-        .await?;
-        // track D: tell the recipient's private channel that their unread count changed. Phone
-        // push (Firebase) waits for the owner's decision.
-    }
+    ring(told).await
+}
 
-    Ok(())
+/// Track D: the bell on these fans' open pages asks for its count again. It carries nothing, and
+/// it's best-effort: once the write has committed, a signal that can't be queued is logged rather
+/// than failing a follow or a reaction that already happened. Phone push (Firebase) waits for the
+/// owner's decision.
+async fn ring(fans: Vec<i64>) -> laravel::Result<()> {
+    if fans.is_empty() {
+        return Ok(());
+    }
+    db::after_commit(async move || {
+        if let Err(error) = Signal::new("notifications.changed", fans.clone(), serde_json::json!({}))
+            .dispatch()
+            .await
+        {
+            tracing::warn!("The bell's signal wasn't sent: {error}");
+        }
+
+        Ok(())
+    })
+    .await
 }
 
 /// Tells every fan whose 推し was born today (in Japan, with 29 February kept on the 28th in
@@ -172,8 +231,18 @@ pub struct Notification {
     pub post_id: Option<i64>,
     pub comment_id: Option<i64>,
     pub character: Option<CharacterLink>,
+    /// Track D: the conversation a message or group notification is about. Never its name or text.
+    pub conversation: Option<ConversationLink>,
     /// Where the website opens it.
     pub url: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ConversationLink {
+    pub id: i64,
+    pub group: bool,
+    /// The recipient hasn't accepted yet: a message request, or an invitation to a group.
+    pub request: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -208,35 +277,48 @@ struct Row {
     character_slug: Option<String>,
     character_name: Option<String>,
     character_image: Option<String>,
+    conversation_id: Option<i64>,
+    conversation_kind: Option<String>,
+    member_status: Option<String>,
 }
 
 /// A page of the fan's notifications, the latest activity first. Groups whose post or comment
-/// staff removed, or whose every fan was banned, are skipped before the LIMIT.
+/// staff removed, whose every fan was banned, blocked either way or muted (track B), or whose
+/// conversation the fan has left, are skipped before the LIMIT.
 pub async fn page(fan: &User, before: Option<i64>) -> laravel::Result<Notifications> {
     let (user_id, before, limit) = (fan.id, before.unwrap_or(i64::MAX), PAGE + 1);
     let rows = db::query!(
         "SELECT n.id, n.kind, n.seq, n.read_at IS NOT NULL AS read, n.updated_at AS at, n.post_id, n.comment_id, \
            (SELECT count(*) FROM notification_actors a JOIN users u ON u.id = a.actor_id \
-            WHERE a.notification_id = n.id AND u.banned_at IS NULL) AS actors, \
+            WHERE a.notification_id = n.id AND u.banned_at IS NULL \
+              AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = {user_id} AND b.blocked_id = a.actor_id) \
+              AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = a.actor_id AND b.blocked_id = {user_id}) \
+              AND NOT EXISTS (SELECT 1 FROM mutes m WHERE m.muter_id = {user_id} AND m.muted_id = a.actor_id)) AS actors, \
            actor.name AS actor_name, actor.handle AS actor_handle, actor.avatar_path AS actor_avatar, \
            actor.verified AS actor_verified, \
            CASE WHEN n.kind = 'mention' THEN NULL \
                 WHEN n.comment_id IS NOT NULL THEN (SELECT left(c.body, 140) FROM comments c WHERE c.id = n.comment_id) \
                 ELSE (SELECT left(p.body, 140) FROM posts p WHERE p.id = n.post_id) END AS excerpt, \
-           ch.slug AS character_slug, ch.name AS character_name, ch.image_url AS character_image \
+           ch.slug AS character_slug, ch.name AS character_name, ch.image_url AS character_image, \
+           n.conversation_id, cv.kind AS conversation_kind, cm.status AS member_status \
          FROM notifications n \
          LEFT JOIN LATERAL ( \
            SELECT u.name, u.handle, u.avatar_path, u.verified_at IS NOT NULL AS verified \
            FROM notification_actors a JOIN users u ON u.id = a.actor_id \
            WHERE a.notification_id = n.id AND u.banned_at IS NULL \
+             AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = {user_id} AND b.blocked_id = a.actor_id) \
+             AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = a.actor_id AND b.blocked_id = {user_id}) \
+             AND NOT EXISTS (SELECT 1 FROM mutes m WHERE m.muter_id = {user_id} AND m.muted_id = a.actor_id) \
            ORDER BY a.created_at DESC LIMIT 1) actor ON true \
          LEFT JOIN characters ch ON ch.id = n.character_id \
+         LEFT JOIN conversations cv ON cv.id = n.conversation_id \
+         LEFT JOIN conversation_members cm ON cm.conversation_id = n.conversation_id AND cm.user_id = n.user_id \
          WHERE n.user_id = {user_id} AND n.seq < {before} \
            AND (n.kind = 'oshi_birthday' OR actor.handle IS NOT NULL) \
            AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p WHERE p.id = n.post_id AND p.removed_at IS NULL)) \
            AND (n.comment_id IS NULL OR EXISTS (SELECT 1 FROM comments c WHERE c.id = n.comment_id AND c.removed_at IS NULL)) \
+           AND (n.conversation_id IS NULL OR cm.status IN ('active', 'request')) \
          ORDER BY n.seq DESC LIMIT {limit}"
-        // track B: leave out actors the fan blocked or muted, in the LATERAL and in the count.
     )
     .select_as::<Row>()
     .await?;
@@ -266,11 +348,17 @@ fn card(row: Row, own_handle: &str) -> Notification {
         }),
         _ => None,
     };
+    let conversation = row.conversation_id.map(|id| ConversationLink {
+        id,
+        group: row.conversation_kind.as_deref() == Some("group"),
+        request: row.member_status.as_deref() == Some("request"),
+    });
     let others = (row.actors - 1).max(0);
-    let url = match (&character, row.post_id) {
-        (Some(character), _) => format!("/characters/{}", character.slug),
-        (None, Some(post_id)) => format!("/p/{post_id}"),
-        (None, None) => format!("/@{own_handle}/followers"),
+    let url = match (&character, &conversation, row.post_id) {
+        (Some(character), _, _) => format!("/characters/{}", character.slug),
+        (None, Some(conversation), _) => format!("/messages/{}", conversation.id),
+        (None, None, Some(post_id)) => format!("/p/{post_id}"),
+        (None, None, None) => format!("/@{own_handle}/followers"),
     };
 
     Notification {
@@ -280,6 +368,7 @@ fn card(row: Row, own_handle: &str) -> Notification {
             others,
             row.comment_id.is_some(),
             character.as_ref(),
+            conversation.as_ref(),
         ),
         id: row.id,
         kind: row.kind,
@@ -291,6 +380,7 @@ fn card(row: Row, own_handle: &str) -> Notification {
         post_id: row.post_id,
         comment_id: row.comment_id,
         character,
+        conversation,
         url,
     }
 }
@@ -301,6 +391,7 @@ fn summary(
     others: i64,
     on_comment: bool,
     character: Option<&CharacterLink>,
+    conversation: Option<&ConversationLink>,
 ) -> String {
     let who = match (actor, others) {
         (Some(actor), 0) => actor.name.clone(),
@@ -316,6 +407,19 @@ fn summary(
         "comment" => format!("{who} commented on your post"),
         "reply" => format!("{who} replied to your comment"),
         "mention" => format!("{who} mentioned you in a {thing}"),
+        "message" => match conversation {
+            Some(ConversationLink {
+                request: true,
+                group: false,
+                ..
+            }) => format!("{who} wants to message you"),
+            Some(ConversationLink { group: true, .. }) => format!("{who} wrote in a group chat"),
+            _ => format!("{who} sent you a message"),
+        },
+        "group_added" => match conversation {
+            Some(ConversationLink { request: true, .. }) => format!("{who} invited you to a group chat"),
+            _ => format!("{who} added you to a group chat"),
+        },
         _ => match character {
             Some(character) => format!("It's {}'s birthday today", character.name),
             None => "Your 推し has a birthday today".to_owned(),
@@ -333,16 +437,38 @@ pub async fn unread(user_id: i64) -> laravel::Result<i64> {
            WHERE n.user_id = {user_id} AND n.read_at IS NULL \
              AND (n.kind = 'oshi_birthday' OR EXISTS ( \
                    SELECT 1 FROM notification_actors a JOIN users u ON u.id = a.actor_id \
-                   WHERE a.notification_id = n.id AND u.banned_at IS NULL)) \
+                   WHERE a.notification_id = n.id AND u.banned_at IS NULL \
+                     AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = {user_id} AND b.blocked_id = a.actor_id) \
+                     AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = a.actor_id AND b.blocked_id = {user_id}) \
+                     AND NOT EXISTS (SELECT 1 FROM mutes m WHERE m.muter_id = {user_id} AND m.muted_id = a.actor_id))) \
              AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p WHERE p.id = n.post_id AND p.removed_at IS NULL)) \
              AND (n.comment_id IS NULL OR EXISTS (SELECT 1 FROM comments c WHERE c.id = n.comment_id AND c.removed_at IS NULL)) \
+             AND (n.conversation_id IS NULL OR EXISTS (SELECT 1 FROM conversation_members cm \
+                   WHERE cm.conversation_id = n.conversation_id AND cm.user_id = n.user_id \
+                     AND cm.status IN ('active', 'request'))) \
            LIMIT {max}) unread"
-        // track B: the same block and mute filter as `page`.
     )
     .scalar::<i64>()
     .await?;
 
     Ok(count.unwrap_or(0))
+}
+
+/// Marks the fan's notifications about one conversation read (its messages, and being added to
+/// it) once they've read it there (track D), so the bell doesn't repeat what the Messages badge
+/// already cleared.
+pub async fn read_conversation(user_id: i64, conversation_id: i64) -> laravel::Result<u64> {
+    let read = db::query!(
+        "UPDATE notifications SET read_at = now() \
+         WHERE conversation_id = {conversation_id} AND user_id = {user_id} AND read_at IS NULL"
+    )
+    .update()
+    .await?;
+    if read > 0 {
+        ring(vec![user_id]).await?;
+    }
+
+    Ok(read)
 }
 
 /// Marks everything read. Returns how many groups changed.
@@ -397,7 +523,16 @@ pub async fn settings(fan: &User) -> laravel::Result<Vec<Setting>> {
 pub struct SettingForm {
     #[validate(
         required,
-        one_of("follow", "reaction", "comment", "reply", "mention", "oshi_birthday")
+        one_of(
+            "follow",
+            "reaction",
+            "comment",
+            "reply",
+            "mention",
+            "oshi_birthday",
+            "message",
+            "group_added"
+        )
     )]
     pub kind: String,
     pub enabled: bool,

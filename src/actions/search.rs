@@ -9,6 +9,7 @@ use laravel::db;
 use laravel::db::sqlx::{Postgres, Row};
 use serde::Serialize;
 
+use crate::actions::blocks::Visibility;
 use crate::http::resources::SeriesCard;
 use crate::models::Series;
 use crate::support::artwork;
@@ -182,8 +183,10 @@ pub const QUICK: Sizes = Sizes {
     tags: 3,
 };
 
-/// Searches. `page` counts from 1 and only applies to one kind; "All" is always its first page.
-pub async fn run(raw: &str, kind: Kind, page: i64, sizes: Sizes) -> laravel::Result<Results> {
+/// Searches as `viewer`. `page` counts from 1 and only applies to one kind; "All" is always its
+/// first page. Fans a block stands between and the viewer are never found (track B); a mute
+/// doesn't hide anyone the viewer looks up by name.
+pub async fn run(raw: &str, kind: Kind, page: i64, sizes: Sizes, viewer: Option<i64>) -> laravel::Result<Results> {
     let page = if kind == Kind::All { 1 } else { page.clamp(1, MAX_PAGE) };
     let mut results = Results {
         q: raw.trim().chars().take(MAX_CHARS).collect(),
@@ -197,6 +200,11 @@ pub async fn run(raw: &str, kind: Kind, page: i64, sizes: Sizes) -> laravel::Res
     let Some(q) = normalize(raw) else {
         return Ok(results);
     };
+    let visibility = match matches!(kind, Kind::All | Kind::Fans) {
+        true => Visibility::of(viewer).await?,
+        false => Visibility::none(),
+    };
+    let hidden = visibility.everywhere();
 
     // "All" shows a few of each; one kind shows a page of twenty.
     let window = |size: i64| {
@@ -225,7 +233,7 @@ pub async fn run(raw: &str, kind: Kind, page: i64, sizes: Sizes) -> laravel::Res
         }
         if matches!(kind, Kind::All | Kind::Fans) {
             let (take, skip) = window(sizes.fans);
-            found.2 = Group::of(fans(&q, take + 1, skip).await?, take);
+            found.2 = Group::of(fans(&q, take + 1, skip, hidden).await?, take);
         }
         if matches!(kind, Kind::All | Kind::Tags) {
             let (take, skip) = window(sizes.tags);
@@ -352,9 +360,9 @@ fn patterns(q: &str) -> (String, String) {
     (contains, prefix)
 }
 
-/// Fans by name or handle (`@` optional). Banned fans and fans still signing up aren't found;
-/// e-mail addresses are never searched.
-async fn fans(q: &str, limit: i64, offset: i64) -> laravel::Result<Vec<FanHit>> {
+/// Fans by name or handle (`@` optional). Banned fans, fans still signing up and fans in `hidden`
+/// (a block either way) aren't found; e-mail addresses are never searched.
+async fn fans(q: &str, limit: i64, offset: i64, hidden: &str) -> laravel::Result<Vec<FanHit>> {
     let q = q.trim_start_matches(['@', '＠']);
     if q.chars().count() < MIN_CHARS {
         return Ok(Vec::new());
@@ -365,10 +373,11 @@ async fn fans(q: &str, limit: i64, offset: i64) -> laravel::Result<Vec<FanHit>> 
          FROM users u \
          WHERE (lower(u.name) LIKE {contains} OR u.handle LIKE {contains}) \
            AND u.banned_at IS NULL AND u.onboarded_at IS NOT NULL \
+           AND u.id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
          ORDER BY CASE WHEN u.handle = {q} THEN 0 \
                        WHEN u.handle LIKE {prefix} OR lower(u.name) LIKE {prefix} THEN 1 ELSE 2 END, \
                   u.followers_count DESC, u.id \
-         LIMIT {limit} OFFSET {offset}" // track B: leave out fans the searcher blocked and fans who blocked the searcher.
+         LIMIT {limit} OFFSET {offset}"
     )
     .select_as::<FanRow>()
     .await?;

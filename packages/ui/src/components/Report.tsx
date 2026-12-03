@@ -53,9 +53,9 @@ export type ReportReason = (typeof REPORT_REASONS)[number]['key'];
 
 /** What is being reported: a type and an id the server checks, and how to name it in the sheet. */
 export interface ReportTarget {
-    type: 'post' | 'comment' | 'user';
+    type: 'post' | 'comment' | 'user' | 'message';
     id: number;
-    /** "this post", "this comment", "@ren". */
+    /** "this post", "this comment", "this message", "@ren". */
     label: string;
 }
 

@@ -7,7 +7,7 @@ import DeskLayout from '@/layouts/DeskLayout';
 import { reasonLabel } from '@/pages/Desk/Proofs/Index';
 import type { Outcome, PastDecision, ProofCase } from '@/types';
 
-const KIND = { post: 'Post', comment: 'Comment', user: 'Profile' } as const;
+const KIND = { post: 'Post', comment: 'Comment', user: 'Profile', message: 'Message' } as const;
 
 /** Each outcome: its key, its name, and what it does, said plainly before anyone picks it. */
 const OUTCOMES: {
@@ -48,14 +48,14 @@ const OUTCOMES: {
         value: 'suspended',
         label: 'Suspend',
         hint: (kind) =>
-            `Signs the fan out everywhere for the days you set${kind === 'user' ? '' : `, and takes the ${kind} down`}.`,
+            `Signs the fan out everywhere for the days you set${kind === 'user' || kind === 'message' ? '' : `, and takes the ${kind} down`}.`,
     },
     {
         key: 'b',
         value: 'banned',
         label: 'Ban',
         hint: (kind) =>
-            `Signs the fan out until staff lift it, and hides their posts${kind === 'user' ? '' : `, this ${kind} too`}.`,
+            `Signs the fan out until staff lift it, and hides their posts${kind === 'user' || kind === 'message' ? '' : `, this ${kind} too`}.`,
     },
 ];
 
@@ -92,7 +92,8 @@ function Case({ case: item, reason_limit }: { case: ProofCase; reason_limit: num
     const deciding = open && item.decidable;
     const offered = OUTCOMES.filter(
         (outcome) =>
-            (outcome.value !== 'removed' || (item.target_type !== 'user' && !item.gone)) &&
+            (outcome.value !== 'removed' ||
+                (item.target_type !== 'user' && item.target_type !== 'message' && !item.gone)) &&
             (item.can_moderate_people || (outcome.value !== 'suspended' && outcome.value !== 'banned')),
     );
 
@@ -177,7 +178,14 @@ function Case({ case: item, reason_limit }: { case: ProofCase; reason_limit: num
 
                     {item.gone ? (
                         <p className="m-0 text-sm text-muted">
-                            Deleted by its author since it was reported. The reports below keep what each reporter saw.
+                            {item.target_type === 'message'
+                                ? 'Gone since it was reported: its conversation or its author’s account was deleted.'
+                                : 'Deleted by its author since it was reported. The reports below keep what each reporter saw.'}
+                        </p>
+                    ) : item.target_type === 'message' ? (
+                        <p className="m-0 text-sm text-muted">
+                            A private message. Read it on its conversation’s page, where each read is logged, while a
+                            report about it is open.
                         </p>
                     ) : item.content ? (
                         <p className="m-0 text-[15px] break-words whitespace-pre-line text-fg" dir="auto">
@@ -210,7 +218,7 @@ function Case({ case: item, reason_limit }: { case: ProofCase; reason_limit: num
                     {/* A removed or held post or comment exists only for its author: the link would 404. */}
                     {item.link && !item.removed ? (
                         <Link href={item.link} className="justify-self-start text-sm text-muted hover:text-fg">
-                            Open it in place
+                            {item.target_type === 'message' ? 'Open the conversation' : 'Open it in place'}
                         </Link>
                     ) : null}
                 </section>
