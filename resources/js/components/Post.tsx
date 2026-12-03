@@ -187,7 +187,11 @@ function Tape({ post }: { post: Post }) {
             <span className="k-tape__jp" lang="ja">
                 ネタバレ注意
             </span>
-            <span className="k-tape__title">Spoiler for {what}</span>
+            <span className="k-tape__title">
+                {/* The home feed also covers unmarked posts about episodes you haven't reached;
+                    their author made no spoiler claim, so the tape doesn't make one for them. */}
+                {post.spoiler || !post.episode ? `Spoiler for ${what}` : `About ${what}, which you haven't watched`}
+            </span>
             <span className="k-tape__hint">
                 {post.pictures_count > 0
                     ? `Text and ${post.pictures_count === 1 ? 'a picture' : `${post.pictures_count} pictures`}, covered until you've seen it.`

@@ -88,6 +88,38 @@ const DEMO: &[(&str, bool, i32)] = &[
     ),
 ];
 
+/// Four posts by the first fans the demo account follows, so its home feed shows every rule on the
+/// first screen (docs/12): an open post about the latest episode it has seen; a marked spoiler and
+/// an unmarked post about the next episode, covered while that episode is recent; and a post about
+/// the series it dropped, shown anyway because it follows the author. Each row is a body, which of
+/// the demo's shows it is about, whether it is marked, and how many minutes ago it was posted.
+const FEED: &[(&str, &str, bool, i32)] = &[
+    (
+        "Rewatched episode {ep} of {title} with the sound up. The last five minutes still get me.",
+        "seen",
+        false,
+        52,
+    ),
+    (
+        "{title} episode {ep}: so the letter was never meant for her. Everything before it reads differently now.",
+        "next",
+        true,
+        33,
+    ),
+    (
+        "Episode {ep} of {title} just turned the whole season around. Nobody warned me about the ending!",
+        "next",
+        false,
+        19,
+    ),
+    (
+        "Gave {title} another go after everyone wrote it off. The second half earns it, honestly.",
+        "dropped",
+        false,
+        7,
+    ),
+];
+
 const REMOVAL_REASONS: [&str; 3] = [
     "Unmarked spoiler for a recent episode.",
     "Links to an unofficial streaming site.",
@@ -121,6 +153,7 @@ pub async fn seed(users: u64, per_fan: f64, seed: u64) -> laravel::Result<Report
     let first_series_spoiler = first_series + SERIES.len();
     let first_general = first_series_spoiler + SERIES_SPOILER.len();
     let first_demo = first_general + GENERAL.len();
+    let first_feed = first_demo + DEMO.len();
     let mut templates = String::new();
     for (id, body) in EPISODE
         .iter()
@@ -129,6 +162,7 @@ pub async fn seed(users: u64, per_fan: f64, seed: u64) -> laravel::Result<Report
         .chain(SERIES_SPOILER)
         .chain(GENERAL)
         .chain(DEMO.iter().map(|(body, _, _)| body))
+        .chain(FEED.iter().map(|(body, _, _, _)| body))
         .enumerate()
     {
         let _ = writeln!(templates, "{id}\t{body}");
@@ -223,8 +257,44 @@ pub async fn seed(users: u64, per_fan: f64, seed: u64) -> laravel::Result<Report
          JOIN (VALUES {demo}) AS t(n, template, spoiler, seconds_ago) ON t.n = picks.n"
     );
 
+    // The demo's feed: one row per followed fan, lowest ids first. "next" prefers the show whose
+    // next episode aired most recently, so the shield has something to cover when one is airing.
+    let feed = FEED
+        .iter()
+        .enumerate()
+        .map(|(index, (_, pick, spoiler, minutes))| {
+            format!(
+                "({}, {}, '{pick}', {spoiler}, {})",
+                index + 1,
+                first_feed + index,
+                minutes * 60
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let feed = format!(
+        "INSERT INTO seeded_posts (user_id, template, series_id, episode, spoiler, seconds_ago) \
+         SELECT f.followee_id, t.template, picks.series_id, picks.episode, t.spoiler, t.seconds_ago \
+         FROM (VALUES {feed}) AS t(n, template, pick, spoiler, seconds_ago) \
+         JOIN (SELECT followee_id, row_number() OVER (ORDER BY followee_id) AS n \
+               FROM follows WHERE follower_id = 1) AS f ON f.n = t.n \
+         CROSS JOIN LATERAL ( \
+             SELECT w.series_id, CASE t.pick WHEN 'seen' THEN w.progress \
+                                             WHEN 'next' THEN w.progress + 1 END AS episode \
+             FROM watchlist_entries w JOIN series s ON s.id = w.series_id \
+             LEFT JOIN episodes next ON next.series_id = w.series_id AND next.number = w.progress + 1 \
+             WHERE w.user_id = 1 AND CASE t.pick \
+                 WHEN 'seen' THEN w.status IN ('watching', 'paused') AND w.progress > 0 AND s.episodes_count > 1 \
+                 WHEN 'next' THEN w.status IN ('watching', 'paused', 'planned') AND next.id IS NOT NULL \
+                                  AND (next.aired_at IS NULL OR next.aired_at <= now()) \
+                 ELSE w.status = 'dropped' END \
+             ORDER BY next.aired_at DESC NULLS LAST, w.series_id \
+             LIMIT 1) AS picks"
+    );
+
     for statement in [
         demo.as_str(),
+        feed.as_str(),
         // Oldest first, so ids rise with time the way they do when people really post.
         "INSERT INTO posts (user_id, body, series_id, episode_number, spoiler, created_at, updated_at) \
          SELECT p.user_id, replace(replace(t.body, '{title}', coalesce(s.title, '')), '{ep}', coalesce(p.episode::text, '')), \

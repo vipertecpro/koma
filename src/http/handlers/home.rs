@@ -1,43 +1,78 @@
 use laravel::auth::Authenticated;
 use laravel::db;
-use laravel::inertia::{self, Page, props};
+use laravel::inertia::{self, Page, ProvidesScrollMetadata, ScrollMetadata, props};
+use laravel::prelude::*;
+use serde::Serialize;
 
 use crate::actions::characters::{oshi_card, spotlights};
-use crate::actions::{birthdays, discovery};
+use crate::actions::posts::PostCard;
+use crate::actions::{birthdays, discovery, feed};
 use crate::http::resources::{PersonSummary, Profile, SeriesCard};
 use crate::models::User;
 
-/// Signed-in home. Until posts exist (M3), it welcomes the fan and suggests people to follow.
+#[laravel::query]
+pub struct Cursor {
+    before: Option<i64>,
+}
+
+/// One page of the feed as Inertia's `<InfiniteScroll>` reads it: the posts under `data`, and
+/// the cursor for the next page in the scroll metadata, so the client asks for `?before=`.
+#[derive(Serialize)]
+struct FeedPage {
+    data: Vec<PostCard>,
+    #[serde(skip)]
+    before: Option<i64>,
+    #[serde(skip)]
+    next: Option<i64>,
+}
+
+impl ProvidesScrollMetadata for FeedPage {
+    fn scroll_metadata(&self) -> ScrollMetadata {
+        ScrollMetadata::cursors(
+            "before",
+            None,
+            self.next.map(|id| id.to_string()),
+            self.before.map(|id| id.to_string()),
+        )
+    }
+}
+
+/// A fan's home: their feed, with their 推し, where they left off, today's birthdays and people
+/// to follow beside it. Scrolling asks for the `feed` prop alone, and every other prop is lazy,
+/// so a page of the feed never pays for the rails again.
 #[laravel::auth::page(home)]
-pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
-    let suggestions: Vec<PersonSummary> = suggested_people(&user).await?.iter().map(PersonSummary::from).collect();
-    let continuing: Vec<serde_json::Value> = discovery::continue_watching(user.id, 12)
-        .await?
-        .iter()
-        .map(|(series, progress)| serde_json::json!({ "series": SeriesCard::from(series), "progress": progress }))
-        .collect();
-    let featured = discovery::featured().await?;
-    let cards = |series: Vec<crate::models::Series>| series.iter().map(SeriesCard::from).collect::<Vec<_>>();
-    let today = birthdays::today()?;
+pub async fn show(Authenticated(user): Authenticated<User>, Query(cursor): Query<Cursor>) -> laravel::Result<Page> {
+    let me = Profile::from(&user);
+    let (reader, for_oshi, for_suggestions) = (user.clone(), user.clone(), user.clone());
+    let (user_id, before) = (user.id, cursor.before);
+    // track D: realtime "new posts" pill goes here (a live prop on `feed`, or a channel per fan)
 
     Ok(inertia::render(
         "Home",
         props! {
-            me => Profile::from(&user),
-            oshi => oshi_card(&user, today).await?,
-            born_today => spotlights(&birthdays::born_today(today, 12).await?).await?,
-            suggestions,
-            continuing,
-            featured => featured.as_ref().map(|series| serde_json::json!({
-                "series": SeriesCard::from(series),
-                "synopsis": series.synopsis,
-                "synopsis_url": series.synopsis_url,
-            })),
-            popular => cards(discovery::popular(18).await?),
-            airing => cards(discovery::airing(18).await?),
-            top_rated => cards(discovery::top_rated(18).await?),
+            me,
+            feed => inertia::scroll_with(async move || -> laravel::Result<FeedPage> {
+                let page = feed::page(&reader, before).await?;
+                Ok(FeedPage { data: page.posts, before, next: page.next })
+            }),
+            oshi => inertia::lazy(async move || oshi_card(&for_oshi, birthdays::today()?).await),
+            continuing => inertia::lazy(async move || continuing(user_id).await),
+            born_today => inertia::lazy(async move || {
+                spotlights(&birthdays::born_today(birthdays::today()?, 12).await?).await
+            }),
+            suggestions => inertia::lazy(async move || -> laravel::Result<Vec<PersonSummary>> {
+                Ok(suggested_people(&for_suggestions).await?.iter().map(PersonSummary::from).collect())
+            }),
         },
     ))
+}
+
+async fn continuing(user_id: i64) -> laravel::Result<Vec<serde_json::Value>> {
+    Ok(discovery::continue_watching(user_id, 12)
+        .await?
+        .iter()
+        .map(|(series, progress)| serde_json::json!({ "series": SeriesCard::from(series), "progress": progress }))
+        .collect())
 }
 
 /// The most-followed people this fan doesn't follow yet. A cheap query even with a million fans:

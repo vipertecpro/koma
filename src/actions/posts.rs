@@ -20,7 +20,7 @@ pub const MAX_BODY: usize = 2_000;
 pub const MAX_PICTURES: usize = 4;
 /// Fan art is often tall; 2,048 pixels keeps it sharp on a phone without storing a camera's 48 MP.
 const MAX_SIDE: u32 = 2_048;
-const PAGE: i64 = 20;
+pub(crate) const PAGE: i64 = 20;
 
 /// A picture ready to store. It has been decoded and encoded again, so camera metadata such as
 /// GPS location is gone, and anything that only claimed to be a picture has been refused.
@@ -289,9 +289,25 @@ pub enum Reader {
     Staff,
 }
 
+/// What the shield covers on a screen.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Cover {
+    /// Profiles, episode pages and the post page: what the author marked as a spoiler.
+    Marked,
+    /// The home feed, which brings posts to you unasked: marked spoilers, and any post about an
+    /// episode the shield covers for you, marked or not (docs/12).
+    UnseenEpisodes,
+    /// The reader chose to see it (`?show=1`).
+    Revealed,
+}
+
 /// One post, if this reader may see it. `reveal` uncovers a spoiler the reader chose to see.
 pub async fn find(id: i64, reader: Reader, reveal: bool) -> laravel::Result<Option<PostCard>> {
-    Ok(hydrate(&[id], reader, reveal).await?.into_iter().next())
+    let cover = match reveal {
+        true => Cover::Revealed,
+        false => Cover::Marked,
+    };
+    Ok(hydrate(&[id], reader, cover).await?.into_iter().next())
 }
 
 pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
@@ -303,7 +319,7 @@ pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> l
     .select_as::<i64>()
     .await?;
 
-    feed(ids, reader).await
+    feed(ids, reader, Cover::Marked).await
 }
 
 pub async fn about_episode(series_id: i64, episode: i32, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
@@ -315,7 +331,7 @@ pub async fn about_episode(series_id: i64, episode: i32, reader: Reader, before:
     .select_as::<i64>()
     .await?;
 
-    feed(ids, reader).await
+    feed(ids, reader, Cover::Marked).await
 }
 
 /// The Desk's list: live or removed posts, optionally by one author. Banned authors' posts are
@@ -353,15 +369,17 @@ pub async fn for_desk(removed: bool, author_id: Option<i64>, before: Option<i64>
         }
     };
 
-    feed(ids, Reader::Staff).await
+    feed(ids, Reader::Staff, Cover::Marked).await
 }
 
-async fn feed(mut ids: Vec<i64>, reader: Reader) -> laravel::Result<Feed> {
+/// Turns up to 21 ids, newest first, into a page of 20 and the cursor for the next: the 21st
+/// only says whether there is one.
+pub(crate) async fn feed(mut ids: Vec<i64>, reader: Reader, cover: Cover) -> laravel::Result<Feed> {
     let next = (ids.len() as i64 > PAGE).then(|| ids[PAGE as usize - 1]);
     ids.truncate(PAGE as usize);
 
     Ok(Feed {
-        posts: hydrate(&ids, reader, false).await?,
+        posts: hydrate(&ids, reader, cover).await?,
         next,
     })
 }
@@ -405,7 +423,7 @@ struct PictureRow {
 
 /// Loads posts by id, in the order given, with what the shield needs: the episode's air date
 /// and the reader's own progress through the series, in the same query.
-async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<Vec<PostCard>> {
+pub(crate) async fn hydrate(ids: &[i64], reader: Reader, cover: Cover) -> laravel::Result<Vec<PostCard>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -481,8 +499,12 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
         if row.removed_at.is_some() && !is_own && !staff {
             continue;
         }
-        let shields_spoilers = !reveal && !staff && covers_spoilers(row, now);
-        let covered = row.spoiler && !is_own && shields_spoilers;
+        let shields_spoilers = cover != Cover::Revealed && !staff && covers_spoilers(row, now);
+        let claims = match cover {
+            Cover::UnseenEpisodes => row.spoiler || row.episode_number.is_some(),
+            Cover::Marked | Cover::Revealed => row.spoiler,
+        };
+        let covered = claims && !is_own && shields_spoilers;
         // A removed post's pictures, and a banned fan's, are off the public disk. Staff see them
         // through The Desk; the author of a removed post sees how many there were, not the pictures.
         let withheld = row.removed_at.is_some() || row.author_banned;

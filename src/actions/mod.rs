@@ -7,6 +7,7 @@ pub mod characters;
 pub mod comments;
 pub mod discovery;
 pub mod fan_cards;
+pub mod feed; // track A
 pub mod follows;
 pub mod oshi;
 pub mod pilgrimage;

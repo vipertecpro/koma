@@ -58,6 +58,9 @@ pub fn routes(route: &mut Router) {
                     .middleware(throttles::deletions());
                 route.get("/series/{series:slug}/episodes/{number}/posts", episode_posts::index);
                 route.get("/discover", discover::show);
+                // Track A: the home feed, and how much of it is new, for an app that asks.
+                route.get("/feed", crate::http::handlers::api::feed::index);
+                route.get("/feed/new", crate::http::handlers::api::feed_new::show);
                 route.get("/series", series::index);
                 route.get("/series/{series:slug}", series::show);
                 route.get("/characters/{character:slug}", characters::show);

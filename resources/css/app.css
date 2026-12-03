@@ -62,3 +62,9 @@
         text-wrap: pretty;
     }
 }
+
+/* Track A: the home feed adds posts as you scroll; they appear in place, without the entry
+   animation a single post gets, so a page of twenty doesn't ripple in. */
+.k-home-feed .k-post {
+    animation: none;
+}

@@ -63,3 +63,18 @@ pub fn account_changes() -> Throttle {
         .and(Limit::per_hour(30))
         .bucket("account-changes")
 }
+
+// Track A: reads that cost real work (feed, search). Benchmarks raise them through
+// KOMA_READS_PER_MINUTE, or one load-testing client would only measure the limiter.
+fn reads_per_minute(default: u32) -> u32 {
+    std::env::var("KOMA_READS_PER_MINUTE")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}
+
+/// Scrolling home: a page every half second for a minute is a fast reader; a script walking a
+/// feed in a loop is not.
+pub fn feed() -> Throttle {
+    Throttle::per_minute(reads_per_minute(120)).bucket("feed")
+}

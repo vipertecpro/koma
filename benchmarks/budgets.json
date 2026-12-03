@@ -97,6 +97,18 @@
         "series_combined": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "home": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "home_older": {
+            "p95_ms": 40,
+            "min_rps": 2000
+        },
+        "home_busy": {
+            "p95_ms": 60,
+            "min_rps": 1000
         }
     }
 }

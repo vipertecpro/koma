@@ -4,6 +4,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::actions::feed;
 use crate::models::{AuditLog, DeskPolicy, Role, Standing, User};
 use crate::support::permission;
 
@@ -160,9 +161,13 @@ pub async fn show(Authenticated(viewer): Authenticated<User>, user: User) -> lar
         })
         .collect();
 
+    let for_feed = user.clone();
+
     Ok(inertia::render(
         "Desk/People/Show",
         props! {
+            // Track A: the home feed's health for this person, counts and one timing only.
+            feed => inertia::defer(async move || feed::health(&for_feed).await),
             person => serde_json::json!({
                 "id": user.id,
                 "name": user.name,

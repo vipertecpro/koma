@@ -80,7 +80,7 @@ parse_args() {
 # posted about most, and {busy_post} the open post with the most comments, so each
 # discussion is measured at its fullest.
 resolve_path() {
-    local path="$1" url series character post busy busy_post
+    local path="$1" url series character post busy busy_post mid_post busy_fan
     if [[ "$path" != *"{"* ]]; then
         echo "$path"
         return
@@ -96,6 +96,14 @@ resolve_path() {
         GROUP BY s.slug, p.episode_number ORDER BY count(*) DESC, s.slug LIMIT 1")"
     busy_post="$(psql "$url" -Atc "SELECT id FROM posts WHERE removed_at IS NULL AND NOT spoiler \
         ORDER BY comments_count DESC, id LIMIT 1")"
+    # Track A: {mid_post} is the median live post (a cursor halfway down a feed) and {busy_fan}
+    # the email of the fan whose feed reads the most rows (follows plus non-dropped series).
+    mid_post="$(psql "$url" -Atc "SELECT id FROM posts WHERE removed_at IS NULL ORDER BY id \
+        OFFSET (SELECT count(*) / 2 FROM posts WHERE removed_at IS NULL) LIMIT 1")"
+    busy_fan="$(psql "$url" -Atc "SELECT u.email FROM users u WHERE u.banned_at IS NULL ORDER BY u.following_count + \
+        (SELECT count(*) FROM watchlist_entries w WHERE w.user_id = u.id AND w.status <> 'dropped') DESC, u.id LIMIT 1")"
+    path="${path//\{mid_post\}/${mid_post:-0}}"
+    path="${path//\{busy_fan\}/${busy_fan:-none}}"
     path="${path//\{series\}/$series}"
     path="${path//\{character\}/${character:-none}}"
     path="${path//\{post\}/${post:-0}}"
@@ -104,12 +112,13 @@ resolve_path() {
     echo "${path//\{busy_episode\}/${busy##* }}"
 }
 
-# Prints "name method path expected [partial]" for each selected scenario, in file order.
+# Prints "name method path expected partial as" for each selected scenario, in file order, with
+# "-" for an empty column so the ones after it keep their place.
 selected_scenarios() {
-    local name method path expect partial
-    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect partial; do
+    local name method path expect partial as
+    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect partial as; do
         if [ -z "$ONLY" ] || [[ ",$ONLY," == *",$name,"* ]]; then
-            echo "$name $method $(resolve_path "$path") $expect $partial"
+            echo "$name $method $(resolve_path "$path") $expect ${partial:--} $(resolve_path "${as:--}")"
         fi
     done
 }
@@ -174,14 +183,16 @@ oha_run() {
 }
 
 skipped_json() {
-    jq -n -c --arg name "$1" --arg method "$2" --arg path "$3" --argjson expect "$4" --arg reason "$5" \
-        '{name: $name, method: $method, path: $path, expected_status: $expect, status: "skipped", reason: $reason}'
+    jq -n -c --arg name "$1" --arg method "$2" --arg path "$3" --argjson expect "$4" --arg reason "$5" --arg as "$6" \
+        '{name: $name, method: $method, path: $path, expected_status: $expect, as: (if $as == "" then null else $as end),
+          status: "skipped", reason: $reason}'
 }
 
 # Folds the runs of one scenario (one JSON object per line) into its summary entry.
 measured_json() {
     jq -s -c "$JQ_DEFS"'{
-        name: $name, method: $method, path: $path, expected_status: $expect, status: "measured",
+        name: $name, method: $method, path: $path, expected_status: $expect,
+        as: (if $as == "" then null else $as end), status: "measured",
         median: {
             rps: (map(.rps) | median),
             p50_ms: (map(.p50_ms) | median),
@@ -193,23 +204,29 @@ measured_json() {
         peak_rss_kb: $peak,
         runs: .,
         raw: [range(1; length + 1) | "raw/\($name)-run\(.).json"]
-    }' --arg name "$1" --arg method "$2" --arg path "$3" --argjson expect "$4" --argjson peak "$5" "$6"
+    }' --arg name "$1" --arg method "$2" --arg path "$3" --argjson expect "$4" --argjson peak "$5" --arg as "$7" "$6"
 }
 
 measure_scenario() {
-    local name="$1" method="$2" path="$3" expect="$4" partial="${5:-}" status i raw runs="$WORK/$1.runs"
-    local shown="$path" line
+    local name="$1" method="$2" path="$3" expect="$4" partial="${5:-}" as="${6:-}" status i raw runs="$WORK/$1.runs"
+    local shown="$path" line cookie=""
     local -a headers=()
+    [ "$partial" = - ] && partial=""
+    [ "$as" = - ] && as=""
+    if [ -n "$as" ]; then
+        cookie="$(sign_in "$as")"
+        headers+=(-H "Cookie: $cookie")
+    fi
     if [ -n "$partial" ]; then
         shown="$path (only ${partial#*:})"
-        while IFS= read -r line; do headers+=("$line"); done < <(inertia_headers "$path" "$partial")
+        while IFS= read -r line; do headers+=("$line"); done < <(inertia_headers "$path" "$partial" "$cookie")
     fi
-    echo "==> $name: $method $shown"
+    echo "==> $name: $method $shown${as:+ as $as}"
 
     status="$(http_status "$path" "$method" ${headers[@]+"${headers[@]}"})"
     if [ "$status" != "$expect" ]; then
         echo "    skipped: answered $status, expected $expect"
-        skipped_json "$name" "$method" "$shown" "$expect" "answered $status, expected $expect" >>"$WORK/scenarios.jsonl"
+        skipped_json "$name" "$method" "$shown" "$expect" "answered $status, expected $expect" "$as" >>"$WORK/scenarios.jsonl"
         return
     fi
 
@@ -226,7 +243,7 @@ measure_scenario() {
     done
     stop_rss_sampler
 
-    measured_json "$name" "$method" "$shown" "$expect" "$(peak_rss_kb)" "$runs" | tee -a "$WORK/scenarios.jsonl" |
+    measured_json "$name" "$method" "$shown" "$expect" "$(peak_rss_kb)" "$runs" "$as" | tee -a "$WORK/scenarios.jsonl" |
         jq -r "$JQ_DEFS"'"    median: \(.median.rps | round) req/s, p50 \(.median.p50_ms | r2) ms, p95 \(.median.p95_ms | r2) ms, p99 \(.median.p99_ms | r2) ms, peak RSS \(.peak_rss_kb / 1024 | r1) MB"'
 }
 
@@ -315,9 +332,9 @@ main() {
     IDLE_RSS_KB="$(rss_kb "$SERVER_PID")"
     echo "==> Server up on $(base_url), idle RSS $((IDLE_RSS_KB / 1024)) MB"
 
-    local name method path expect partial
-    while read -r name method path expect partial; do
-        measure_scenario "$name" "$method" "$path" "$expect" "$partial" </dev/null
+    local name method path expect partial as
+    while read -r name method path expect partial as; do
+        measure_scenario "$name" "$method" "$path" "$expect" "$partial" "$as" </dev/null
     done < <(selected_scenarios)
     stop_server
 

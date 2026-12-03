@@ -56,7 +56,8 @@ pub fn routes(route: &mut Router) {
     });
 
     route.middleware(Authenticate).middleware(onboarded).group(|route| {
-        route.get("/home", home::show);
+        // Track A: the home feed reads up to 2,000 follows and 500 series, so it has a limit.
+        route.get("/home", home::show).middleware(throttles::feed());
 
         route.get("/create", posts::create);
         route.get("/create/series", series_lookup::index);

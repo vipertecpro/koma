@@ -42,6 +42,8 @@ server_env() {
     echo "SERVER_PORT=$PORT"
     echo "SESSION_DRIVER=$SESSION_DRIVER"
     echo "LOG_LEVEL=warn"
+    # Signed-in reads such as /home allow one fan 120 a minute; a load test is one fan.
+    echo "KOMA_READS_PER_MINUTE=100000000"
 }
 
 # What the server effectively ran with: our overrides, then the settings it read from
@@ -102,11 +104,28 @@ http_status() {
 # The asset version comes from the page itself; a stale one would get a 409 and a full reload.
 inertia_headers() {
     local version
-    version="$(curl -s "$(base_url)$1" |
+    version="$(curl -s ${3:+-H "Cookie: $3"} "$(base_url)$1" |
         perl -0ne 'print $1 if m{<script data-page="app" type="application/json">(.*?)</script>}s' |
         jq -r .version)"
     printf '%s\n' -H "X-Inertia: true" -H "X-Inertia-Version: $version" \
         -H "X-Inertia-Partial-Component: ${2%%:*}" -H "X-Inertia-Partial-Data: ${2#*:}"
+}
+
+# sign_in EMAIL prints a Cookie header for a session signed in as EMAIL with the seeded password,
+# the way a browser gets one: GET /login for the CSRF cookie, then POST the form with it. With
+# SESSION_DRIVER=cookie the session lives in the cookie, so it stays valid for the whole run.
+sign_in() {
+    local jar token status
+    jar="$(mktemp)"
+    curl -s -o /dev/null -c "$jar" -b "$jar" "$(base_url)/login"
+    token="$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar" | perl -pe 's/%([0-9A-Fa-f]{2})/chr(hex($1))/ge')"
+    status="$(curl -s -o /dev/null -w '%{http_code}' -c "$jar" -b "$jar" -X POST \
+        -H "X-XSRF-TOKEN: $token" --data-urlencode "email=$1" --data-urlencode "password=password" \
+        "$(base_url)/login")"
+    [ "$status" = 302 ] || [ "$status" = 303 ] || { rm -f "$jar"; die "signing in as $1 answered $status"; }
+    # curl writes HttpOnly cookies (the session) as "#HttpOnly_host ...", not as comments.
+    awk '{ sub(/^#HttpOnly_/, "") } !/^#/ && NF >= 7 { printf "%s%s=%s", sep, $6, $7; sep = "; " }' "$jar"
+    rm -f "$jar"
 }
 
 wait_for_up() {

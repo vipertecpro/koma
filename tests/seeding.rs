@@ -218,3 +218,57 @@ async fn bulk_loading_puts_back_every_index_and_key(_app: laravel::testing::prel
     assert_eq!(schema_of("users").await, users);
     assert_eq!(schema_of("follows").await, follows);
 }
+
+/// The demo fan's feed, as (id, marked, covered, body) for each post on its first page.
+async fn demo_feed() -> Vec<(i64, bool, bool, Option<String>)> {
+    let demo = app::models::User::find(1).await.unwrap().unwrap();
+
+    app::actions::feed::page(&demo, None)
+        .await
+        .unwrap()
+        .posts
+        .into_iter()
+        .map(|post| (post.id, post.spoiler, post.covered, post.body))
+        .collect()
+}
+
+/// What `koma:seed` does for the feed, small: fans, follows, the invented catalogue, watchlists
+/// and posts. (The command ends with a `VACUUM`, which can't run inside a test's transaction.)
+async fn seed_small() {
+    use app::seeding::{catalogue, fans, posts};
+
+    let password = laravel::hash::make(fans::PASSWORD).await.unwrap().into_string();
+    fans::clear().await.unwrap();
+    fans::seed_users(60, 1, 2026, &password).await.unwrap();
+    fans::seed_staff().await.unwrap();
+    fans::seed_follows(60, 20, 1, 2026).await.unwrap();
+    let seeded = catalogue::seed_series(300, 2026, None).await.unwrap();
+    catalogue::seed_watchlists(60, seeded.episodes_per_series, 6, 1, 2026)
+        .await
+        .unwrap();
+    posts::seed(60, 3.0, 2026).await.unwrap();
+}
+
+#[laravel::test]
+async fn the_demo_feed_is_the_same_every_time_and_shows_every_rule(_app: laravel::testing::prelude::Application) {
+    seed_small().await;
+    let first = demo_feed().await;
+    seed_small().await;
+    let second = demo_feed().await;
+
+    assert_eq!(first.len(), 20);
+    assert_eq!(first, second);
+    // A marked spoiler and an unmarked post about Starfall Academy's next episode, both covered...
+    assert!(first.iter().any(|(_, marked, covered, _)| *marked && *covered));
+    assert!(
+        first
+            .iter()
+            .any(|(_, marked, covered, body)| !marked && *covered && body.is_none())
+    );
+    // ...and a followed fan's post about the series the demo dropped, shown anyway.
+    assert!(
+        first
+            .iter()
+            .any(|(_, _, covered, body)| !covered && body.as_deref().is_some_and(|body| body.starts_with("Gave ")))
+    );
+}
