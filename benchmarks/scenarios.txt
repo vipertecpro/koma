@@ -53,3 +53,9 @@ series_az        GET  /series?letter=m                             200
 series_combined  GET  /series?genre=Action&format=tv&sort=newest   200
 # track D: realtime. Signing a subscription to the fan's own channel: a session lookup and an HMAC.
 channel_auth   POST /broadcasting/auth?socket_id=1.1&channel_name=private-users.{demo_id}  200  -  as:demo@koma.test
+# track D: messages. The inbox (one range of the fan's own membership rows, each preview through a
+# lateral join), the newest page of the demo's longest conversation (30 messages decrypted), and the
+# badge's pulse, which a page without a live connection asks every 30 seconds.
+messages_inbox  GET  /messages                          200  -  as:demo@koma.test
+conversation    GET  /messages/{demo_conversation}      200  -  as:demo@koma.test
+messages_pulse  GET  /messages/pulse                    200  -  as:demo@koma.test

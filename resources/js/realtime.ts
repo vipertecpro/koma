@@ -36,7 +36,8 @@ async function authorize(socketIdValue: string, channel: string): Promise<Channe
     return (await response.json()) as ChannelAuth;
 }
 
-function xsrfToken(): string {
+/** The XSRF cookie Laravel sets, for requests made with `fetch`. */
+export function xsrfToken(): string {
     const cookie = document.cookie.split('; ').find((part) => part.startsWith('XSRF-TOKEN='));
 
     return cookie ? decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) : '';

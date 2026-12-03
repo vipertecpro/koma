@@ -22,5 +22,6 @@ pub mod upcoming;
 pub mod user_posts;
 pub mod watched_episodes;
 pub mod watchlist_entries;
-// track D: realtime
+// track D: realtime and messages
+pub mod conversations;
 pub mod realtime;

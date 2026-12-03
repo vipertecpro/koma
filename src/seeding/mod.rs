@@ -7,5 +7,7 @@ pub mod bulk;
 pub mod catalogue;
 pub mod comments;
 pub mod fans;
+// track D: messages
+pub mod messages;
 mod names;
 pub mod posts;

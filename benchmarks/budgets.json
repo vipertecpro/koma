@@ -99,8 +99,20 @@
             "min_rps": 1000
         },
         "channel_auth": {
-            "p95_ms": 125,
-            "min_rps": 700
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "messages_inbox": {
+            "p95_ms": 40,
+            "min_rps": 1500
+        },
+        "conversation": {
+            "p95_ms": 50,
+            "min_rps": 1000
+        },
+        "messages_pulse": {
+            "p95_ms": 25,
+            "min_rps": 3000
         }
     }
 }

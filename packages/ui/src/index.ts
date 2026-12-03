@@ -20,7 +20,9 @@ export { Sheet } from './components/Sheet';
 export { SpoilerShield } from './components/SpoilerShield';
 export { Backdrop, Kanji, seriesTheme } from './components/Theme';
 export { pop, prefersReducedMotion, viewTransition } from './motion';
-// track D: realtime
+// track D: realtime and messages
 export { Channel, Realtime } from './realtime';
 export type { ChannelAuth, ConnectionState, Member, RealtimeConfig, RealtimeOptions, SocketLike } from './realtime';
 export { configureRealtime, realtime, useChannel, useConnectionState, useResume } from './useRealtime';
+export { ChatThread, isShout } from './components/Chat';
+export type { ChatMessage, ChatPerson, ChatSeen } from './components/Chat';

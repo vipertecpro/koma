@@ -8,7 +8,7 @@ use crate::http::handlers::api::{
     follows, health, me, meta, oshi, place_stamps, post_comments, posts, profiles, series, tokens, upcoming,
     user_posts, watched_episodes, watchlist_entries,
 };
-use crate::routes::{channels, throttles};
+use crate::routes::{channels, messages, throttles};
 use crate::services::api_tokens::ApiTokens;
 
 pub fn routes(route: &mut Router) {
@@ -27,6 +27,7 @@ pub fn routes(route: &mut Router) {
                 // track D: realtime
                 route.post("/broadcasting/auth", channels::for_api());
                 route.get("/realtime", realtime::show);
+                messages::api(route);
 
                 route.delete("/tokens/current", tokens::destroy);
                 route.get("/me", me::show);

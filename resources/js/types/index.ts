@@ -24,6 +24,8 @@ export interface SharedProps {
     browse?: BrowseMenu;
     /** track D: where signed-in pages open their realtime connection; null while realtime is off. */
     realtime?: RealtimeConfig | null;
+    /** track D: what the signed-in fan has unread in messages, for the badge in the header. */
+    messages_unread?: { inbox: number; requests: number } | null;
     [key: string]: unknown;
 }
 

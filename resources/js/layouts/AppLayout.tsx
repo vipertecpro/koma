@@ -6,7 +6,8 @@ import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 
 import Flash from '@/components/Flash';
-// track D: realtime
+// track D: realtime and messages
+import MessagesLink from '@/components/MessagesLink';
 import { startRealtime } from '@/realtime';
 import type { SharedProps } from '@/types';
 
@@ -93,6 +94,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         >
                             <Icon name="search" />
                         </Link>
+                        {/* track D: messages */}
+                        {me ? <MessagesLink /> : null}
                         {me ? (
                             <>
                                 <Link

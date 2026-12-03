@@ -63,3 +63,34 @@ pub fn account_changes() -> Throttle {
         .and(Limit::per_hour(30))
         .bucket("account-changes")
 }
+
+// track D: messages
+/// Sending messages: a quick back-and-forth stays well inside it; a script flooding a group doesn't.
+pub fn messages() -> Throttle {
+    Throttle::per_minute(30).and(Limit::per_day(2000)).bucket("messages")
+}
+
+/// Starting conversations and groups. Requests to people who don't follow you have their own,
+/// tighter limit inside `actions::messages`.
+pub fn conversations() -> Throttle {
+    Throttle::per_minute(10)
+        .and(Limit::per_day(100))
+        .bucket("conversations")
+}
+
+/// Accepting, declining, renaming, timers, members and receipts.
+pub fn conversation_changes() -> Throttle {
+    Throttle::per_minute(30)
+        .and(Limit::per_day(500))
+        .bucket("conversation-changes")
+}
+
+/// Read positions, sent as messages scroll into view.
+pub fn message_reads() -> Throttle {
+    Throttle::per_minute(120).bucket("message-reads")
+}
+
+/// The page sends "typing" at most every few seconds while someone writes.
+pub fn typing() -> Throttle {
+    Throttle::per_minute(30).bucket("typing")
+}

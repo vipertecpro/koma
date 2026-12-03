@@ -16,10 +16,13 @@ pub enum Permission {
     AuditView,
     CatalogueEdit,
     ContentModerate,
+    // track D: messages
+    ConversationsView,
+    MessagesReadReported,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 8] = [
+    pub const ALL: [Permission; 10] = [
         Permission::DeskView,
         Permission::PeopleView,
         Permission::PeopleModerate,
@@ -28,6 +31,9 @@ impl Permission {
         Permission::AuditView,
         Permission::CatalogueEdit,
         Permission::ContentModerate,
+        // track D: messages
+        Permission::ConversationsView,
+        Permission::MessagesReadReported,
     ];
 
     pub fn name(self) -> &'static str {
@@ -40,6 +46,9 @@ impl Permission {
             Permission::AuditView => "audit.view",
             Permission::CatalogueEdit => "catalogue.edit",
             Permission::ContentModerate => "content.moderate",
+            // track D: messages
+            Permission::ConversationsView => "conversations.view",
+            Permission::MessagesReadReported => "messages.read_reported",
         }
     }
 
@@ -53,6 +62,9 @@ impl Permission {
             Permission::AuditView => "Read the audit log",
             Permission::CatalogueEdit => "Edit the series catalogue",
             Permission::ContentModerate => "Remove and restore posts",
+            // track D: messages
+            Permission::ConversationsView => "See who talks to whom, never what they say",
+            Permission::MessagesReadReported => "Read messages someone reported",
         }
     }
 

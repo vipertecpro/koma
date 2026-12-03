@@ -18,6 +18,7 @@ Read them in order, or jump to what you need. Each chapter points at the exact f
 | [11 Browse](11-browse.md) | One page with seven ways in, generated columns for A to Z, a statement per list instead of `OR`, a disclosure menu and a filter sheet built on `<dialog>` |
 <!-- track D: realtime and messages -->
 | [22 Realtime: a Pusher client of our own](22-realtime.md) | The Pusher protocol in one screen, a client in 300 lines with backoff and heartbeat, one private channel per fan, why signals never carry bodies |
+| [23 Messages: conversations, requests and groups](23-messages.md) | Requests from strangers, groups of 32, disappearing messages and their sweep, read receipts that are mutual, catching up by cursor without a socket, what encryption at rest does and doesn't protect, The Desk's metadata-only view |
 | [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
 | [Security](../security/README.md) | What each scanner checks, and the latest reports |
 | [Mobile](https://github.com/vipertecpro/koma-mobile#readme) | The NativePHP app and how it shares the design system |

@@ -25,6 +25,11 @@ impl inertia::Middleware for HandleInertiaRequests {
             browse => inertia::once(async || crate::actions::browse::menu()),
             // track D: realtime. Where signed-in pages connect, or null while realtime is off.
             realtime => user.as_ref().and_then(|_| crate::config::realtime::client()),
+            // track D: messages. The unread badge on the Messages link.
+            messages_unread => match &user {
+                Some(user) => Some(crate::actions::messages::unread(user.id).await?),
+                None => None,
+            },
         })
     }
 

@@ -24,3 +24,5 @@ pub mod settings;
 pub mod watched_episodes;
 pub mod watchlist_entries;
 pub mod watchlists;
+// track D: messages
+pub mod messages;

@@ -150,19 +150,32 @@ Security Policy adds the socket's origin to `connect-src`, so the browser allows
 and nothing else. Requests from the page carry the tab's socket ID (`X-Socket-ID`, through
 Inertia's `socketId.resolveUsing`), so a broadcast sent `to_others()` skips the tab that caused it.
 
+### When there's no socket
+
+A live connection is an improvement, never a requirement:
+
+- **A dropped socket reconnects** with backoff and jitter, and at once when the tab comes back to
+  the front.
+- **Missed signals are fetched by cursor.** When the state returns to `connected`, or the tab
+  comes back, a page asks the server for what changed since the last thing it holds. A
+  conversation asks for every message after its newest one. See
+  [chapter 23](23-messages.md#live-and-without-a-live-connection).
+- **No socket at all** (realtime off, the server down, a network that blocks WebSockets): pages
+  poll instead, every 10 to 30 seconds depending on the page. Everything else is plain HTTP, so
+  the website keeps working.
+
 ## The app
 
-The NativePHP app runs the same client in its web view. Two differences:
+The phone app is being rebuilt natively (NativePHP's SuperNative screens, with no web view), so it
+doesn't run this JavaScript client. It reaches messages through `/api/v1` and stays current
+without a socket. While it's in front it polls `GET /api/v1/conversations/pulse`, a version and
+the unread totals from one index range, and asks again on resume. When the version moves, it
+reloads the list or catches the open conversation up with `?after=`. Chapter 23 lists the
+endpoints.
 
-- **Signing goes through PHP.** The web view POSTs to the app's own `/broadcasting/auth`
-  (`BroadcastingAuthController`), which checks the request is well formed and asks Koma's
-  `/api/v1/broadcasting/auth` with the phone's token. It uses axios, because on iOS NativePHP's
-  axios transport is what reaches the PHP inside the app.
-- **No socket in the background.** iOS suspends a backgrounded app's web view and Android pauses
-  its timers, so the socket goes quiet and the server closes it. Signals sent meanwhile are gone.
-  The app doesn't pretend otherwise: when it comes back to the front, `useResume` reconnects
-  immediately and the screen refetches what it shows. Messages arriving while the app is closed
-  are the notifications track's job.
+`POST /api/v1/broadcasting/auth` stays. It signs a subscription with the phone's token, and a
+native socket (through a plugin) can use it later. Messages arriving while the app is closed are
+the notifications track's job.
 
 ## Running it locally
 
@@ -185,11 +198,14 @@ served over HTTPS may only open `wss://`, so Reverb borrows Herd's certificate f
 ## What it costs
 
 `benchmarks/scenarios.txt` signs a subscription as a signed-in fan (`channel_auth`), which is the
-work every page load adds. On the development Mac it serves about 1,500 signatures a second with a
-p95 of 63 ms. That is slower than a public page, and the signature isn't why: any signed-in request
-reads its session from Postgres (`SESSION_DRIVER=database`), and a plain signed-in settings page
-measured slower still. The budget is set at twice the measured p95 and half the rate, as
-`benchmarks/budgets.json` asks; a faster session store is the lever if it ever matters.
+work every page load adds: a session lookup and one HMAC. On the development Mac it serves about
+22,500 signatures a second with a p95 of 2.8 ms (`benchmarks/results/2026-12-03-channel_auth+…`),
+inside the house budget of 60 ms and 1,000 a second.
+
+A first run measured 1,500 a second with a p95 of 63 ms. That build came from the build directory
+every copy of koma shared at the time, so it may not have been this copy's code at all. Since then
+each copy builds in its own directory (`.cargo/config.local.toml`, rulebook section 6), and the
+numbers above come from that.
 
 ## Production: the owner's decision
 
