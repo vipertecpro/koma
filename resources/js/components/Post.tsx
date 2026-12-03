@@ -98,20 +98,35 @@ export function PostCard({ post, large = false }: { post: Post; large?: boolean 
         </Link>
     ) : null;
 
+    // Track C (community): a page's post speaks as the page. Only its author and staff get the
+    // writer's handle, shown as "by @handle".
+    const who = post.page
+        ? { href: `/pages/${post.page.slug}`, name: post.page.name, verified: post.page.verified, avatar: null }
+        : {
+              href: `/@${post.author.handle}`,
+              name: post.author.name,
+              verified: post.author.verified,
+              avatar: post.author.avatar_url,
+          };
+
     return (
         <article className="k-post" data-large={large || undefined} aria-labelledby={`post-${post.id}-author`}>
-            <Link href={`/@${post.author.handle}`} className="k-post__avatar" tabIndex={-1} aria-hidden="true">
-                <Avatar src={post.author.avatar_url} name={post.author.name} size={large ? 48 : 40} />
+            <Link href={who.href} className="k-post__avatar" tabIndex={-1} aria-hidden="true">
+                <Avatar src={who.avatar} name={who.name} size={large ? 48 : 40} />
             </Link>
             <div className="k-post__main">
                 <header className="k-post__head">
-                    <Link href={`/@${post.author.handle}`} className="k-post__name" id={`post-${post.id}-author`}>
-                        <span className="truncate">{post.author.name}</span>
-                        {post.author.verified ? <VerifiedBadge size={15} /> : null}
+                    <Link href={who.href} className="k-post__name" id={`post-${post.id}-author`}>
+                        <span className="truncate">{who.name}</span>
+                        {who.verified ? <VerifiedBadge size={15} /> : null}
                     </Link>
                     <span className="k-post__meta">
-                        <span className="truncate">@{post.author.handle}</span>
-                        <span aria-hidden="true">·</span>
+                        {post.author.handle ? (
+                            <span className="truncate">
+                                {post.page ? 'by ' : ''}@{post.author.handle}
+                            </span>
+                        ) : null}
+                        {post.author.handle ? <span aria-hidden="true">·</span> : null}
                         <Link href={`/p/${post.id}`} className="k-post__time">
                             <time dateTime={post.posted_at} title={new Date(post.posted_at).toLocaleString()}>
                                 {timeAgo(post.posted_at)}

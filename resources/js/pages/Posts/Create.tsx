@@ -20,6 +20,8 @@ interface Props {
     episode: number | null;
     /** Track C (community): the club this post goes to, when the fan came from one. */
     club?: { slug: string; name: string } | null;
+    /** Track C (community): the page this post is written as, when a manager came from one. */
+    page?: { slug: string; name: string } | null;
     limits: { body: number; pictures: number };
 }
 
@@ -32,7 +34,13 @@ interface Picked {
 const MAX_BYTES = 10 * 1024 * 1024;
 
 /** The composer: words, up to four pictures, what it's about, and whether it spoils it. */
-export default function Create({ series: initialSeries, episode: initialEpisode, club = null, limits }: Props) {
+export default function Create({
+    series: initialSeries,
+    episode: initialEpisode,
+    club = null,
+    page = null,
+    limits,
+}: Props) {
     const { auth } = usePage<SharedProps>().props;
     const me = auth.user!;
     const [body, setBody] = useState('');
@@ -85,6 +93,7 @@ export default function Create({ series: initialSeries, episode: initialEpisode,
         if (series && episode) data.append('episode', episode);
         if (spoiler) data.append('spoiler', '1');
         if (club) data.append('club', club.slug);
+        if (page) data.append('page', page.slug);
 
         router.post('/posts', data, {
             onStart: () => setBusy(true),
@@ -100,7 +109,7 @@ export default function Create({ series: initialSeries, episode: initialEpisode,
                 <div className="flex items-center justify-between gap-4">
                     <h1 className="m-0 text-2xl font-semibold tracking-[-0.02em]">New post</h1>
                     <Link
-                        href={club ? `/clubs/${club.slug}` : '/home'}
+                        href={club ? `/clubs/${club.slug}` : page ? `/pages/${page.slug}` : '/home'}
                         className="text-sm text-muted no-underline hover:text-fg"
                     >
                         Cancel
@@ -117,6 +126,20 @@ export default function Create({ series: initialSeries, episode: initialEpisode,
                         {errors.club ? (
                             <span className="k-error" role="alert">
                                 {errors.club}
+                            </span>
+                        ) : null}
+                    </p>
+                ) : null}
+                {page ? (
+                    <p className="m-0 flex items-center gap-2 text-sm text-muted" role="status">
+                        <Icon name="globe" size={15} />
+                        Posting as{' '}
+                        <Link href={`/pages/${page.slug}`} className="k-link font-medium">
+                            {page.name}
+                        </Link>
+                        {errors.page ? (
+                            <span className="k-error" role="alert">
+                                {errors.page}
                             </span>
                         ) : null}
                     </p>

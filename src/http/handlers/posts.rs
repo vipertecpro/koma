@@ -3,9 +3,9 @@ use laravel::head::{self, Head, OgImage};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::actions::clubs;
 use crate::actions::comments::{self, Replies};
 use crate::actions::posts::{self, PostCard, PostForm, Reader, draft};
+use crate::actions::{clubs, pages};
 use crate::http::resources::SeriesCard;
 use crate::models::{Comment, Post, PostPolicy, Series, User};
 
@@ -18,6 +18,9 @@ pub struct Prefill {
     /// Track C (community): the club to post in.
     #[validate(max_length(60))]
     club: Option<String>,
+    /// Track C (community): the page to post as.
+    #[validate(max_length(60))]
+    page: Option<String>,
 }
 
 #[laravel::query]
@@ -42,6 +45,13 @@ pub async fn create(Authenticated(user): Authenticated<User>, Query(prefill): Qu
         },
         None => None,
     };
+    let page = match prefill.page.as_deref() {
+        Some(slug) => match pages::for_posting(&user, Some(slug)).await {
+            Ok(Some(page)) => Some(serde_json::json!({ "slug": page.slug, "name": page.name })),
+            _ => None,
+        },
+        None => None,
+    };
     let series = match prefill.series {
         Some(slug) => Series::query().filter(Series::slug.eq(slug)).first().await?,
         None => None,
@@ -57,6 +67,7 @@ pub async fn create(Authenticated(user): Authenticated<User>, Query(prefill): Qu
             series => series.as_ref().map(SeriesCard::from),
             episode,
             club,
+            page,
             limits => serde_json::json!({ "body": posts::MAX_BODY, "pictures": posts::MAX_PICTURES }),
         },
     ))
@@ -66,11 +77,16 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<PostForm>,
 ) -> laravel::Result<Redirect> {
-    // Track C (community): a post in a club goes back to the club.
-    let club = clubs::for_posting(&user, form.club.as_deref()).await?;
-    let back = club.as_ref().map(|club| format!("/clubs/{}", club.slug));
+    // Track C (community): a post in a club goes back to the club, and one as a page to the page.
+    let (club, page) = posts_place(&user, &form).await?;
+    let back = match (&club, &page) {
+        (Some(club), _) => Some(format!("/clubs/{}", club.slug)),
+        (_, Some(page)) => Some(format!("/pages/{}", page.slug)),
+        _ => None,
+    };
     let mut draft = draft(form).await?;
     draft.club = club;
+    draft.page = page;
     let id = posts::publish(&user, draft).await?;
 
     Ok(Redirect::to(back.unwrap_or_else(|| format!("/p/{id}"))).with("status", "Posted."))
@@ -156,4 +172,18 @@ fn preview(post: &PostCard) -> Head {
         Some(picture) => head.og_image(OgImage::new(&picture.url).alt(&picture.alt)),
         None => head,
     }
+}
+
+/// Track C (community): the club a post goes in or the page it's written as, checked. Never both.
+pub(crate) async fn posts_place(
+    user: &User,
+    form: &PostForm,
+) -> laravel::Result<(Option<posts::InClub>, Option<posts::AsPage>)> {
+    let club = clubs::for_posting(user, form.club.as_deref()).await?;
+    let page = pages::for_posting(user, form.page.as_deref()).await?;
+    if club.is_some() && page.is_some() {
+        laravel::validation::invalid!(page => "A post goes in a club or on a page, not both.");
+    }
+
+    Ok((club, page))
 }

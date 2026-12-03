@@ -5,7 +5,7 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::api;
-use crate::http::handlers::{clubs, desk};
+use crate::http::handlers::{clubs, desk, pages};
 use crate::routes::throttles;
 
 /// Inside the signed-in, onboarded group of `web.rs`.
@@ -45,6 +45,31 @@ pub fn signed_in(route: &mut Router) {
     route
         .post("/clubs/{club:slug}/owner", clubs::owner::store)
         .middleware(throttles::club_actions());
+
+    route.get("/pages/new", pages::create);
+    route.post("/pages", pages::store).middleware(throttles::page_starts());
+    route.get("/pages/{page:slug}/manage", pages::edit);
+    route
+        .put("/pages/{page:slug}", pages::update)
+        .middleware(throttles::page_actions());
+    route
+        .post("/pages/{page:slug}/follow", pages::follow)
+        .middleware(throttles::page_actions());
+    route
+        .delete("/pages/{page:slug}/follow", pages::unfollow)
+        .middleware(throttles::page_actions());
+    route
+        .post("/pages/{page:slug}/managers", pages::add_manager)
+        .middleware(throttles::page_actions());
+    route
+        .delete("/pages/{page:slug}/managers/{user}", pages::remove_manager)
+        .middleware(throttles::page_actions());
+    route
+        .post("/pages/{page:slug}/owner", pages::transfer)
+        .middleware(throttles::page_actions());
+    route
+        .post("/pages/{page:slug}/verification", pages::request_verification)
+        .middleware(throttles::page_verifications());
 }
 
 /// Pages anyone may open, signed in or not; each decides what a signed-out visitor sees.
@@ -52,6 +77,8 @@ pub fn public(route: &mut Router) {
     route.get("/clubs", clubs::browse::index);
     route.get("/clubs/{club:slug}", clubs::show::show);
     route.get("/p/{post}/pictures/{position}", clubs::pictures::show);
+    route.get("/pages", pages::index);
+    route.get("/pages/{page:slug}", pages::show);
 }
 
 /// Inside The Desk's group in `web.rs`.
@@ -66,6 +93,20 @@ pub fn desk(route: &mut Router) {
         .middleware(throttles::moderation());
     route
         .post("/clubs/{id}/owner", desk::clubs::transfer)
+        .middleware(throttles::moderation());
+    route.get("/pages", desk::pages::index);
+    route.get("/pages/{id}", desk::pages::show);
+    route
+        .post("/pages/{id}/verification", desk::pages::review)
+        .middleware(throttles::moderation());
+    route
+        .delete("/pages/{id}/verification", desk::pages::unverify)
+        .middleware(throttles::moderation());
+    route
+        .post("/pages/{id}/suspension", desk::pages::suspend)
+        .middleware(throttles::moderation());
+    route
+        .delete("/pages/{id}/suspension", desk::pages::unsuspend)
         .middleware(throttles::moderation());
 }
 
@@ -111,4 +152,34 @@ pub fn api(route: &mut Router) {
         .post("/clubs/{club:slug}/owner", api::clubs::transfer)
         .middleware(throttles::club_actions());
     route.get("/posts/{post}/pictures/{position}", clubs::pictures::show_api);
+
+    route.get("/pages", api::pages::index);
+    route.get("/me/pages", api::pages::mine);
+    route
+        .post("/pages", api::pages::store)
+        .middleware(throttles::page_starts());
+    route.get("/pages/{page:slug}", api::pages::show);
+    route.get("/pages/{page:slug}/posts", api::pages::posts);
+    route
+        .put("/pages/{page:slug}", api::pages::update)
+        .middleware(throttles::page_actions());
+    route
+        .put("/pages/{page:slug}/follow", api::pages::follow)
+        .middleware(throttles::page_actions());
+    route
+        .delete("/pages/{page:slug}/follow", api::pages::unfollow)
+        .middleware(throttles::page_actions());
+    route.get("/pages/{page:slug}/managers", api::pages::managers);
+    route
+        .post("/pages/{page:slug}/managers", api::pages::add_manager)
+        .middleware(throttles::page_actions());
+    route
+        .delete("/pages/{page:slug}/managers/{user}", api::pages::remove_manager)
+        .middleware(throttles::page_actions());
+    route
+        .post("/pages/{page:slug}/owner", api::pages::transfer)
+        .middleware(throttles::page_actions());
+    route
+        .post("/pages/{page:slug}/verification", api::pages::request_verification)
+        .middleware(throttles::page_verifications());
 }

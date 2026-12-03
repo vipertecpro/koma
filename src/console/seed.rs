@@ -160,7 +160,16 @@ pub async fn seed(
         community.clubs.posts,
         started.elapsed().as_secs_f64()
     ));
+    console.success(format!(
+        "{} pages ({} verified, {} waiting for the badge) with {} follows and {} posts.",
+        community.pages.pages,
+        community.pages.verified,
+        community.pages.waiting,
+        community.pages.follows,
+        community.pages.posts,
+    ));
     vacuum("follows, users, clubs, club_members, club_requests, club_notices, posts").await?;
+    vacuum("pages, page_managers, page_follows, page_verifications").await?;
 
     Ok(())
 }

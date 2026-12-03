@@ -22,3 +22,4 @@ pub mod watchlist;
 // Track C (community)
 pub mod clubs;
 pub mod friends;
+pub mod pages;

@@ -8,6 +8,7 @@ use laravel::db::{self, sqlx::Postgres};
 pub struct Report {
     pub friendships: u64,
     pub clubs: Clubs,
+    pub pages: Pages,
 }
 
 #[derive(Debug, Default)]
@@ -19,11 +20,21 @@ pub struct Clubs {
     pub posts: u64,
 }
 
+#[derive(Debug, Default)]
+pub struct Pages {
+    pub pages: u64,
+    pub verified: u64,
+    pub waiting: u64,
+    pub follows: u64,
+    pub posts: u64,
+}
+
 /// Seeds every part of the community for fans 1 to `users`.
 pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
     Ok(Report {
         friendships: friendships().await?,
         clubs: clubs(users, seed).await?,
+        pages: pages(users, seed).await?,
     })
 }
 
@@ -276,6 +287,318 @@ async fn clubs(users: u64, seed: u64) -> laravel::Result<Clubs> {
         private: counts.1 as u64,
         members: counts.2 as u64,
         requests: counts.3 as u64,
+        posts: counts.4 as u64,
+    })
+}
+
+/// Hand-written pages, so the list opens on something that reads well. Every name is invented:
+/// no real studio, creator or group. `(slug, name, kind, about, website, state)`, where the state
+/// is how the badge or the Desk sees it.
+const THEMED_PAGES: [(&str, &str, &str, &str, &str, &str); 13] = [
+    (
+        "paper-crane-animation",
+        "Paper Crane Animation",
+        "studio",
+        "A small studio making hand-drawn shorts and opening sequences. Production notes and key frames from our desks.",
+        "https://paper-crane.example",
+        "verified",
+    ),
+    (
+        "lantern-fox-pictures",
+        "Lantern Fox Pictures",
+        "studio",
+        "Feature films about folklore and the sea. Trailers, staff interviews and screening dates.",
+        "https://lantern-fox.example",
+        "verified",
+    ),
+    (
+        "tidewater-motion-works",
+        "Tidewater Motion Works",
+        "studio",
+        "Mecha, science fiction and a lot of cel-shaded 3D. Behind the scenes every Friday.",
+        "",
+        "verified",
+    ),
+    (
+        "moonbeam-frame-studio",
+        "Moonbeam Frame Studio",
+        "studio",
+        "Slice-of-life series and music videos, drawn in Osaka.",
+        "https://moonbeam-frame.example",
+        "waiting",
+    ),
+    (
+        "aki-sketches-mecha",
+        "Aki Sketches Mecha",
+        "creator",
+        "Mecha fan art, line-art timelapses and the odd tutorial.",
+        "",
+        "verified",
+    ),
+    (
+        "rens-cosplay-forge",
+        "Ren's Cosplay Forge",
+        "creator",
+        "Armour builds, foam smithing and convention photos.",
+        "",
+        "",
+    ),
+    (
+        "lofi-openings-by-sora",
+        "Lofi Openings by Sora",
+        "creator",
+        "Anime openings rearranged for lofi piano. A new track every month.",
+        "",
+        "declined",
+    ),
+    (
+        "subtitle-lanterns",
+        "Subtitle Lanterns",
+        "creator",
+        "Hobby translators writing about the craft of subtitling: timing, honorifics and puns.",
+        "",
+        "",
+    ),
+    (
+        "midnight-screening-crew",
+        "Midnight Screening Crew",
+        "fan_group",
+        "Late-night anime screenings in small cinemas and online, with a quiz at the interval.",
+        "",
+        "waiting",
+    ),
+    (
+        "riverside-anime-society",
+        "Riverside Anime Society",
+        "fan_group",
+        "A student society: weekly showings, a summer trip and a lot of tea.",
+        "",
+        "",
+    ),
+    (
+        "lotus-lane-anime-circle",
+        "Lotus Lane Anime Circle",
+        "fan_group",
+        "Meetups, cosplay picnics and watch parties, in Hindi and English.",
+        "",
+        "",
+    ),
+    (
+        "harbour-con-crew",
+        "Harbour Con Crew",
+        "fan_group",
+        "The volunteers behind a small seaside convention. Dates, guests and how to help.",
+        "",
+        "waiting",
+    ),
+    (
+        "free-episodes-daily",
+        "Free Episodes Daily",
+        "fan_group",
+        "Every new episode, free, every day.",
+        "",
+        "suspended",
+    ),
+];
+
+/// How many hand-written pages there are, for the queries that treat them apart.
+const THEMED: i64 = THEMED_PAGES.len() as i64;
+
+/// Pages: the hand-written ones above, then a creator page or fan circle for some fans, with
+/// managers, followers, posts and the badge requests staff work through. The demo fan owns the
+/// screening crew (waiting for its badge) and helps run Paper Crane Animation.
+async fn pages(users: u64, seed: u64) -> laravel::Result<Pages> {
+    let users = users.max(1) as i64;
+    let offset = (seed % 9973) as i64;
+    let generated = (users / 400).clamp(20, 1500);
+    let staff = |wanted: &str| {
+        super::fans::STAFF
+            .iter()
+            .find(|(_, role)| *role == wanted)
+            .map_or(1, |(id, _)| *id) as i64
+    };
+    let (admin, moderator) = (staff("admin"), staff("moderator"));
+
+    // Page posts go with their pages.
+    db::query!("DELETE FROM pages").statement().await?;
+
+    for (rank, (slug, name, kind, about, website, _)) in THEMED_PAGES.into_iter().enumerate() {
+        let website = Some(website).filter(|website| !website.is_empty());
+        let days = 500 - rank as i32 * 20;
+        db::query!(
+            "INSERT INTO pages (slug, name, kind, about, website, created_at, updated_at) \
+             VALUES ({slug}, {name}, {kind}, {about}, {website}, \
+                     now() - make_interval(days => {days}), now() - make_interval(days => {days}))"
+        )
+        .statement()
+        .await?;
+    }
+    // A fan's own page: named after them, at an address made from their handle.
+    db::query!(
+        "INSERT INTO pages (slug, name, kind, about, created_at, updated_at) \
+         SELECT f.base || CASE WHEN f.circle THEN '-circle' ELSE '-creates' END, \
+                CASE WHEN f.circle THEN split_part(f.name, ' ', 1) || '''s Anime Circle' ELSE left(f.name, 50) || ' Creates' END, \
+                CASE WHEN f.circle THEN 'fan_group' ELSE 'creator' END, \
+                CASE f.id % 4 \
+                    WHEN 0 THEN 'Fan art, mostly of the shows airing this season.' \
+                    WHEN 1 THEN 'Cosplay builds and photos from conventions.' \
+                    WHEN 2 THEN 'Watch parties and long chats about endings.' \
+                    ELSE 'AMVs, edits and the occasional cover song.' END, \
+                now() - make_interval(days => (f.k % 300)::int), now() - make_interval(days => (f.k % 300)::int) \
+         FROM ( \
+             SELECT k, u.id, u.name, u.id % 3 = 0 AS circle, \
+                    left(trim(both '-' from regexp_replace(lower(u.handle), '[^a-z0-9]+', '-', 'g')), 48) AS base \
+             FROM generate_series(1, {generated}) AS k \
+             JOIN users u ON u.id = 7 + ((k * 7919 + {offset}) % greatest({users} - 6, 1)) \
+             WHERE u.banned_at IS NULL) AS f \
+         WHERE f.base ~ '^[a-z0-9]+(-[a-z0-9]+)*$' \
+         ON CONFLICT (slug) DO NOTHING"
+    )
+    .statement()
+    .await?;
+
+    // Owners: the demo fan for the screening crew, the fan a generated page is named after, and a
+    // fan picked from the rank for the rest. Then up to two managers each.
+    db::query!(
+        "INSERT INTO page_managers (page_id, user_id, role, created_at) \
+         SELECT p.id, CASE WHEN p.slug = 'midnight-screening-crew' THEN 1 \
+                           WHEN p.rank > {THEMED} THEN coalesce( \
+                               (SELECT u.id FROM users u \
+                                WHERE left(trim(both '-' from regexp_replace(lower(u.handle), '[^a-z0-9]+', '-', 'g')), 48) \
+                                    = regexp_replace(p.slug, '-(creates|circle)$', '') ORDER BY u.id LIMIT 1), 1) \
+                           ELSE 7 + ((p.rank * 7919 + {offset}) % greatest({users} - 6, 1)) END, \
+                'owner', p.created_at \
+         FROM (SELECT id, slug, created_at, row_number() OVER (ORDER BY id) AS rank FROM pages) AS p"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "INSERT INTO page_managers (page_id, user_id, role, created_at) \
+         SELECT p.id, 7 + ((p.rank * 104729 + k * 7919 + {offset}) % greatest({users} - 6, 1)), 'manager', \
+                p.created_at + make_interval(days => k::int) \
+         FROM (SELECT id, created_at, row_number() OVER (ORDER BY id) AS rank FROM pages) AS p \
+         CROSS JOIN generate_series(1, 2) AS k \
+         WHERE p.rank <= {THEMED} OR (p.rank + k) % 3 = 0 \
+         ON CONFLICT DO NOTHING"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "INSERT INTO page_managers (page_id, user_id, role) \
+         SELECT id, 1, 'manager' FROM pages WHERE slug = 'paper-crane-animation' ON CONFLICT DO NOTHING"
+    )
+    .statement()
+    .await?;
+
+    // Followers, fewer the further down the list; the demo fan follows the first five.
+    db::query!(
+        "INSERT INTO page_follows (page_id, user_id, created_at) \
+         SELECT p.id, 1 + ((p.rank * 7907 + k * 104723 + {offset}) % {users}), p.created_at + make_interval(hours => k::int) \
+         FROM (SELECT id, created_at, row_number() OVER (ORDER BY id) AS rank FROM pages) AS p \
+         CROSS JOIN LATERAL generate_series(1, greatest(2, least(1000, {users} / (p.rank * 4 + 4)))) AS k \
+         ON CONFLICT DO NOTHING"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "INSERT INTO page_follows (page_id, user_id) \
+         SELECT id, 1 FROM pages ORDER BY id LIMIT 5 ON CONFLICT DO NOTHING"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "UPDATE pages p SET followers_count = f.n \
+         FROM (SELECT page_id, count(*) AS n FROM page_follows GROUP BY page_id) AS f WHERE f.page_id = p.id"
+    )
+    .statement()
+    .await?;
+
+    // Posts as the page, written by its owner: three for the hand-written pages, one for the rest.
+    db::query!(
+        "INSERT INTO posts (user_id, body, page_id, created_at, updated_at) \
+         SELECT m.user_id, t.body, p.id, \
+                now() - make_interval(days => (p.rank % 20)::int + t.n * 3), \
+                now() - make_interval(days => (p.rank % 20)::int + t.n * 3) \
+         FROM (SELECT id, kind, row_number() OVER (ORDER BY id) AS rank FROM pages) AS p \
+         JOIN page_managers m ON m.page_id = p.id AND m.role = 'owner' \
+         JOIN (VALUES \
+             (1, 'studio', 'New key visual for our next short. The background team outdid themselves.'), \
+             (2, 'studio', 'We''re hiring in-betweeners for the spring production. Portfolios welcome.'), \
+             (3, 'studio', 'Thank you for 100 days of watching! A staff Q&A goes up next week.'), \
+             (1, 'creator', 'Finished piece: three weeks of evenings. Timelapse in the comments.'), \
+             (2, 'creator', 'Taking requests for next month. Tell me which character to try.'), \
+             (3, 'creator', 'Work-in-progress shot. Still fighting the hands.'), \
+             (1, 'fan_group', 'Next meetup is on Saturday. Bring a friend and your favourite opening.'), \
+             (2, 'fan_group', 'Thanks to everyone who came last time. Photos are up!'), \
+             (3, 'fan_group', 'Vote for the next screening in the comments.') \
+         ) AS t(n, kind, body) ON t.kind = p.kind \
+         WHERE t.n = 1 OR p.rank <= {THEMED}"
+    )
+    .statement()
+    .await?;
+
+    // The badge: approved, waiting and declined requests as the state column says, and one page
+    // staff suspended.
+    for (slug, _, _, _, _, state) in THEMED_PAGES {
+        match state {
+            "verified" => {
+                db::query!(
+                    "WITH page AS ( \
+                         UPDATE pages SET verified_at = created_at + interval '20 days', verified_by = {admin} \
+                         WHERE slug = {slug} RETURNING id, created_at) \
+                     INSERT INTO page_verifications \
+                         (page_id, requested_by, evidence, status, reviewed_by, reviewed_at, note, created_at) \
+                     SELECT page.id, m.user_id, 'Our official site links to this page from its contact section.', \
+                            'approved', {admin}, page.created_at + interval '20 days', 'Checked the link on the site.', \
+                            page.created_at + interval '18 days' \
+                     FROM page JOIN page_managers m ON m.page_id = page.id AND m.role = 'owner'"
+                )
+                .statement()
+                .await?;
+            }
+            "waiting" | "declined" => {
+                let declined = state == "declined";
+                let status = if declined { "declined" } else { "pending" };
+                let reviewer = declined.then_some(admin);
+                let note = declined.then_some("We couldn't match this page to the account you linked.");
+                db::query!(
+                    "INSERT INTO page_verifications \
+                         (page_id, requested_by, evidence, status, reviewed_by, reviewed_at, note, created_at) \
+                     SELECT p.id, m.user_id, \
+                            'Our announcement post names this page: see the pinned post on our other accounts.', \
+                            {status}, {reviewer}, CASE WHEN {declined} THEN now() - interval '2 days' END, \
+                            {note}, now() - interval '3 days' \
+                     FROM pages p JOIN page_managers m ON m.page_id = p.id AND m.role = 'owner' WHERE p.slug = {slug}"
+                )
+                .statement()
+                .await?;
+            }
+            "suspended" => {
+                db::query!(
+                    "UPDATE pages SET suspended_at = now() - interval '1 day', suspended_by = {moderator}, \
+                     suspension_reason = 'Links to pirated streams in every post.' WHERE slug = {slug}"
+                )
+                .statement()
+                .await?;
+            }
+            _ => {}
+        }
+    }
+
+    let counts = db::query!(
+        "SELECT (SELECT count(*) FROM pages), (SELECT count(*) FROM pages WHERE verified_at IS NOT NULL), \
+                (SELECT count(*) FROM page_verifications WHERE status = 'pending'), \
+                (SELECT count(*) FROM page_follows), (SELECT count(*) FROM posts WHERE page_id IS NOT NULL)"
+    )
+    .select_one_as::<(i64, i64, i64, i64, i64)>()
+    .await?
+    .unwrap_or_default();
+
+    Ok(Pages {
+        pages: counts.0 as u64,
+        verified: counts.1 as u64,
+        waiting: counts.2 as u64,
+        follows: counts.3 as u64,
         posts: counts.4 as u64,
     })
 }

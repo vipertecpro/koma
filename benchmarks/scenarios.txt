@@ -53,3 +53,7 @@ friends          GET  /@demo/friends                               200
 # team and feed. The seed always makes the weekly watch party.
 clubs            GET  /clubs                                       200
 club             GET  /clubs/weekly-watch-party                    200
+# Pages: browsing by followers (keyset on followers_count, id), and a verified studio's page
+# with its posts. The seed always makes Paper Crane Animation.
+pages            GET  /pages                                       200
+page             GET  /pages/paper-crane-animation                 200

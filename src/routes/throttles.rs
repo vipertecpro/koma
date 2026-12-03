@@ -69,6 +69,24 @@ pub fn club_actions() -> Throttle {
     Throttle::per_minute(30).and(Limit::per_day(600)).bucket("club-actions")
 }
 
+/// Starting a page: a creator, a group and a spare, not a squatter's portfolio. The daily limit
+/// leaves room for a few attempts that fail validation.
+pub fn page_starts() -> Throttle {
+    Throttle::per_minute(3).and(Limit::per_day(10)).bucket("page-starts")
+}
+
+/// Following pages and running them.
+pub fn page_actions() -> Throttle {
+    Throttle::per_minute(30).and(Limit::per_day(600)).bucket("page-actions")
+}
+
+/// Asking for verification: staff read every one, so a page can ask a few times a day at most.
+pub fn page_verifications() -> Throttle {
+    Throttle::per_hour(3)
+        .and(Limit::per_day(5))
+        .bucket("page-verifications")
+}
+
 /// Password, email and two-step changes: each checks something secret, so guesses stay slow.
 pub fn account_changes() -> Throttle {
     Throttle::per_minute(6)

@@ -18,3 +18,4 @@ pub mod two_factor_resets;
 pub mod verified_badges;
 // Track C (community)
 pub mod clubs;
+pub mod pages;

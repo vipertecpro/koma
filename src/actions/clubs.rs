@@ -300,7 +300,7 @@ pub async fn start(owner: &User, settings: Settings) -> laravel::Result<Club> {
         invalid!(name => format!("You already run {MAX_OWNED} clubs. Hand one over before starting another."));
     }
 
-    let base = slug_base(&settings.name);
+    let base = slug_base(&settings.name, "club");
     let Settings {
         name,
         description,
@@ -913,9 +913,11 @@ async fn remove_member(club_id: i64, user_id: i64) -> laravel::Result<bool> {
 }
 
 /// Slugs a club can't have, because a route of their own already uses the address.
-const RESERVED: [&str; 2] = ["new", "mine"];
+pub(crate) const RESERVED: [&str; 2] = ["new", "mine"];
 
-fn slug_base(name: &str) -> String {
+/// An address from a name: ASCII, lowercase and hyphenated, at most 50 characters. A name with
+/// no Latin letters gets `{fallback}-` and six random characters instead.
+pub(crate) fn slug_base(name: &str, fallback: &str) -> String {
     let slug: String = name.ascii().slug().chars().take(50).collect();
     let slug = slug.trim_matches('-').to_owned();
     match slug.len() >= 3
@@ -924,7 +926,7 @@ fn slug_base(name: &str) -> String {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     {
         true => slug,
-        false => format!("club-{}", laravel::str::random(6).to_lowercase()),
+        false => format!("{fallback}-{}", laravel::str::random(6).to_lowercase()),
     }
 }
 
@@ -941,13 +943,13 @@ fn parse_cursor(cursor: Option<&str>) -> (i32, i64) {
         .unwrap_or((i32::MAX, i64::MAX))
 }
 
-fn parse_time_cursor(cursor: Option<&str>) -> (f64, i64) {
+pub(crate) fn parse_time_cursor(cursor: Option<&str>) -> (f64, i64) {
     cursor
         .and_then(|cursor| cursor.split_once(':'))
         .and_then(|(at, id)| Some((at.parse().ok()?, id.parse().ok()?)))
         .unwrap_or((1e11, i64::MAX))
 }
 
-fn iso(at: Timestamp) -> String {
+pub(crate) fn iso(at: Timestamp) -> String {
     at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }

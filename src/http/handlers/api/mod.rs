@@ -26,3 +26,4 @@ pub mod watchlist_entries;
 pub mod clubs;
 pub mod friend_suggestions;
 pub mod friends;
+pub mod pages;

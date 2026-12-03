@@ -3,6 +3,7 @@ import { Button, EmptyState, Icon, buttonClass } from '@koma/ui';
 import { useState } from 'react';
 
 import ClubTile from '@/components/ClubTile';
+import CommunityTabs from '@/components/CommunityTabs';
 import SiteLayout from '@/layouts/SiteLayout';
 import type { SharedProps } from '@/types';
 import type { ClubCard } from '@/types/community';
@@ -26,6 +27,7 @@ export default function Index({
         <SiteLayout>
             <Head title="Clubs" />
             <div className="k-page grid max-w-[1040px] grid-cols-1 gap-8 pt-8 sm:pt-12">
+                <CommunityTabs />
                 <header className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
                     <div>
                         <p className="k-eyebrow">Find your people</p>

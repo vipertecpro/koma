@@ -209,6 +209,8 @@ export interface Post {
     series: { slug: string; title: string; theme_colour: string | null } | null;
     /** Track C (community): the club it was posted in. */
     club?: { slug: string; name: string; private: boolean } | null;
+    /** Track C (community): the page it was posted as. */
+    page?: { slug: string; name: string; verified: boolean } | null;
     episode: number | null;
     spoiler: boolean;
     covered: boolean;

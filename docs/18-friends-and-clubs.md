@@ -248,11 +248,12 @@ index on `lower(name)`.
 ### Addresses that are always free
 
 A club's slug comes from its name: `name.ascii().slug()`, so "Frieren: Beyond Journey's End" becomes
-`frieren-beyond-journeys-end`. A name in Japanese has no ASCII letters at all, so it falls back to
-`club-` and six random characters. `new` and `mine` are reserved because they'd shadow
-`/clubs/new`. If the slug is taken, `-2` to `-10` are tried, then random suffixes, each attempt an
-`INSERT … ON CONFLICT (slug) DO NOTHING RETURNING id`. Two fans starting "Mecha hangar" at the same
-moment get `mecha-hangar` and `mecha-hangar-2`, never an error.
+`frieren-beyond-journeys-end`. `ascii()` transliterates other scripts too, so a Japanese name gets
+a readable Latin address. A name with nothing that transliterates (emoji only, say), or fewer than
+three letters of it, falls back to `club-` and six random characters. `new` and `mine` are reserved
+because they'd shadow `/clubs/new`. If the slug is taken, `-2` to `-10` are tried, then random
+suffixes, each attempt an `INSERT … ON CONFLICT (slug) DO NOTHING RETURNING id`. Two fans starting
+"Mecha hangar" at the same moment get `mecha-hangar` and `mecha-hangar-2`, never an error.
 
 ### The Desk: suspend and hand over, audited
 
@@ -285,7 +286,7 @@ The rulebook's checklist, answered for clubs:
   fine, because the cursor holds values, not a row to find.
 - **Long or unusual input.** Names are 3 to 60 characters after cleaning, so the length checks
   count characters, not bytes. Descriptions are capped at 500, notices at 120 and 1,000, and join
-  notes at 300. Japanese names keep their text and get a random ASCII slug.
+  notes at 300. Japanese names keep their text and get a transliterated slug.
 - **Rate limits.** Starting a club is `club-starts` (3 a minute, 10 a day, and at most 10 clubs
   owned). Every other write is `club-actions` (30 a minute, 600 a day). Both answer 429 with
   `Retry-After`.
