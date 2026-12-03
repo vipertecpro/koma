@@ -38,7 +38,8 @@ pub async fn store(
     Valid(form): Valid<CommentForm>,
 ) -> laravel::Result<Json<CommentCard>> {
     let thread = comments::open_thread(&comment, &user).await?;
-    let id = comments::write(&user, thread.post_id, Some(&thread), form).await?;
+    // Track B (safety): a held reply comes back with `removed.held`, which only its author sees.
+    let id = comments::write(&user, thread.post_id, Some(&thread), form).await?.id;
 
     comments::find(id, Reader::Fan(Some(user.id)))
         .await?

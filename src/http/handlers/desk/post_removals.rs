@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
-use crate::actions::{audit, post_pictures, posts};
+use crate::actions::{audit, decisions, post_pictures, posts};
 use crate::models::{DeskPolicy, Post, User};
 
 #[laravel::input]
@@ -27,6 +27,9 @@ pub async fn store(
     // The removal and its audit entry stand or fall together.
     db::transaction(async |_| {
         if posts::remove(&staff, &post, reason).await? {
+            // Track B (safety): a removal is a decision, so whoever reported the post hears of it
+            // and its author can see it in Settings → Safety.
+            decisions::record(&staff, "post", post.id, post.user_id, "removed", reason, None).await?;
             audit::record(
                 &staff,
                 "post.removed",
@@ -55,6 +58,8 @@ pub async fn destroy(
 
     db::transaction(async |_| {
         if posts::restore(&post).await? {
+            // Track B (safety): the removal no longer stands.
+            decisions::reverse(&staff, "post", post.id, "removed").await?;
             audit::record(
                 &staff,
                 "post.restored",

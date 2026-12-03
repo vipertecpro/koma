@@ -1,13 +1,14 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Avatar, Button, EmptyState, Icon, formatCount, seriesTheme } from '@koma/ui';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { PreviewLink } from '@/components/PreviewLink';
 import { ReactionBar, SaveButton } from '@/components/Reactions';
+import { Reporting } from '@/components/Report';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import { segments } from '@/lib/hashtags';
-import type { Post, PostPicture } from '@/types';
+import type { Post, PostPicture, SharedProps } from '@/types';
 
 /** "now", "5m", "3h", "2d", then a date: short enough for a post's header. */
 export function timeAgo(iso: string, now = Date.now()): string {
@@ -139,19 +140,27 @@ export function PostCard({
                             </time>
                         </Link>
                     </span>
-                    {post.is_own && !post.removed ? <OwnMenu post={post} /> : null}
+                    {post.is_own ? !post.removed ? <OwnMenu post={post} /> : null : <ReportPost post={post} />}
                 </header>
 
                 {post.removed ? (
                     <p className="k-post__removed" role="status">
                         <Icon name="shield" size={15} />
-                        <span>
-                            Only you can see this: Koma's moderators removed it
-                            {post.removed.reason ? ` (“${post.removed.reason}”)` : ''}.
-                            {post.pictures_count > 0 && post.pictures.length === 0
-                                ? ' Its pictures are no longer shown anywhere.'
-                                : ''}
-                        </span>
+                        {/* Track B (safety): a post Koma's rules hold waits for a moderator. */}
+                        {post.removed.held ? (
+                            <span>
+                                Only you can see this until a moderator has looked at it: something in it matched one of
+                                Koma's rules.
+                            </span>
+                        ) : (
+                            <span>
+                                Only you can see this: Koma's moderators removed it
+                                {post.removed.reason ? ` (“${post.removed.reason}”)` : ''}.
+                                {post.pictures_count > 0 && post.pictures.length === 0
+                                    ? ' Its pictures are no longer shown anywhere.'
+                                    : ''}
+                            </span>
+                        )}
                     </p>
                 ) : null}
 
@@ -294,6 +303,28 @@ function Pictures({ pictures }: { pictures: PostPicture[] }) {
                 </form>
             </dialog>
         </>
+    );
+}
+
+/** Someone else's post, for a signed-in fan: a flag that opens the report sheet. */
+function ReportPost({ post }: { post: Post }) {
+    const signedIn = usePage<SharedProps>().props.auth.user !== null;
+    if (!signedIn) return null;
+
+    return (
+        <Reporting target={{ type: 'post', id: post.id, label: 'this post' }}>
+            {(open) => (
+                <button
+                    type="button"
+                    className="k-post__menu"
+                    onClick={open}
+                    aria-label="Report this post"
+                    title="Report"
+                >
+                    <Icon name="flag" size={16} />
+                </button>
+            )}
+        </Reporting>
     );
 }
 

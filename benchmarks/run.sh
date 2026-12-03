@@ -130,19 +130,34 @@ resolve_path() {
     path="${path//\{character\}/${character:-none}}"
     path="${path//\{post\}/${post:-0}}"
     path="${path//\{busy_post\}/${busy_post:-0}}"
+    # Track B (safety): {reported_post} is the post with the most open reports, the Proof desk's busiest case.
+    if [[ "$path" == *"{reported_post}"* ]]; then
+        path="${path//\{reported_post\}/$(psql "$url" -Atc "SELECT target_id FROM reports \
+            WHERE status = 'open' AND target_type = 'post' GROUP BY target_id ORDER BY count(*) DESC, target_id LIMIT 1")}"
+    fi
+    # End of track B.
     path="${path//\{busy_series\}/${busy% *}}"
     echo "${path//\{busy_episode\}/${busy##* }}"
 }
 
-# Prints "name method path expected partial as" for each selected scenario, in file order, with
-# "-" for an empty column so the ones after it keep their place.
+# Prints "name method path expected [words...]" for each selected scenario, in file order: the
+# words after the status (a partial reload, whom to sign in as) with their placeholders resolved.
 selected_scenarios() {
-    local name method path expect partial
-    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect partial signed; do
+    local name method path expect extra word words
+    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect extra; do
         if [ -z "$ONLY" ] || [[ ",$ONLY," == *",$name,"* ]]; then
-            echo "$name $method $(resolve_path "$path") $expect ${partial:--} $(resolve_path "${signed:--}")"
+            words=""
+            for word in $extra; do words="$words $(resolve_path "$word")"; done
+            echo "$name $method $(resolve_path "$path") $expect$words"
         fi
     done
+}
+
+# A signed-in scenario signs in once per run; later scenarios as the same fan reuse the cookie.
+session_cookie() {
+    local file="$WORK/session-${1//[^a-zA-Z0-9]/_}"
+    [ -s "$file" ] || sign_in "$1" >"$file"
+    cat "$file"
 }
 
 check_only() {
@@ -230,26 +245,44 @@ measured_json() {
 }
 
 measure_scenario() {
-    local name="$1" method="$2" path="$3" expect="$4" partial="${5:-}" signed="${6:-}" status i raw runs="$WORK/$1.runs"
-    local shown="$path" line
-    local -a headers=()
-    [ "$partial" = - ] && partial=""
-    [ "$signed" = - ] && signed=""
-    # Signed-in scenarios send the session cookie of one sign-in; the sixth column is an email, or
-    # "as:email" (track D's form). A POST's query string goes as its form body.
-    if [ -n "$signed" ]; then
-        headers+=(-H "Cookie: $(sign_in "${signed#as:}")" -H "Sec-Fetch-Site: same-origin")
-        shown="$shown (signed in)"
+    local name="$1" method="$2" path="$3" expect="$4" status i raw runs="$WORK/$1.runs"
+    local shown="$path" line word partial="" email="" cookie
+    local -a headers=() session=()
+    shift 4
+    # The words after the status, in any order: "Component:prop" for a partial reload, and whom to
+    # sign in as, written "as=EMAIL", "as:EMAIL" or just the email. "-" is an empty column.
+    for word in "$@"; do
+        case "$word" in
+            -) ;;
+            as=* | as:*) email="${word:3}" ;;
+            *@*) email="$word" ;;
+            *:*) partial="$word" ;;
+        esac
+    done
+    if [ -n "$email" ]; then
+        cookie="$(session_cookie "$email")"
+        if [ -z "$cookie" ]; then
+            echo "==> $name: $method $path as $email"
+            echo "    skipped: couldn't sign in as $email"
+            skipped_json "$name" "$method" "$path as $email" "$expect" "couldn't sign in as $email" >>"$WORK/scenarios.jsonl"
+            return
+        fi
+        session=(-H "Cookie: $cookie")
+        # Same-origin, as a browser's own page says, so a signed-in POST passes the CSRF check.
+        headers+=("${session[@]}" -H "Sec-Fetch-Site: same-origin")
     fi
+    # A POST's query string goes as its form body.
     if [ "$method" = POST ] && [[ "$path" == *"?"* ]]; then
         headers+=(-d "${path#*\?}" -H "Content-Type: application/x-www-form-urlencoded")
         path="${path%%\?*}"
+        shown="$path"
     fi
     if [ -n "$partial" ]; then
         shown="$path (only ${partial#*:})"
-        while IFS= read -r line; do headers+=("$line"); done < <(inertia_headers "$path" "$partial" ${headers[@]+"${headers[@]}"})
+        while IFS= read -r line; do headers+=("$line"); done < <(inertia_headers "$path" "$partial" ${session[@]+"${session[@]}"})
     fi
-    echo "==> $name: $method $shown${as:+ as $as}"
+    if [ -n "$email" ]; then shown="$shown as $email"; fi
+    echo "==> $name: $method $shown"
 
     status="$(http_status "$path" "$method" ${headers[@]+"${headers[@]}"})"
     if [ "$status" != "$expect" ]; then
@@ -360,9 +393,11 @@ main() {
     IDLE_RSS_KB="$(rss_kb "$SERVER_PID")"
     echo "==> Server up on $(base_url), idle RSS $((IDLE_RSS_KB / 1024)) MB"
 
-    local name method path expect partial signed
-    while read -r name method path expect partial signed; do
-        measure_scenario "$name" "$method" "$path" "$expect" "$partial" "$signed" </dev/null
+    local name method path expect extra
+    while read -r name method path expect extra; do
+        # Word splitting is intended: extra holds the optional partial and as=email words.
+        # shellcheck disable=SC2086
+        measure_scenario "$name" "$method" "$path" "$expect" $extra </dev/null
     done < <(selected_scenarios)
     stop_server
 

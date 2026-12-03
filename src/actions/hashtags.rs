@@ -99,19 +99,21 @@ pub(crate) fn url_length(rest: &[char]) -> usize {
 }
 
 /// Stores a new post's tags. Runs inside the publish transaction. Tags are taken in name order, so
-/// two posts sharing tags lock their rows in the same order and never deadlock.
-pub async fn attach(post_id: i64, names: &[String]) -> laravel::Result<()> {
+/// two posts sharing tags lock their rows in the same order and never deadlock. A post the rules
+/// hold (track B) isn't `counted` yet: it's down until a moderator lets it up, and `restore`
+/// counts it then.
+pub async fn attach(post_id: i64, names: &[String], counted: bool) -> laravel::Result<()> {
     if names.is_empty() {
         return Ok(());
     }
 
     // Tags contain only letters, digits and `_`, so a comma can't occur inside one.
-    let list = names.join(",");
+    let (list, by) = (names.join(","), counted as i32);
     db::query!(
         "WITH tags AS ( \
            INSERT INTO hashtags (name, posts_count, last_used_at, created_at) \
-           SELECT name, 1, now(), now() FROM unnest(string_to_array({list}, ',')) AS name ORDER BY name \
-           ON CONFLICT (name) DO UPDATE SET posts_count = hashtags.posts_count + 1, last_used_at = now() \
+           SELECT name, {by}, now(), now() FROM unnest(string_to_array({list}, ',')) AS name ORDER BY name \
+           ON CONFLICT (name) DO UPDATE SET posts_count = hashtags.posts_count + {by}, last_used_at = now() \
            RETURNING id) \
          INSERT INTO post_hashtags (hashtag_id, post_id, created_at) SELECT id, {post_id}, now() FROM tags"
     )
@@ -179,7 +181,7 @@ pub async fn posts(tag: &Tag, reader: Reader, before: Option<i64>) -> laravel::R
     .select_as::<i64>()
     .await?;
 
-    posts::feed(ids, reader, Cover::UnseenEpisodes).await
+    posts::feed(ids, reader, Cover::UnseenEpisodes, "").await
 }
 
 /// A tag as The Desk lists it.

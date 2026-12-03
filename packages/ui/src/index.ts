@@ -26,3 +26,7 @@ export type { ChannelAuth, ConnectionState, Member, RealtimeConfig, RealtimeOpti
 export { configureRealtime, realtime, useChannel, useConnectionState, useResume, useSubscribed } from './useRealtime';
 export { ChatThread, isShout } from './components/Chat';
 export type { ChatMessage, ChatPerson, ChatSeen } from './components/Chat';
+
+// Track B (safety): the report sheet.
+export { REPORT_REASONS, ReportSheet } from './components/Report';
+export type { ReportPayload, ReportReason, ReportTarget, SendReport } from './components/Report';

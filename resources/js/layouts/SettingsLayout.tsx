@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Card, Icon } from '@koma/ui';
+import { Card, Icon, revealCurrent } from '@koma/ui';
 import type { IconName } from '@koma/ui';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
@@ -13,16 +13,9 @@ const tabs: { href: string; label: string; icon: IconName }[] = [
     { href: '/settings/appearance', label: 'Appearance', icon: 'sun' },
     // Track A: notifications.
     { href: '/settings/notifications', label: 'Notifications', icon: 'bell' },
+    // Track B (safety).
+    { href: '/settings/safety', label: 'Safety', icon: 'block' },
 ];
-
-// Track A: with five tabs the strip scrolls sideways on a phone, so start it with the current tab
-// in view. An instant jump, not an animation.
-function showCurrentTab(strip: HTMLDivElement | null) {
-    const tab = strip?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!strip || !tab) return;
-    const overflow = tab.getBoundingClientRect().right - strip.getBoundingClientRect().right;
-    if (overflow > 0) strip.scrollLeft += overflow;
-}
 
 /**
  * Settings: a quiet sub-navigation on the left and one column of cards on the right. On phones
@@ -44,7 +37,8 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
 
                 <div className="grid gap-6 md:grid-cols-[184px_minmax(0,1fr)] md:gap-12">
                     <nav aria-label="Settings" className="min-w-0">
-                        <div className="k-tabs md:hidden" ref={showCurrentTab}>
+                        {/* Six tabs overflow a phone, so scroll the current one into view. */}
+                        <div className="k-tabs md:hidden" ref={revealCurrent}>
                             {tabs.map((tab) => (
                                 <Link key={tab.href} href={tab.href} className="k-tab" aria-current={current(tab.href)}>
                                     {tab.label}

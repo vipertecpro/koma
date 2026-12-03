@@ -99,34 +99,30 @@ http_status() {
     curl -s -o /dev/null -w '%{http_code}' -X "$method" "$@" "$(base_url)$path" || true
 }
 
-# inertia_headers PATH PARTIAL prints, one per line, the headers of the request a page makes
+# inertia_headers PATH PARTIAL [CURL OPTIONS...] prints, one per line, the headers of the request a page makes
 # for a deferred prop: an Inertia partial reload of PARTIAL, written "Component:prop,prop".
 # The asset version comes from the page itself; a stale one would get a 409 and a full reload.
 inertia_headers() {
-    local version path="$1" partial="$2"
+    local version page="$1" partial="$2"
     shift 2
-    version="$(curl -s "$@" "$(base_url)$path" |
+    version="$(curl -s "$@" "$(base_url)$page" |
         perl -0ne 'print $1 if m{<script data-page="app" type="application/json">(.*?)</script>}s' |
         jq -r .version)"
     printf '%s\n' -H "X-Inertia: true" -H "X-Inertia-Version: $version" \
         -H "X-Inertia-Partial-Component: ${partial%%:*}" -H "X-Inertia-Partial-Data: ${partial#*:}"
 }
 
-# sign_in EMAIL prints a Cookie header for a session signed in as EMAIL with the seeded password,
-# the way a browser gets one: GET /login for the CSRF cookie, then POST the form with it. With
-# SESSION_DRIVER=cookie the session lives in the cookie, so it stays valid for the whole run.
+# sign_in EMAIL prints a Cookie header value for a session signed in as EMAIL, with the seeded
+# password. Browsers prove a request is same-origin with Sec-Fetch-Site, which they only send
+# over HTTPS; the benchmark server speaks plain HTTP, so the header is set by hand. Prints
+# nothing when the sign-in didn't take: a wrong password goes back to /login, and an account
+# with two-step sign-in stops at /login/two-step.
 sign_in() {
-    local jar token status
-    jar="$(mktemp)"
-    curl -s -o /dev/null -c "$jar" -b "$jar" "$(base_url)/login"
-    token="$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar" | perl -pe 's/%([0-9A-Fa-f]{2})/chr(hex($1))/ge')"
-    status="$(curl -s -o /dev/null -w '%{http_code}' -c "$jar" -b "$jar" -X POST \
-        -H "X-XSRF-TOKEN: $token" --data-urlencode "email=$1" --data-urlencode "password=password" \
-        "$(base_url)/login")"
-    [ "$status" = 302 ] || [ "$status" = 303 ] || { rm -f "$jar"; die "signing in as $1 answered $status"; }
-    # curl writes HttpOnly cookies (the session) as "#HttpOnly_host ...", not as comments.
-    awk '{ sub(/^#HttpOnly_/, "") } !/^#/ && NF >= 7 { printf "%s%s=%s", sep, $6, $7; sep = "; " }' "$jar"
-    rm -f "$jar"
+    local headers
+    headers="$(curl -s -o /dev/null -D - -X POST -H "Sec-Fetch-Site: same-origin" \
+        --data-urlencode "email=$1" --data-urlencode "password=password" "$(base_url)/login")"
+    grep -qiE '^location: .*/login(/two-step)?[[:space:]]*$' <<<"$headers" && return 0
+    sed -nE 's/^[Ss]et-[Cc]ookie: ([^;]+).*/\1/p' <<<"$headers" | paste -sd ';' - | sed 's/;/; /g'
 }
 
 wait_for_up() {

@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
-use crate::actions::{audit, comments};
+use crate::actions::{audit, comments, decisions};
 use crate::models::{Comment, DeskPolicy, User};
 
 #[laravel::input]
@@ -26,6 +26,9 @@ pub async fn store(
     // The removal and its audit entry stand or fall together.
     db::transaction(async |_| {
         if comments::remove(&staff, &comment, reason).await? {
+            // Track B (safety): a removal is a decision, so whoever reported the comment hears of
+            // it and its author can see it in Settings → Safety.
+            decisions::record(&staff, "comment", comment.id, comment.user_id, "removed", reason, None).await?;
             audit::record(
                 &staff,
                 "comment.removed",
@@ -52,6 +55,8 @@ pub async fn destroy(
 
     db::transaction(async |_| {
         if comments::restore(&comment).await? {
+            // Track B (safety): the removal no longer stands.
+            decisions::reverse(&staff, "comment", comment.id, "removed").await?;
             audit::record(
                 &staff,
                 "comment.restored",

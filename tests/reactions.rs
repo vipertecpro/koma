@@ -203,11 +203,12 @@ async fn comment_reactions_follow_the_thread_they_are_in(app: Application) {
         body: body.to_owned(),
         spoiler: false,
     };
-    let thread_id = comments::write(&author, post.id, None, form("First")).await.unwrap();
+    let thread_id = comments::write(&author, post.id, None, form("First")).await.unwrap().id;
     let thread = Comment::find(thread_id).await.unwrap().unwrap();
     let reply_id = comments::write(&author, post.id, Some(&thread), form("Reply"))
         .await
-        .unwrap();
+        .unwrap()
+        .id;
 
     app.post(format!("/comments/{reply_id}/reaction"))
         .acting_as(&me)

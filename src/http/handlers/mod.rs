@@ -33,3 +33,8 @@ pub mod previews;
 pub mod saved_posts;
 pub mod search;
 pub mod tags;
+
+// Track B (safety).
+pub mod blocks;
+pub mod mutes;
+pub mod reports;

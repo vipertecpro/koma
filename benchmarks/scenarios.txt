@@ -12,13 +12,14 @@
 # A fifth column, "Component:prop", measures the request a page makes afterwards for a
 # deferred prop (an Inertia partial reload) instead of the page itself.
 #
-# A sixth column signs in once as that seeded fan and sends the session cookie: an email, a
-# placeholder that resolves to one, or track D's "as:email" form. A "-" in the fifth column means
-# no partial reload. A POST's query string is sent as its form body. {demo_id} is demo@koma.test's
-# id, {demo_conversation} their busiest conversation; {busy_fan} is the fan whose feed reads the
-# most rows; {mid_post} is a cursor halfway down a feed.
+# The words after the status, in any order: a partial reload ("Component:prop", above) and whom
+# to sign in as first (password "password"), written "as=EMAIL", "as:EMAIL", a bare email or a
+# placeholder that resolves to one. Its session cookie goes with every request. "-" is an empty
+# column. A POST's query string is sent as its form body. {demo_id} is demo@koma.test's id,
+# {demo_conversation} their busiest conversation; {busy_fan} is the fan whose feed reads the most
+# rows; {mid_post} is a cursor halfway down a feed.
 #
-# name      method  path            expected status  [partial reload]  [signed in as]
+# name      method  path            expected status  [partial reload]  [as=email]
 up          GET     /up             200
 meta        GET     /api/v1/meta    200
 landing     GET     /               200
@@ -84,3 +85,17 @@ quick        GET  /search/quick?q={series_word}         200  -          demo@kom
 quick_typo   GET  /search/quick?q={series_typo}         200  -          demo@koma.test
 explore      GET  /explore                              200  -          -
 preview      GET  /previews/series/{series}             200  -          demo@koma.test
+# Track B (safety). B1: blocking and muting, signed in as the demo account, which has blocked two
+# fans and muted two. Every list leaves them out with one array parameter, so the signed-in
+# episode and comments should cost about what a guest's do. Settings → Safety lists both.
+episode_talk_signed  GET  /series/{busy_series}/ep/{busy_episode}  200  as=demo@koma.test
+comments_signed      GET  /p/{busy_post}                           200  Posts/Show:discussion  as=demo@koma.test
+safety_settings      GET  /settings/safety                         200  as=demo@koma.test
+# B2: reports. Settings → Safety now lists the demo account's own reports too, and the Proof
+# desk groups every open report, signed in as the seeded moderator.
+proof_desk           GET  /desk/proofs                             200  as=moderator@koma.test
+# B3: the Proof desk's busiest case: every open report, the text, the fan's history.
+proof_case           GET  /desk/proofs/post/{reported_post}        200  as=moderator@koma.test
+# B4: the rules page lists every rule with its hold counts.
+desk_rules           GET  /desk/rules                              200  as=moderator@koma.test
+# End of track B.

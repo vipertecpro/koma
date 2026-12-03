@@ -15,6 +15,8 @@ use crate::http::handlers::{
 };
 // Track A: saved posts, hashtags, and the JSON handlers the website shares with the app.
 use crate::http::handlers::{api, explore, notifications, previews, saved_posts, search, tags};
+// Track B (safety).
+use crate::http::handlers::{blocks, mutes, reports};
 use crate::http::middleware::{desk_access, onboarded, realtime_grants};
 use crate::routes::{channels, throttles};
 // track D: messages
@@ -165,6 +167,22 @@ pub fn routes(route: &mut Router) {
 
         // track D: messages
         messages::web(route);
+        // Track B (safety): blocking and muting, managed in Settings → Safety.
+        route
+            .post("/@{user:handle}/block", blocks::store)
+            .middleware(throttles::blocks());
+        route
+            .delete("/@{user:handle}/block", blocks::destroy)
+            .middleware(throttles::blocks());
+        route
+            .post("/@{user:handle}/mute", mutes::store)
+            .middleware(throttles::blocks());
+        route
+            .delete("/@{user:handle}/mute", mutes::destroy)
+            .middleware(throttles::blocks());
+        route.get("/settings/safety", settings::safety::show);
+        route.post("/reports", reports::store).middleware(throttles::reports());
+        // End of track B.
 
         route.prefix("/settings").group(|route| {
             route.get("/profile", settings::profile::edit);
@@ -261,6 +279,19 @@ pub fn routes(route: &mut Router) {
                 "/catalogue/{series:slug}/places/{place}",
                 desk::catalogue_places::destroy,
             );
+
+            // Track B (safety): the Proof desk.
+            route.get("/proofs", desk::proofs::index);
+            route.get("/proofs/{kind}/{id}", desk::proofs::show);
+            route
+                .post("/proofs/{kind}/{id}/decision", desk::proofs::decide)
+                .middleware(throttles::moderation());
+            route.get("/rules", desk::rules::index);
+            route.post("/rules", desk::rules::store).middleware(throttles::rules());
+            route
+                .delete("/rules/{id}", desk::rules::destroy)
+                .middleware(throttles::rules());
+            // End of track B.
         });
     });
 

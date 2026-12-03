@@ -201,3 +201,21 @@ pub fn notification_settings() -> Throttle {
         .and(Limit::per_day(300))
         .bucket("notification-settings")
 }
+
+// Track B (safety).
+
+/// Blocking, unblocking, muting and unmuting share one bucket: someone tidying who they see is a
+/// few taps, not a script toggling thousands of rows.
+pub fn blocks() -> Throttle {
+    Throttle::per_minute(30).and(Limit::per_day(500)).bucket("blocks")
+}
+
+/// Reports: enough for someone tidying up after a pile-on, not enough to bury the queue.
+pub fn reports() -> Throttle {
+    Throttle::per_minute(10).and(Limit::per_day(50)).bucket("reports")
+}
+
+/// Adding and deleting word, link and spoiler rules: a few at a sitting, never a flood.
+pub fn rules() -> Throttle {
+    Throttle::per_minute(30).and(Limit::per_day(300)).bucket("rules")
+}

@@ -52,3 +52,8 @@ pub mod saved_posts;
 pub mod search;
 pub mod tags;
 pub mod unread_notifications;
+// Track B (safety).
+pub mod blocks;
+pub mod decisions;
+pub mod mutes;
+pub mod reports;

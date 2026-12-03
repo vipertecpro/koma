@@ -230,7 +230,8 @@ export interface Post {
     covered: boolean;
     posted_at: string;
     is_own: boolean;
-    removed: { at: string; reason: string | null } | null;
+    /** `held`: Koma's rules hold it for a moderator (track B), rather than staff removing it. */
+    removed: { at: string; reason: string | null; held: boolean } | null;
 }
 
 export interface Comment {
@@ -245,7 +246,8 @@ export interface Comment {
     posted_at: string;
     is_own: boolean;
     can_delete: boolean;
-    removed: { at: string; reason: string | null } | null;
+    /** `held`: Koma's rules hold it for a moderator (track B), rather than staff removing it. */
+    removed: { at: string; reason: string | null; held: boolean } | null;
     replies_count: number;
     reactions: ReactionTally[];
     my_reaction: ReactionKind | null;
@@ -348,4 +350,129 @@ export interface CharacterPreview {
     birthday: [number, number] | null;
     fans: number;
     mine: boolean;
+}
+
+// Track B (safety).
+
+/** How the reader stands with someone whose profile they're on. */
+export interface Relation {
+    blocking: boolean;
+    muting: boolean;
+}
+
+/** Someone on Settings → Safety's lists. */
+export interface ListedPerson {
+    id: number;
+    name: string;
+    handle: string;
+    avatar_url: string | null;
+    since: string;
+}
+
+/** One of your own reports, as Settings → Safety lists it: never who decided. */
+export interface MyReport {
+    id: number;
+    target_type: 'post' | 'comment' | 'user';
+    reason: string;
+    about: string | null;
+    status: 'open' | 'closed';
+    filed: string;
+    /** Once decided: never which sanction, never who. */
+    outcome: 'removed' | 'action' | 'no_action' | null;
+    decided: string | null;
+}
+
+/** One thing waiting in the Proof desk: every open report about it, grouped. */
+export interface QueuedReport {
+    target_type: 'post' | 'comment' | 'user';
+    target_id: number;
+    target_user_id: number;
+    handle: string;
+    name: string;
+    reports: number;
+    reasons: string[];
+    urgent: boolean;
+    excerpt: string | null;
+    /** Where to see it in place; null once its author deleted it. */
+    link: string | null;
+    gone: boolean;
+    first_reported: string;
+    /** Whether the viewer outranks the fan it's about, and so may decide it. */
+    decidable: boolean;
+    /** Held by Koma's rules: hidden from everyone but its author until it's decided. */
+    held: boolean;
+}
+
+export type Outcome = 'dismissed' | 'removed' | 'warned' | 'suspended' | 'banned';
+
+/** A decision in a fan's history on the Proof desk. Only staff see `by`. */
+export interface PastDecision {
+    id: number;
+    target_type: 'post' | 'comment' | 'user';
+    target_id: number;
+    outcome: Outcome;
+    reason: string;
+    days: number | null;
+    decided: string;
+    by: string | null;
+    reversed: boolean;
+}
+
+/** An open report on the Proof desk's case page: what and why, never who. */
+export interface CaseReport {
+    id: number;
+    reason: string;
+    note: string | null;
+    excerpt: string | null;
+    /** Filed by Koma's rules when they held it; the note names the rule. */
+    held: boolean;
+    filed: string;
+}
+
+/** Everything the Proof desk shows about one reported thing. */
+export interface ProofCase {
+    target_type: 'post' | 'comment' | 'user';
+    target_id: number;
+    person: { id: number; handle: string; name: string; standing: 'active' | 'suspended' | 'banned' };
+    content: string | null;
+    pictures: number;
+    removed: boolean;
+    /** Held by the rules: dismissing or warning puts it up. */
+    held: boolean;
+    gone: boolean;
+    link: string | null;
+    reports: CaseReport[];
+    latest: PastDecision | null;
+    history: PastDecision[];
+    open_about_person: number;
+    decidable: boolean;
+    why_not: string | null;
+    can_moderate_people: boolean;
+}
+
+/** A decision about your own things, as Settings → Safety lists it: never who decided. */
+export interface MyDecision {
+    id: number;
+    target_type: 'post' | 'comment' | 'user';
+    target_id: number;
+    outcome: Exclude<Outcome, 'dismissed'>;
+    reason: string;
+    days: number | null;
+    decided: string;
+    reversed: boolean;
+    excerpt: string | null;
+    link: string | null;
+}
+
+/** A word, link or spoiler rule on The Desk's rules page (track B). */
+export interface Rule {
+    id: number;
+    kind: 'word' | 'link' | 'spoiler';
+    pattern: string;
+    action: 'refuse' | 'hold';
+    note: string | null;
+    created_by: string | null;
+    created: string;
+    holds: number;
+    waiting: number;
 }

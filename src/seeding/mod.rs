@@ -14,3 +14,6 @@ pub mod posts;
 // Track A: hashtags, reactions, saved posts and notifications.
 pub mod notifications;
 pub mod social;
+
+// Track B (safety): blocks and mutes, then reports, decisions, rules and appeals.
+pub mod safety;

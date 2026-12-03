@@ -80,9 +80,13 @@ async fn continuing(user_id: i64) -> laravel::Result<Vec<serde_json::Value>> {
 /// it walks the newest-first index and takes popular accounts from the top...
 async fn suggested_people(user: &User) -> laravel::Result<Vec<User>> {
     let user_id = user.id;
+    // Track B: nobody blocked either way, or muted, is suggested.
+    let visibility = crate::actions::blocks::Visibility::of(Some(user_id)).await?;
+    let hidden = visibility.in_lists();
     let ids: Vec<i64> = db::query!(
         "SELECT id FROM users \
          WHERE id <> {user_id} AND banned_at IS NULL \
+           AND id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
            AND NOT EXISTS (SELECT 1 FROM follows WHERE follower_id = {user_id} AND followee_id = users.id) \
          ORDER BY followers_count DESC, id \
          LIMIT 6"

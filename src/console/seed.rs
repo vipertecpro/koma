@@ -153,7 +153,6 @@ pub async fn seed(
     ));
     vacuum("conversations, conversation_members, messages").await?;
 
-
     // Track A: tags read from the posts, reactions and saves.
     let started = Instant::now();
     let social = crate::seeding::social::seed(total, seed).await?;
@@ -173,6 +172,19 @@ pub async fn seed(
         notified.unread,
         started.elapsed().as_secs_f64()
     ));
+    // Track B (safety): blocks and mutes, after the follows they end, then reports and decisions.
+    let started = Instant::now();
+    let guarded = crate::seeding::safety::seed(total, seed).await?;
+    console.success(format!(
+        "{} blocks, {} mutes, {} open reports, {} decisions and {} rules in {:.2}s.",
+        guarded.blocks,
+        guarded.mutes,
+        guarded.reports,
+        guarded.decisions,
+        guarded.rules,
+        started.elapsed().as_secs_f64()
+    ));
+    // End of track B.
     vacuum(
         "series, episodes, characters, character_series, watchlist_entries, places, place_stamps, users, posts, \
          comments, hashtags, post_hashtags, post_reactions, post_reaction_counts, comment_reactions, \

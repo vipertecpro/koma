@@ -36,3 +36,10 @@ pub mod previews;
 pub mod reactions;
 pub mod saved_posts;
 pub mod search;
+
+// Track B (safety): blocking and muting, reports, the proof desk, rules and appeals.
+pub mod blocks;
+pub mod decisions;
+pub mod moderation;
+pub mod reports;
+pub mod rules;

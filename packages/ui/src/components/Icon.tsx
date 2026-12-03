@@ -60,6 +60,11 @@ const paths = {
     cake: 'M4 21h16M5 21v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7M5 16c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0M12 12V8M12 5.5a1.5 1.5 0 0 0 1-2.5l-1-1-1 1a1.5 1.5 0 0 0 1 2.5z',
     fingerprint:
         'M6.5 18a10 10 0 0 0 1.5-5.5 4 4 0 0 1 8 0c0 2.5-.4 4.8-1.2 7M12 12.5c0 3-.7 5.8-2 8.2M3.5 12a8.5 8.5 0 0 1 15.5-4.8M20.4 11c.1.5.1 1 .1 1.5 0 1.6-.1 3.2-.4 4.7',
+    // Track B (safety): blocking, muting, reporting and the proof desk.
+    block: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8',
+    mute: 'M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6',
+    flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
+    gavel: 'M14 4l6 6M12 6l6 6M13 5l-7 7 6 6 7-7M9 15l-6 6M4 21h8',
 } as const;
 
 export type IconName = keyof typeof paths;

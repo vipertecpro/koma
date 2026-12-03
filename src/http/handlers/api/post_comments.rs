@@ -32,7 +32,8 @@ pub async fn store(
     Valid(form): Valid<CommentForm>,
 ) -> laravel::Result<Json<CommentCard>> {
     let post = comments::open_post(post.id, &user).await?;
-    let id = comments::write(&user, post.id, None, form).await?;
+    // Track B (safety): a held comment comes back with `removed.held`, which only its author sees.
+    let id = comments::write(&user, post.id, None, form).await?.id;
 
     comments::find(id, Reader::Fan(Some(user.id)))
         .await?

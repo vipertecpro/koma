@@ -87,7 +87,7 @@ pub async fn page(reader: &User, before: Option<i64>) -> laravel::Result<Feed> {
 
     let ids = ids(reader.id, before, PAGE + 1).await?;
     // Staff reading their own home are fans like anyone else: it never shows what The Desk would.
-    posts::feed(ids, Reader::Fan(Some(reader.id)), Cover::UnseenEpisodes).await
+    posts::feed(ids, Reader::Fan(Some(reader.id)), Cover::UnseenEpisodes, "").await
 }
 
 /// How many posts reached a fan's feed after the one with id `since`, for an app that asks when it

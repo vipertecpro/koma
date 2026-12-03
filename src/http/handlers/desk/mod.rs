@@ -21,3 +21,7 @@ pub mod conversations;
 // Track A: hashtags.
 pub mod tag_hidings;
 pub mod tags;
+
+// Track B (safety).
+pub mod proofs;
+pub mod rules;

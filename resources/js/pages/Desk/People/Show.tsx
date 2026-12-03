@@ -20,6 +20,9 @@ interface Person {
     moderation_note: string | null;
     followers_count: number;
     following_count: number;
+    /** How many fans have blocked or muted them. The Desk never learns who. */
+    blocked_by: number;
+    muted_by: number;
     joined: string;
     last_seen: string | null;
 }
@@ -85,6 +88,14 @@ export default function Show({ person, roles, history, sessions, devices, permis
             value: (
                 <span className="k-num">
                     {person.followers_count} / {person.following_count}
+                </span>
+            ),
+        },
+        {
+            label: 'Blocked / muted by',
+            value: (
+                <span className="k-num">
+                    {person.blocked_by} / {person.muted_by} fans
                 </span>
             ),
         },

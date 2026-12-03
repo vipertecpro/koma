@@ -52,7 +52,7 @@ pub async fn page(fan: &User, before: Option<i64>) -> laravel::Result<Feed> {
     let ids: Vec<i64> = saved.iter().take(PAGE as usize).map(|saved| saved.post_id).collect();
 
     Ok(Feed {
-        posts: posts::hydrate(&ids, Reader::Fan(Some(fan.id)), Cover::Marked).await?,
+        posts: posts::hydrate(&ids, Reader::Fan(Some(fan.id)), Cover::Marked, "").await?,
         next,
     })
 }
