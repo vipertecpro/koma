@@ -1,4 +1,9 @@
-include = [{ path = "config.local.toml", optional = true }]
-
-[build]
-build-dir = "{cargo-cache-home}/build/laravel-rust"
+# An including file always wins over the files it includes, and a later include wins over an
+# earlier one. So the shared build directory lives in its own file, and a checkout's git-ignored
+# config.local.toml can replace it. Parallel copies of koma (Herd workspaces) need that: they
+# build the same crates with the same hashes, so in one shared directory a copy can end up
+# testing another copy's code.
+include = [
+    { path = "config.shared.toml" },
+    { path = "config.local.toml", optional = true },
+]

@@ -114,6 +114,10 @@ answers. Write the non-obvious answers into the feature's docs chapter.
   `php artisan test`.
 - **Commits**: one per finished piece, a message that explains why, ending with the
   `Co-Authored-By` line. Never commit to main from a track; the coordinator merges.
+- **Parallel copies** (Herd workspaces) each build in their own directory, or one copy's tests
+  can run another copy's code. Give every long-lived checkout a git-ignored
+  `.cargo/config.local.toml` containing `[build]` and `build-dir = "{workspace-root}/target/build"`,
+  then check that cargo's `Running` lines point inside that checkout.
 - **Muryōkūsho is the only CI** (GitHub Actions is off). It tests every push. Never re-run its
   steps by hand; read failures with `muryokusho log <repo>`.
 - **Deploys and store releases happen only after the owner says so.**
