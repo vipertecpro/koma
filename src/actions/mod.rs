@@ -3,6 +3,7 @@ pub mod audit;
 pub mod avatars;
 pub mod birthdays;
 pub mod characters;
+pub mod comments;
 pub mod discovery;
 pub mod fan_cards;
 pub mod follows;

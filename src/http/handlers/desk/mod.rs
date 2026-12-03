@@ -3,6 +3,8 @@ pub mod bans;
 pub mod catalogue;
 pub mod catalogue_episodes;
 pub mod catalogue_places;
+pub mod comment_removals;
+pub mod comments;
 pub mod overview;
 pub mod people;
 pub mod person_sessions;

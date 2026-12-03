@@ -1,6 +1,7 @@
 mod api_token;
 mod audit_log;
 mod character;
+mod comment;
 mod episode;
 mod place;
 mod post;
@@ -11,6 +12,7 @@ mod user;
 pub use api_token::ApiToken;
 pub use audit_log::AuditLog;
 pub use character::{Character, CharacterFactory};
+pub use comment::{Comment, CommentFactory, CommentPolicy};
 pub use episode::Episode;
 pub use place::Place;
 pub use post::{Post, PostFactory, PostPolicy};

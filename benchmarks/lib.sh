@@ -90,9 +90,23 @@ stop_server() {
     SERVER_PID=""
 }
 
-# http_status PATH [METHOD]: prints the status code, or 000 when nothing answered.
+# http_status PATH [METHOD [CURL OPTIONS...]]: prints the status code, or 000 when nothing answered.
 http_status() {
-    curl -s -o /dev/null -w '%{http_code}' -X "${2:-GET}" "$(base_url)$1" || true
+    local path="$1" method="${2:-GET}"
+    shift $(($# < 2 ? $# : 2))
+    curl -s -o /dev/null -w '%{http_code}' -X "$method" "$@" "$(base_url)$path" || true
+}
+
+# inertia_headers PATH PARTIAL prints, one per line, the headers of the request a page makes
+# for a deferred prop: an Inertia partial reload of PARTIAL, written "Component:prop,prop".
+# The asset version comes from the page itself; a stale one would get a 409 and a full reload.
+inertia_headers() {
+    local version
+    version="$(curl -s "$(base_url)$1" |
+        perl -0ne 'print $1 if m{<script data-page="app" type="application/json">(.*?)</script>}s' |
+        jq -r .version)"
+    printf '%s\n' -H "X-Inertia: true" -H "X-Inertia-Version: $version" \
+        -H "X-Inertia-Partial-Component: ${2%%:*}" -H "X-Inertia-Partial-Data: ${2#*:}"
 }
 
 wait_for_up() {

@@ -19,7 +19,8 @@ built on this stack, not just a to-do list.
 > the **spoiler shield** cover episodes you haven't watched yet.
 > Staff run The Desk: people search over a million accounts, moderation, roles, the catalogue and an
 > audit log. Fans write posts with pictures, tag the episode they're about and mark spoilers, which
-> stay covered for anyone who hasn't seen that episode. The home feed comes next. See
+> stay covered for anyone who hasn't seen that episode, then comment and reply in threads under
+> each other's posts. The home feed comes next. See
 > [the roadmap](#roadmap).
 
 ## What you'll learn here
@@ -203,6 +204,18 @@ stamped, never where the fan is. The app reminds fans of their 推し's birthday
 days with notifications the phone sets itself, scans fan cards' QR codes, and can lock behind
 Face ID or a fingerprint.
 [docs/07-oshi-birthdays-and-pilgrimage.md](docs/07-oshi-birthdays-and-pilgrimage.md) explains it.
+
+## Posts and comments
+
+Fans post about an episode, a series or anything else, with up to four pictures (redrawn on the
+server, so a photo's GPS position never survives). A post that gives an episode away stays covered
+for anyone who hasn't seen it: its text isn't hidden in the page, it isn't sent at all. Under each
+post, fans comment and reply in threads; the conversation loads just after the post, so a post with
+hundreds of comments opens as fast as one with none, and a comment marked as a spoiler is covered
+by the same rule as its post. Authors delete their own words and can clear comments under their
+own posts; moderators remove and restore from The Desk.
+[docs/09-posts.md](docs/09-posts.md) and [docs/10-comments-and-replies.md](docs/10-comments-and-replies.md)
+explain it.
 
 ## Benchmarks
 

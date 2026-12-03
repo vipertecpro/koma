@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { Avatar, Button, EmptyState, Icon, seriesTheme } from '@koma/ui';
+import { Avatar, Button, EmptyState, Icon, formatCount, seriesTheme } from '@koma/ui';
 import { Fragment, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -25,11 +25,11 @@ export function timeAgo(iso: string, now = Date.now()): string {
 const URL_PATTERN = /(https?:\/\/[^\s<>"']+[^\s<>"'.,:;!?)\]])/g;
 
 /** Post text with its web addresses as links. React escapes the rest, so nothing else is markup. */
-export function PostText({ text }: { text: string }) {
+export function PostText({ text, className = 'k-post__text' }: { text: string; className?: string }) {
     const parts = text.split(URL_PATTERN);
 
     return (
-        <p className="k-post__text">
+        <p className={className}>
             {parts.map((part, index) =>
                 index % 2 === 1 ? (
                     <a
@@ -109,17 +109,25 @@ export function PostCard({ post, large = false }: { post: Post; large?: boolean 
                     </>
                 )}
 
-                {about || post.spoiler ? (
-                    <footer className="k-post__foot">
-                        {about}
-                        {post.spoiler && !post.covered ? (
-                            <span className="k-chip k-chip--warn">
-                                <Icon name="eyeOff" size={13} />
-                                Spoiler
-                            </span>
-                        ) : null}
-                    </footer>
-                ) : null}
+                <footer className="k-post__foot">
+                    {about}
+                    {post.spoiler && !post.covered ? (
+                        <span className="k-chip k-chip--warn">
+                            <Icon name="eyeOff" size={13} />
+                            Spoiler
+                        </span>
+                    ) : null}
+                    {large ? null : (
+                        <Link
+                            href={`/p/${post.id}#comments`}
+                            className="k-post__count"
+                            aria-label={`${post.comments_count} ${post.comments_count === 1 ? 'comment' : 'comments'}`}
+                        >
+                            <Icon name="message" size={15} />
+                            {post.comments_count > 0 ? formatCount(post.comments_count) : null}
+                        </Link>
+                    )}
+                </footer>
             </div>
         </article>
     );

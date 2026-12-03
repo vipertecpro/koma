@@ -10,6 +10,7 @@ const sections: { href: string; label: string; icon: IconName; exact?: boolean }
     { href: '/desk', label: 'Overview', icon: 'grid', exact: true },
     { href: '/desk/people', label: 'People', icon: 'users' },
     { href: '/desk/posts', label: 'Posts', icon: 'message' },
+    { href: '/desk/comments', label: 'Comments', icon: 'list' },
     { href: '/desk/catalogue', label: 'Catalogue', icon: 'tv' },
     { href: '/desk/roles', label: 'Roles', icon: 'shield' },
     { href: '/desk/audit', label: 'Audit log', icon: 'history' },

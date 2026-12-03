@@ -61,6 +61,14 @@
         "episode_talk": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "post_busy": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "comments": {
+            "p95_ms": 60,
+            "min_rps": 1000
         }
     }
 }

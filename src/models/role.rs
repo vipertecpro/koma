@@ -14,7 +14,7 @@ pub struct Role {
 
 use laravel::auth::{Access, policy};
 
-use crate::models::{Post, User};
+use crate::models::{Comment, Post, User};
 use crate::support::permission::{self, Permission};
 
 /// What staff may do in The Desk. Abilities answer 404 rather than 403 for The Desk itself, so
@@ -86,6 +86,22 @@ impl DeskPolicy {
 
         Ok(
             match permission::rank(user.id).await? > permission::rank(post.user_id).await? {
+                true => Access::allow(),
+                false => Access::deny("The author holds a role at or above yours."),
+            },
+        )
+    }
+
+    /// Removing or restoring a comment, on the same terms as a post.
+    pub async fn remove_comment(user: &User, comment: &Comment) -> laravel::Result<Access> {
+        let held = DeskPolicy::holds(user, Permission::ContentModerate).await?;
+
+        if !held.allowed() {
+            return Ok(held);
+        }
+
+        Ok(
+            match permission::rank(user.id).await? > permission::rank(comment.user_id).await? {
                 true => Access::allow(),
                 false => Access::deny("The author holds a role at or above yours."),
             },

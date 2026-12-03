@@ -32,6 +32,11 @@ pub fn posts() -> Throttle {
     Throttle::per_minute(5).and(Limit::per_day(100)).bucket("posts")
 }
 
+/// Comments and replies: a lively thread is quick back-and-forth, but not sixty a minute.
+pub fn comments() -> Throttle {
+    Throttle::per_minute(12).and(Limit::per_day(500)).bucket("comments")
+}
+
 pub fn watchlist() -> Throttle {
     Throttle::per_minute(60).bucket("watchlist")
 }

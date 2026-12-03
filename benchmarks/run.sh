@@ -76,10 +76,11 @@ parse_args() {
 
 # The invented and the imported catalogues have different slugs, so scenarios say
 # {series} (the most-watched series) and {character} (its lead) and we look them up.
-# {post} is the newest open post, and {busy_series}/{busy_episode} the episode fans have
-# posted about most, so the discussion feed is measured at its fullest.
+# {post} is the newest open post, {busy_series}/{busy_episode} the episode fans have
+# posted about most, and {busy_post} the open post with the most comments, so each
+# discussion is measured at its fullest.
 resolve_path() {
-    local path="$1" url series character post busy
+    local path="$1" url series character post busy busy_post
     if [[ "$path" != *"{"* ]]; then
         echo "$path"
         return
@@ -93,19 +94,22 @@ resolve_path() {
     busy="$(psql "$url" -Atc "SELECT s.slug || ' ' || p.episode_number FROM posts p JOIN series s ON s.id = p.series_id \
         WHERE p.removed_at IS NULL AND p.episode_number IS NOT NULL \
         GROUP BY s.slug, p.episode_number ORDER BY count(*) DESC, s.slug LIMIT 1")"
+    busy_post="$(psql "$url" -Atc "SELECT id FROM posts WHERE removed_at IS NULL AND NOT spoiler \
+        ORDER BY comments_count DESC, id LIMIT 1")"
     path="${path//\{series\}/$series}"
     path="${path//\{character\}/${character:-none}}"
     path="${path//\{post\}/${post:-0}}"
+    path="${path//\{busy_post\}/${busy_post:-0}}"
     path="${path//\{busy_series\}/${busy% *}}"
     echo "${path//\{busy_episode\}/${busy##* }}"
 }
 
-# Prints "name method path expected" for each selected scenario, in file order.
+# Prints "name method path expected [partial]" for each selected scenario, in file order.
 selected_scenarios() {
-    local name method path expect
-    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect; do
+    local name method path expect partial
+    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect partial; do
         if [ -z "$ONLY" ] || [[ ",$ONLY," == *",$name,"* ]]; then
-            echo "$name $method $(resolve_path "$path") $expect"
+            echo "$name $method $(resolve_path "$path") $expect $partial"
         fi
     done
 }
@@ -193,30 +197,36 @@ measured_json() {
 }
 
 measure_scenario() {
-    local name="$1" method="$2" path="$3" expect="$4" status i raw runs="$WORK/$1.runs"
-    echo "==> $name: $method $path"
+    local name="$1" method="$2" path="$3" expect="$4" partial="${5:-}" status i raw runs="$WORK/$1.runs"
+    local shown="$path" line
+    local -a headers=()
+    if [ -n "$partial" ]; then
+        shown="$path (only ${partial#*:})"
+        while IFS= read -r line; do headers+=("$line"); done < <(inertia_headers "$path" "$partial")
+    fi
+    echo "==> $name: $method $shown"
 
-    status="$(http_status "$path" "$method")"
+    status="$(http_status "$path" "$method" ${headers[@]+"${headers[@]}"})"
     if [ "$status" != "$expect" ]; then
         echo "    skipped: answered $status, expected $expect"
-        skipped_json "$@" "answered $status, expected $expect" >>"$WORK/scenarios.jsonl"
+        skipped_json "$name" "$method" "$shown" "$expect" "answered $status, expected $expect" >>"$WORK/scenarios.jsonl"
         return
     fi
 
     echo "    warm-up: $WARMUP"
-    oha_run "$method" "$path" "$WARMUP" --output-format quiet >/dev/null
+    oha_run "$method" "$path" "$WARMUP" --output-format quiet ${headers[@]+"${headers[@]}"} >/dev/null
 
     : >"$runs"
     start_rss_sampler "$WORK/$name.rss"
     for i in $(seq 1 "$RUNS"); do
         raw="$OUT/raw/$name-run$i.json"
-        oha_run "$method" "$path" "$DURATION" --output-format json -o "$raw"
+        oha_run "$method" "$path" "$DURATION" --output-format json -o "$raw" ${headers[@]+"${headers[@]}"}
         jq -c "$RUN_METRICS" "$raw" >>"$runs"
         tail -1 "$runs" | jq -r "$JQ_DEFS"'"    run '"$i/$RUNS"': \(.rps | round) req/s, p50 \(.p50_ms | r2) ms, p95 \(.p95_ms | r2) ms, p99 \(.p99_ms | r2) ms"'
     done
     stop_rss_sampler
 
-    measured_json "$name" "$method" "$path" "$expect" "$(peak_rss_kb)" "$runs" | tee -a "$WORK/scenarios.jsonl" |
+    measured_json "$name" "$method" "$shown" "$expect" "$(peak_rss_kb)" "$runs" | tee -a "$WORK/scenarios.jsonl" |
         jq -r "$JQ_DEFS"'"    median: \(.median.rps | round) req/s, p50 \(.median.p50_ms | r2) ms, p95 \(.median.p95_ms | r2) ms, p99 \(.median.p99_ms | r2) ms, peak RSS \(.peak_rss_kb / 1024 | r1) MB"'
 }
 
@@ -305,9 +315,9 @@ main() {
     IDLE_RSS_KB="$(rss_kb "$SERVER_PID")"
     echo "==> Server up on $(base_url), idle RSS $((IDLE_RSS_KB / 1024)) MB"
 
-    local name method path expect
-    while read -r name method path expect; do
-        measure_scenario "$name" "$method" "$path" "$expect" </dev/null
+    local name method path expect partial
+    while read -r name method path expect partial; do
+        measure_scenario "$name" "$method" "$path" "$expect" "$partial" </dev/null
     done < <(selected_scenarios)
     stop_server
 

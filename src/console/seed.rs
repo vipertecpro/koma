@@ -6,6 +6,7 @@ use laravel::console::{Console, clap, command};
 use crate::seeding::bonds;
 use crate::seeding::bulk::{self, Keep};
 use crate::seeding::catalogue;
+use crate::seeding::comments;
 use crate::seeding::fans::{self, Profile};
 use crate::seeding::posts;
 
@@ -125,8 +126,21 @@ pub async fn seed(
         posted.removed,
         started.elapsed().as_secs_f64()
     ));
-    vacuum("series, episodes, characters, character_series, watchlist_entries, places, place_stamps, users, posts")
-        .await?;
+
+    let started = Instant::now();
+    let talked = comments::seed(total, profile.comments_per_post(), seed).await?;
+    console.success(format!(
+        "{} comments and {} replies, {} taken down by a moderator, in {:.2}s.",
+        talked.comments,
+        talked.replies,
+        talked.removed,
+        started.elapsed().as_secs_f64()
+    ));
+    vacuum(
+        "series, episodes, characters, character_series, watchlist_entries, places, place_stamps, users, posts, \
+         comments",
+    )
+    .await?;
 
     Ok(())
 }

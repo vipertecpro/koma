@@ -1,5 +1,7 @@
 pub mod birthday_wishes;
 pub mod characters;
+pub mod comment_replies;
+pub mod comments;
 pub mod discover;
 pub mod episode_posts;
 pub mod fan_cards;
@@ -11,6 +13,7 @@ pub mod me;
 pub mod meta;
 pub mod oshi;
 pub mod place_stamps;
+pub mod post_comments;
 pub mod posts;
 pub mod profiles;
 pub mod series;

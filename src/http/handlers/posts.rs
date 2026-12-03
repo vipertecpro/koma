@@ -3,9 +3,10 @@ use laravel::head::{self, Head, OgImage};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
+use crate::actions::comments::{self, Replies};
 use crate::actions::posts::{self, PostCard, PostForm, Reader, draft};
 use crate::http::resources::SeriesCard;
-use crate::models::{Post, PostPolicy, Series, User};
+use crate::models::{Comment, Post, PostPolicy, Series, User};
 
 #[laravel::query]
 pub struct Prefill {
@@ -16,9 +17,15 @@ pub struct Prefill {
 }
 
 #[laravel::query]
-pub struct Reveal {
+pub struct Reading {
+    /// Uncovers spoilers the reader chose to see: the post's and its comments'.
     #[default]
     show: bool,
+    /// "Show older comments": the comments before this one.
+    before: Option<i64>,
+    /// A thread to read further: its replies after the reply `after`.
+    thread: Option<i64>,
+    after: Option<i64>,
 }
 
 /// The composer, optionally already about a series or episode (the episode page links here).
@@ -56,15 +63,52 @@ pub async fn store(
 
 /// `/p/{id}`. Anyone may read a post, except a removed one, which only its author still sees.
 /// `?show=1` uncovers a spoiler the reader chose to see.
-pub async fn show(auth: Auth<User>, Params(id): Params<i64>, Query(reveal): Query<Reveal>) -> laravel::Result<Page> {
-    let viewer = auth.user().await?;
-    let Some(post) = posts::find(id, Reader::Fan(viewer.as_ref().map(|viewer| viewer.id)), reveal.show).await? else {
+///
+/// The comments arrive just after the page, so a shared link opens as fast as before. "Show older
+/// comments" appends the next page to `discussion.comments`, matching on id; `thread` is only sent
+/// when the page asks for one thread's further replies.
+pub async fn show(auth: Auth<User>, Params(id): Params<i64>, Query(reading): Query<Reading>) -> laravel::Result<Page> {
+    let viewer = auth.user().await?.map(|viewer| viewer.id);
+    let Some(post) = posts::find(id, Reader::Fan(viewer), reading.show).await? else {
         return Err(laravel::abort(404));
     };
 
     head::merge(preview(&post));
 
-    Ok(inertia::render("Posts/Show", props! { post }))
+    let (on_post, in_thread) = (post.clone(), post.clone());
+    let (before, thread, after) = (reading.before, reading.thread, reading.after);
+
+    Ok(inertia::render(
+        "Posts/Show",
+        props! {
+            post,
+            discussion => inertia::defer(async move || comments::on_post(&on_post, viewer, before).await)
+                .append_at("comments")
+                .match_on("comments.id"),
+            thread => inertia::optional(async move || replies(&in_thread, viewer, thread, after).await),
+        },
+    ))
+}
+
+/// A thread under this post, if it is one: a live first comment, not a reply.
+async fn replies(
+    post: &PostCard,
+    viewer: Option<i64>,
+    thread: Option<i64>,
+    after: Option<i64>,
+) -> laravel::Result<Option<Replies>> {
+    let Some(thread) = thread else {
+        return Ok(None);
+    };
+    let found = Comment::find(thread).await?;
+    let Some(thread) = found.filter(|comment| comment.post_id == post.id && comment.parent_id.is_none()) else {
+        return Ok(None);
+    };
+    if comments::find(thread.id, Reader::Fan(viewer)).await?.is_none() {
+        return Ok(None);
+    }
+
+    Ok(Some(comments::in_thread(&thread, post, viewer, after).await?))
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, post: Post) -> laravel::Result<Redirect> {

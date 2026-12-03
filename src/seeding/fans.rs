@@ -48,6 +48,15 @@ impl Profile {
         }
     }
 
+    /// The average number of comments under each post, before replies. Most posts get none or a
+    /// few; one in five hundred becomes a long conversation.
+    pub fn comments_per_post(self) -> f64 {
+        match self {
+            Profile::Dev => 3.0,
+            Profile::Showcase => 1.0,
+        }
+    }
+
     /// The average number of people each fan follows.
     pub fn follows_per_fan(self) -> u64 {
         match self {

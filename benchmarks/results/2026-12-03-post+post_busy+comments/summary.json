@@ -1,0 +1,207 @@
+{
+  "date": "2026-12-03T12:06:45+0530",
+  "scenario_set": "post+post_busy+comments",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "Battery Power",
+    "load_average": "5.65 3.47 3.88",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.4",
+    "oha": "oha 1.16.0",
+    "git_commit": "f148c07",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T12:05:03"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "vite-dev-server"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 23008
+  },
+  "scenarios": [
+    {
+      "name": "post",
+      "method": "GET",
+      "path": "/p/6045",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 20085.928124503444,
+        "p50_ms": 2.456416,
+        "p95_ms": 3.050166,
+        "p99_ms": 3.5495
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 64704,
+      "runs": [
+        {
+          "rps": 20085.928124503444,
+          "p50_ms": 2.459292,
+          "p95_ms": 3.032292,
+          "p99_ms": 3.4242500000000002,
+          "statuses": {
+            "200": 200941
+          },
+          "errors": 0
+        },
+        {
+          "rps": 20171.624514212268,
+          "p50_ms": 2.451417,
+          "p95_ms": 3.050166,
+          "p99_ms": 3.5495,
+          "statuses": {
+            "200": 201770
+          },
+          "errors": 0
+        },
+        {
+          "rps": 20038.953969961538,
+          "p50_ms": 2.456416,
+          "p95_ms": 3.053833,
+          "p99_ms": 3.5855420000000002,
+          "statuses": {
+            "200": 200463
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/post-run1.json",
+        "raw/post-run2.json",
+        "raw/post-run3.json"
+      ]
+    },
+    {
+      "name": "post_busy",
+      "method": "GET",
+      "path": "/p/5988",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 20001.45813076875,
+        "p50_ms": 2.443625,
+        "p95_ms": 3.009208,
+        "p99_ms": 3.482542
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 63248,
+      "runs": [
+        {
+          "rps": 19923.076491535776,
+          "p50_ms": 2.443625,
+          "p95_ms": 3.102166,
+          "p99_ms": 3.722792,
+          "statuses": {
+            "200": 199297
+          },
+          "errors": 0
+        },
+        {
+          "rps": 20456.221304489485,
+          "p50_ms": 2.4117919999999997,
+          "p95_ms": 2.941375,
+          "p99_ms": 3.482542,
+          "statuses": {
+            "200": 204625
+          },
+          "errors": 0
+        },
+        {
+          "rps": 20001.45813076875,
+          "p50_ms": 2.4728329999999996,
+          "p95_ms": 3.009208,
+          "p99_ms": 3.378542,
+          "statuses": {
+            "200": 200088
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/post_busy-run1.json",
+        "raw/post_busy-run2.json",
+        "raw/post_busy-run3.json"
+      ]
+    },
+    {
+      "name": "comments",
+      "method": "GET",
+      "path": "/p/5988 (only discussion)",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 9481.718268506056,
+        "p50_ms": 5.1605,
+        "p95_ms": 6.302458000000001,
+        "p99_ms": 7.5011660000000004
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 65232,
+      "runs": [
+        {
+          "rps": 9481.718268506056,
+          "p50_ms": 5.1605,
+          "p95_ms": 6.302458000000001,
+          "p99_ms": 7.5011660000000004,
+          "statuses": {
+            "200": 94878
+          },
+          "errors": 0
+        },
+        {
+          "rps": 9559.722015765023,
+          "p50_ms": 5.116041,
+          "p95_ms": 6.153375,
+          "p99_ms": 6.997083,
+          "statuses": {
+            "200": 95649
+          },
+          "errors": 0
+        },
+        {
+          "rps": 7977.222644148495,
+          "p50_ms": 6.0742080000000005,
+          "p95_ms": 8.433083,
+          "p99_ms": 10.180708000000001,
+          "statuses": {
+            "200": 79829
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/comments-run1.json",
+        "raw/comments-run2.json",
+        "raw/comments-run3.json"
+      ]
+    }
+  ]
+}

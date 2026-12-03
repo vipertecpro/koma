@@ -3,8 +3,9 @@ use laravel::http::middleware::{LimitUploads, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::api::{
-    birthday_wishes, characters, discover, episode_posts, fan_cards, followers, following, follows, health, me, meta,
-    oshi, place_stamps, posts, profiles, series, tokens, upcoming, user_posts, watched_episodes, watchlist_entries,
+    birthday_wishes, characters, comment_replies, comments, discover, episode_posts, fan_cards, followers, following,
+    follows, health, me, meta, oshi, place_stamps, post_comments, posts, profiles, series, tokens, upcoming,
+    user_posts, watched_episodes, watchlist_entries,
 };
 use crate::routes::throttles;
 use crate::services::api_tokens::ApiTokens;
@@ -42,6 +43,15 @@ pub fn routes(route: &mut Router) {
                     .middleware(LimitUploads::megabytes(45));
                 route.get("/posts/{post}", posts::show);
                 route.delete("/posts/{post}", posts::destroy);
+                route.get("/posts/{post}/comments", post_comments::index);
+                route
+                    .post("/posts/{post}/comments", post_comments::store)
+                    .middleware(throttles::comments());
+                route.get("/comments/{comment}/replies", comment_replies::index);
+                route
+                    .post("/comments/{comment}/replies", comment_replies::store)
+                    .middleware(throttles::comments());
+                route.delete("/comments/{comment}", comments::destroy);
                 route.get("/series/{series:slug}/episodes/{number}/posts", episode_posts::index);
                 route.get("/discover", discover::show);
                 route.get("/series", series::index);

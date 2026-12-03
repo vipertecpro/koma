@@ -16,6 +16,8 @@ pub struct Post {
     pub spoiler: bool,
     #[default]
     pub images_count: i16,
+    #[default]
+    pub comments_count: i32,
     pub removed_at: Option<Timestamp>,
     pub removed_by: Option<i64>,
     pub removal_reason: Option<String>,

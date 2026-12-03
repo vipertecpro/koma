@@ -177,6 +177,7 @@ export interface Post {
     body: string | null;
     pictures: PostPicture[];
     pictures_count: number;
+    comments_count: number;
     series: { slug: string; title: string; theme_colour: string | null } | null;
     episode: number | null;
     spoiler: boolean;
@@ -184,4 +185,35 @@ export interface Post {
     posted_at: string;
     is_own: boolean;
     removed: { at: string; reason: string | null } | null;
+}
+
+export interface Comment {
+    id: number;
+    post_id: number;
+    parent_id: number | null;
+    author: Post['author'];
+    /** Null while covered by the spoiler shield: the server didn't send it. */
+    body: string | null;
+    spoiler: boolean;
+    covered: boolean;
+    posted_at: string;
+    is_own: boolean;
+    can_delete: boolean;
+    removed: { at: string; reason: string | null } | null;
+    replies_count: number;
+    replies: Comment[];
+    replies_next: number | null;
+}
+
+/** A page of a post's comments, newest first. */
+export interface Discussion {
+    comments: Comment[];
+    next: number | null;
+}
+
+/** A page of one thread's replies, oldest first. */
+export interface Replies {
+    thread: number;
+    replies: Comment[];
+    next: number | null;
 }

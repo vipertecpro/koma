@@ -182,6 +182,7 @@ pub struct PostCard {
     pub body: Option<String>,
     pub pictures: Vec<PostPicture>,
     pub pictures_count: i16,
+    pub comments_count: i32,
     pub series: Option<PostSeries>,
     pub episode: Option<i32>,
     pub spoiler: bool,
@@ -190,6 +191,10 @@ pub struct PostCard {
     pub is_own: bool,
     /// Shown only to the author and to staff.
     pub removed: Option<Removal>,
+    /// Whether a spoiler about what this post is about would be covered for this reader. Comments
+    /// marked as spoilers follow it. Internal: the shield's workings stay on the server.
+    #[serde(skip)]
+    pub shields_spoilers: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -321,6 +326,7 @@ struct Row {
     episode_number: Option<i32>,
     spoiler: bool,
     images_count: i16,
+    comments_count: i32,
     removed_at: Option<Timestamp>,
     removal_reason: Option<String>,
     created_at: Timestamp,
@@ -369,7 +375,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
     let rows = match staff {
         false => {
             db::query!(
-                "SELECT p.id, p.user_id, p.body, p.episode_number, p.spoiler, p.images_count, p.removed_at, \
+                "SELECT p.id, p.user_id, p.body, p.episode_number, p.spoiler, p.images_count, p.comments_count, p.removed_at, \
                     p.removal_reason, p.created_at, u.name AS author_name, u.handle AS author_handle, \
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
@@ -388,7 +394,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
         // Staff see banned authors' posts too, and never through anyone's watchlist.
         true => {
             db::query!(
-                "SELECT p.id, p.user_id, p.body, p.episode_number, p.spoiler, p.images_count, p.removed_at, \
+                "SELECT p.id, p.user_id, p.body, p.episode_number, p.spoiler, p.images_count, p.comments_count, p.removed_at, \
                     p.removal_reason, p.created_at, u.name AS author_name, u.handle AS author_handle, \
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
@@ -423,7 +429,8 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
         if row.removed_at.is_some() && !is_own && !staff {
             continue;
         }
-        let covered = !reveal && !staff && !is_own && is_covered(row, now);
+        let shields_spoilers = !reveal && !staff && covers_spoilers(row, now);
+        let covered = row.spoiler && !is_own && shields_spoilers;
 
         cards.push(PostCard {
             id: row.id,
@@ -449,6 +456,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                     .collect(),
             },
             pictures_count: row.images_count,
+            comments_count: row.comments_count,
             series: row
                 .series_slug
                 .clone()
@@ -467,20 +475,17 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                 at: iso(at),
                 reason: row.removal_reason.clone(),
             }),
+            shields_spoilers,
         });
     }
 
     Ok(cards)
 }
 
-/// A spoiler about an episode follows the episode rule; one about a whole series stays covered
-/// until the reader has finished it; one about nothing in the catalogue stays covered until the
-/// reader asks to see it.
-fn is_covered(row: &Row, now: Timestamp) -> bool {
-    if !row.spoiler {
-        return false;
-    }
-
+/// Whether a spoiler about this post's subject is covered for the reader. A spoiler about an
+/// episode follows the episode rule; one about a whole series stays covered until the reader has
+/// finished it; one about nothing in the catalogue stays covered until the reader asks to see it.
+fn covers_spoilers(row: &Row, now: Timestamp) -> bool {
     let progress = row.watched.map(|watched| Progress {
         watched,
         completed: row.watch_status.as_deref() == Some("completed"),

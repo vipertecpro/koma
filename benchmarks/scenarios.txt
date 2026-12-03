@@ -9,7 +9,10 @@
 # {series} is the most-watched series and {character} its lead, looked up in the
 # database, so the same file works with the invented and the imported catalogue.
 #
-# name      method  path            expected status
+# A fifth column, "Component:prop", measures the request a page makes afterwards for a
+# deferred prop (an Inertia partial reload) instead of the page itself.
+#
+# name      method  path            expected status  [partial reload]
 up          GET     /up             200
 meta        GET     /api/v1/meta    200
 landing     GET     /               200
@@ -32,3 +35,7 @@ fan_card       GET     /@demo/card                         200
 # per-fan limit of 120 requests a minute, so one load-testing client would only measure that.
 post           GET     /p/{post}                           200
 episode_talk   GET     /series/{busy_series}/ep/{busy_episode}  200
+# D2: comments. The busiest post's page (comments are deferred, so it should cost what any post
+# page does), then the request that loads its first twenty comments with their reply previews.
+post_busy      GET     /p/{busy_post}                      200
+comments       GET     /p/{busy_post}                      200     Posts/Show:discussion

@@ -99,7 +99,7 @@ const REMOVAL_REASONS: [&str; 3] = [
 pub async fn seed(users: u64, per_fan: f64, seed: u64) -> laravel::Result<Report> {
     let connection = db::default_connection_for::<Postgres>()?;
     connection
-        .query("TRUNCATE posts, post_images RESTART IDENTITY")
+        .query("TRUNCATE posts, post_images, comments RESTART IDENTITY")
         .statement()
         .await?;
 
@@ -280,7 +280,7 @@ pub async fn seed(users: u64, per_fan: f64, seed: u64) -> laravel::Result<Report
     })
 }
 
-fn unit(rng: &mut Rng) -> f64 {
+pub(super) fn unit(rng: &mut Rng) -> f64 {
     (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
 

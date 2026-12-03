@@ -9,8 +9,9 @@ use crate::http::handlers::auth::{
 use crate::http::handlers::desk;
 use crate::http::handlers::settings;
 use crate::http::handlers::{
-    birthday_wishes, characters, design, episodes, fan_cards, followers, following, follows, home, landing, onboarding,
-    oshi, posts, profiles, series, series_lookup, watched_episodes, watchlist_entries, watchlists,
+    birthday_wishes, characters, comment_replies, comments, design, episodes, fan_cards, followers, following, follows,
+    home, landing, onboarding, oshi, post_comments, posts, profiles, series, series_lookup, watched_episodes,
+    watchlist_entries, watchlists,
 };
 use crate::http::middleware::{desk_access, onboarded};
 use crate::routes::throttles;
@@ -64,6 +65,13 @@ pub fn routes(route: &mut Router) {
             .middleware(throttles::posts())
             .middleware(LimitUploads::megabytes(45));
         route.delete("/p/{post}", posts::destroy);
+        route
+            .post("/p/{post}/comments", post_comments::store)
+            .middleware(throttles::comments());
+        route
+            .post("/comments/{comment}/replies", comment_replies::store)
+            .middleware(throttles::comments());
+        route.delete("/comments/{comment}", comments::destroy);
 
         route
             .put("/series/{series:slug}/watchlist", watchlist_entries::update)
@@ -142,6 +150,9 @@ pub fn routes(route: &mut Router) {
             route.get("/posts", desk::posts::index);
             route.post("/posts/{post}/removal", desk::post_removals::store);
             route.delete("/posts/{post}/removal", desk::post_removals::destroy);
+            route.get("/comments", desk::comments::index);
+            route.post("/comments/{comment}/removal", desk::comment_removals::store);
+            route.delete("/comments/{comment}/removal", desk::comment_removals::destroy);
             route.get("/catalogue", desk::catalogue::index);
             route.get("/catalogue/new", desk::catalogue::create);
             route.post("/catalogue", desk::catalogue::store);

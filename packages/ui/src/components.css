@@ -1100,6 +1100,248 @@ a:focus-visible > .k-poster img {
     border-color: var(--k-series, var(--k-accent));
 }
 
+/* ---------- Comments ---------- */
+
+/* A post's conversation: a composer, then comments newest first, each with its thread beneath. */
+.k-discussion {
+    display: grid;
+    gap: 14px;
+}
+.k-discussion__head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 4px 2px 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+.k-discussion__count {
+    color: var(--k-text-3);
+    font-family: var(--k-font-mono);
+    font-size: 13px;
+    font-weight: 400;
+}
+.k-discussion__note {
+    margin: 0;
+    padding: 14px 16px;
+    border: 1px dashed var(--k-line-strong);
+    border-radius: var(--k-r-lg);
+    color: var(--k-text-2);
+    font-size: 13.5px;
+}
+.k-discussion__list {
+    display: grid;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r-lg);
+    background: var(--k-surface);
+}
+.k-discussion__list > .k-comment-block + .k-comment-block {
+    border-top: 1px solid var(--k-line);
+}
+.k-discussion > .k-button {
+    justify-self: center;
+}
+.k-comment-block {
+    display: grid;
+    gap: 12px;
+    padding: 14px 16px;
+    animation: k-post-in var(--k-slow) var(--k-ease-out) both;
+}
+
+.k-composer {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 10px;
+}
+/* Without the writer's avatar, where the screen doesn't have it (the app's post screen). */
+.k-composer[data-bare] {
+    grid-template-columns: minmax(0, 1fr);
+}
+.k-composer__main {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+.k-composer textarea {
+    min-height: 44px;
+    resize: vertical;
+}
+.k-composer__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+}
+.k-composer__spoiler {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: auto;
+    color: var(--k-text-2);
+    font-size: 13px;
+    cursor: pointer;
+}
+.k-composer__spoiler input {
+    accent-color: var(--k-warn);
+}
+.k-composer__left {
+    color: var(--k-text-3);
+    font-family: var(--k-font-mono);
+    font-size: 12px;
+}
+.k-composer__error {
+    margin: 0;
+    color: var(--k-danger);
+    font-size: 13px;
+}
+
+.k-comment {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 10px;
+}
+.k-comment[data-reply] {
+    grid-template-columns: 26px minmax(0, 1fr);
+}
+.k-comment__main {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+.k-comment__head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 13.5px;
+}
+.k-comment__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    color: var(--k-text);
+    font-weight: 600;
+    text-decoration: none;
+}
+.k-comment__name > span:first-child,
+.k-comment__meta > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.k-comment__name:hover > span:first-child {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.k-comment__meta {
+    display: inline-flex;
+    gap: 6px;
+    min-width: 0;
+    color: var(--k-text-3);
+}
+.k-comment__text {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.k-comment__covered {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: var(--k-r);
+    background:
+        radial-gradient(var(--k-tone) 1px, transparent 1.3px) 0 0 / 5px 5px,
+        color-mix(in oklab, var(--k-series, var(--k-accent)) 8%, var(--k-surface-2));
+    border-left: 3px solid var(--k-series, var(--k-accent));
+    color: var(--k-text-2);
+    font-size: 13px;
+}
+.k-comment__covered a {
+    color: var(--k-text);
+    font-weight: 500;
+}
+.k-comment__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-left: -8px;
+}
+.k-comment__action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--k-text-3);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background var(--k-fast) var(--k-ease),
+        color var(--k-fast) var(--k-ease);
+}
+.k-comment__action:hover {
+    background: var(--k-surface-2);
+    color: var(--k-text);
+}
+.k-comment__action[data-danger]:hover {
+    background: var(--k-danger-soft);
+    color: var(--k-danger);
+}
+.k-comment__action:focus-visible {
+    outline: none;
+    box-shadow: var(--k-focus);
+}
+.k-comment__spoiler {
+    color: var(--k-warn);
+    font-size: 12px;
+}
+/* A thread hangs off its first comment, along a hairline. */
+.k-thread {
+    display: grid;
+    gap: 12px;
+    margin-left: 15px;
+    padding-left: 17px;
+    border-left: 1px solid var(--k-line-strong);
+}
+.k-thread__more {
+    justify-self: start;
+    color: var(--k-accent);
+}
+.k-thread__more:hover {
+    color: var(--k-accent);
+    background: var(--k-accent-soft);
+}
+/* The comment count under a post in a feed. */
+.k-post__count {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    margin-left: auto;
+    padding: 0 8px;
+    border-radius: 999px;
+    color: var(--k-text-3);
+    font-family: var(--k-font-mono);
+    font-size: 12.5px;
+    text-decoration: none;
+}
+.k-post__count:hover {
+    background: var(--k-surface-2);
+    color: var(--k-text);
+}
+
 .k-lightbox {
     max-width: min(96vw, 1400px);
     max-height: 94dvh;
