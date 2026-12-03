@@ -11,8 +11,9 @@ const sections: { href: string; label: string; icon: IconName; exact?: boolean }
     { href: '/desk/people', label: 'People', icon: 'users' },
     { href: '/desk/posts', label: 'Posts', icon: 'message' },
     { href: '/desk/comments', label: 'Comments', icon: 'list' },
-    // Track B (safety): the Proof desk, where reports wait.
+    // Track B (safety): the Proof desk, where reports wait, and the rules that hold things for it.
     { href: '/desk/proofs', label: 'Proof desk', icon: 'flag' },
+    { href: '/desk/rules', label: 'Rules', icon: 'filter' },
     { href: '/desk/catalogue', label: 'Catalogue', icon: 'tv' },
     { href: '/desk/roles', label: 'Roles', icon: 'shield' },
     { href: '/desk/audit', label: 'Audit log', icon: 'history' },
@@ -64,7 +65,7 @@ export default function DeskLayout({
                     <span className="k-badge ml-auto">Staff</span>
                 </div>
 
-                {/* Track B (safety): eight sections overflow a phone, so scroll the current one into view. */}
+                {/* Track B (safety): nine sections overflow a phone, so scroll the current one into view. */}
                 <nav
                     ref={revealCurrent}
                     aria-label="The Desk"

@@ -10,25 +10,38 @@ import type { Outcome, PastDecision, ProofCase } from '@/types';
 const KIND = { post: 'Post', comment: 'Comment', user: 'Profile' } as const;
 
 /** Each outcome: its key, its name, and what it does, said plainly before anyone picks it. */
-const OUTCOMES: { key: string; value: Outcome; label: string; hint: (kind: ProofCase['target_type']) => string }[] = [
+const OUTCOMES: {
+    key: string;
+    value: Outcome;
+    label: string;
+    hint: (kind: ProofCase['target_type'], held: boolean) => string;
+}[] = [
     {
         key: 'd',
         value: 'dismissed',
         label: 'Dismiss',
-        hint: () => 'No rule broken. The reports close; reporters hear "no rule broken" and the fan hears nothing.',
+        hint: (kind, held) =>
+            held
+                ? `Nothing wrong after all. The ${kind} goes up for everyone, and its author hears nothing more.`
+                : 'No rule broken. The reports close; reporters hear "no rule broken" and the fan hears nothing.',
     },
     {
         key: 'r',
         value: 'removed',
         label: 'Remove',
-        hint: (kind) =>
-            `Takes the ${kind} down. Its author still sees it, with your reason. Reporters hear it was removed.`,
+        hint: (kind, held) =>
+            held
+                ? `Keeps the ${kind} down for good. Its author still sees it, with your reason.`
+                : `Takes the ${kind} down. Its author still sees it, with your reason. Reporters hear it was removed.`,
     },
     {
         key: 'w',
         value: 'warned',
         label: 'Warn',
-        hint: () => 'Leaves it up and tells the fan, with your reason. Reporters hear action was taken.',
+        hint: (kind, held) =>
+            held
+                ? `Puts the ${kind} up and tells the fan, with your reason.`
+                : 'Leaves it up and tells the fan, with your reason. Reporters hear action was taken.',
     },
     {
         key: 's',
@@ -151,7 +164,11 @@ function Case({ case: item, reason_limit }: { case: ProofCase; reason_limit: num
                                 {item.person.standing === 'banned' ? 'Banned' : 'Suspended'}
                             </span>
                         ) : null}
-                        {item.removed ? <span className="k-chip k-chip--warn">Removed</span> : null}
+                        {item.held ? (
+                            <span className="k-chip k-chip--warn">Held by a rule</span>
+                        ) : item.removed ? (
+                            <span className="k-chip k-chip--warn">Removed</span>
+                        ) : null}
                         <span className="ml-auto text-xs text-muted">
                             <span className="k-num">{item.open_about_person}</span> open{' '}
                             {item.open_about_person === 1 ? 'report' : 'reports'} about their things
@@ -190,7 +207,8 @@ function Case({ case: item, reason_limit }: { case: ProofCase; reason_limit: num
                         </div>
                     ) : null}
 
-                    {item.link ? (
+                    {/* A removed or held post or comment exists only for its author: the link would 404. */}
+                    {item.link && !item.removed ? (
                         <Link href={item.link} className="justify-self-start text-sm text-muted hover:text-fg">
                             Open it in place
                         </Link>
@@ -207,11 +225,16 @@ function Case({ case: item, reason_limit }: { case: ProofCase; reason_limit: num
                                 <li key={report.id} className="k-card grid gap-1.5 p-3 text-sm">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <span className="k-chip k-chip--warn">{reasonLabel(report.reason)}</span>
+                                        {report.held ? <span className="k-chip">From Koma's rules</span> : null}
                                         <time className="ml-auto text-xs text-muted" dateTime={report.filed}>
                                             {when(report.filed)}
                                         </time>
                                     </div>
-                                    {report.note ? (
+                                    {report.note && report.held ? (
+                                        <p className="m-0 break-words text-fg" dir="auto">
+                                            {report.note}
+                                        </p>
+                                    ) : report.note ? (
                                         <p className="m-0 break-words text-fg" dir="auto">
                                             &ldquo;{report.note}&rdquo;
                                         </p>
@@ -250,7 +273,7 @@ function Case({ case: item, reason_limit }: { case: ProofCase; reason_limit: num
                             </div>
                             <p className="k-hint k-report__hint" aria-live="polite">
                                 {chosen
-                                    ? chosen.hint(item.target_type)
+                                    ? chosen.hint(item.target_type, item.held)
                                     : 'Pick an outcome. Everything you decide is in the audit log.'}
                             </p>
                             {form.errors.outcome ? <p className="k-error">{form.errors.outcome}</p> : null}

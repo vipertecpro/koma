@@ -76,3 +76,8 @@ pub fn blocks() -> Throttle {
 pub fn reports() -> Throttle {
     Throttle::per_minute(10).and(Limit::per_day(50)).bucket("reports")
 }
+
+/// Adding and deleting word, link and spoiler rules: a few at a sitting, never a flood.
+pub fn rules() -> Throttle {
+    Throttle::per_minute(30).and(Limit::per_day(300)).bucket("rules")
+}

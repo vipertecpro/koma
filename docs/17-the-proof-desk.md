@@ -243,3 +243,101 @@ obvious from the above:
 - `/me/decisions` pages by cursor and shows only your own.
 - Deciding shares the moderation limit, failures included.
 - The outcomes match in the code, the table's check and the case page.
+
+## Rules: refusing or holding before anyone reports
+
+Reports wait for a fan to notice. **Rules** catch the obvious things as they are written: a word or
+phrase, a site, or a spoiler keyword, each set to **refuse** or **hold for review**. The code is in
+[`src/actions/rules.rs`](../src/actions/rules.rs); staff manage the list at `/desk/rules`.
+
+### The table
+
+`rules` holds `kind` (`word`, `link`, `spoiler`), `pattern`, `action` (`refuse`, `hold`), an
+optional staff `note` and who added it. Checks in the table repeat the code's lists and limits
+(100 characters a pattern, 300 a note), and a unique index on `(kind, pattern)` means adding the
+same rule twice is refused, not stacked: the insert is `ON CONFLICT DO NOTHING RETURNING id`, so two
+admins adding it at once get one rule and one "There's a rule for that already."
+
+### Matching
+
+Text is folded first: lower case, full-width letters as ordinary ones, runs of spaces as one.
+
+- **Words** match whole words where a script puts spaces between words, so a rule for "ass" doesn't
+  catch "classic". In Chinese, Japanese, Korean, Thai, Lao, Khmer and Myanmar, which don't, they
+  match anywhere. Arabic and Hebrew are spaced, so they match as whole words; nothing depends on
+  direction.
+- **Sites** match the site and everything under it: `example.com` catches `https://www.example.com/x`,
+  `shop.example.com` and a bare `example.com/x`, with any user name, port or path stripped. It
+  doesn't catch `notexample.com`.
+- **Spoiler keywords** match like words, but only when the spoiler switch is off (a comment under a
+  spoiler post counts as switched on). Turning it on is all a fan needs to do.
+
+A post's picture descriptions are checked with its text. A refusal beats a hold, so the fan fixes
+what they can first; then words, links and spoiler keywords, oldest rule first.
+
+### Refuse or hold
+
+A **refusal** is an ordinary validation error on `body`: nothing is written, and the message names
+the word or site so the fan can take it out. A **hold** writes the post or comment already taken
+down (`removed_at` set, `removed_by` empty, `held = true`), so every list that hides removed things
+hides it with no new filter to forget, and files a report with no reporter (`held = true`,
+`rule_id`) in the same transaction. A held post's pictures go to the private disk until it goes up.
+The author is told it's waiting for a moderator but never which rule caught it, so nobody can probe
+the list for gaps. The author sees a held post on its own page; a held comment is never listed,
+even to its author, who is told when they write it (the app gets `removed.held` in the answer).
+Held comments don't count towards comment and reply totals until they go up.
+
+On the Proof desk held cases sort straight after urgent ones, with a "Held by a rule" chip.
+**Dismiss** or **warn** lets the item up (`held` cleared, `removed_at` cleared, pictures moved to the
+public disk); **remove** keeps it down with the moderator's reason. Deleting a rule leaves what it
+held waiting.
+
+Rules are checked when posts, comments and replies are **written**. There is no edit route yet;
+whichever track adds one must call `rules::check` again.
+
+**Left out on purpose:** matching pictures by hash and spotting reposts. Both need stored
+fingerprints and a review of false positives that this chapter doesn't cover.
+
+### Who can do what
+
+Staff who can review content (`content.moderate`) read the list; adding and deleting needs rank 3,
+admins and the owner (`DeskPolicy::manage_rules`). Both writes are audited (`rule.created`,
+`rule.deleted`) in the same transaction and share the `rules` throttle: 30 a minute and 300 a day.
+There's a soft cap of 500 rules, since every post is checked against all of them.
+
+### Seeding and benchmarks
+
+The seed adds seven rules (two words, a site and a spoiler keyword refused; a phrase, a site and a
+spoiler keyword held) and one held post with its report. `desk_rules` (`GET /desk/rules`) joins the
+Desk scenarios and, like them, reports skipped until the harness can sign in with two-step.
+
+### Edge cases
+
+| Ask | Answer |
+|---|---|
+| Nothing there yet? | "No rules yet" explains that reports alone bring things in |
+| Signed out, fan, suspended? | Guests sign in; fans get 404; staff without `content.moderate` 403; moderators read only; suspended staff are signed out |
+| Two requests at once? | The unique index settles duplicate rules; deleting twice is a 404 the second time |
+| Very long, CJK, right-to-left? | Patterns over 100 characters are refused; see Matching for scripts; patterns render with `dir="auto"` |
+| Outside service down? | None is used |
+| Rate limited? | 429 with `Retry-After` |
+| Old app, new API? | Only `removed.held` was added; nothing renamed |
+| Author is staff or the owner? | Not exempt. The owner's held content can't be decided (nobody outranks them) and stays waiting |
+
+### Owner decisions (defaults applied)
+
+- Moderators read the rules; admins and the owner change them.
+- Refusals name the word or site; holds never reveal the rule.
+- Held items sort right after urgent ones.
+- Held comments are invisible in lists, even to their author.
+- Staff aren't exempt; spoiler keywords apply to every series.
+- Holds file as "other" (words), "spam" (sites) and "spoiler" (spoiler keywords).
+- Deleting a rule leaves its holds open.
+
+### Tests
+
+[`tests/rules.rs`](../tests/rules.rs) covers refusals on the website and the API, spoiler keywords,
+held posts and their pictures, removing a held post, held comment counts, deleting a rule, who may
+read and change rules (with an id that isn't a rule, a guest, a fan, a suspended admin), the rules
+throttle, and that the kinds match in the code, the table and the page. Unit tests in
+`src/actions/rules.rs` cover whole words, CJK and Arabic, sites and precedence.

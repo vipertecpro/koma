@@ -61,4 +61,6 @@ safety_settings      GET  /settings/safety                         200  as=demo@
 proof_desk           GET  /desk/proofs                             200  as=moderator@koma.test
 # B3: the Proof desk's busiest case: every open report, the text, the fan's history.
 proof_case           GET  /desk/proofs/post/{reported_post}        200  as=moderator@koma.test
+# B4: the rules page lists every rule with its hold counts.
+desk_rules           GET  /desk/rules                              200  as=moderator@koma.test
 # End of track B.

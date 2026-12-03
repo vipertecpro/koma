@@ -8,7 +8,8 @@
 //! comment in 400 and one fan in 230 has been reported by one to four fans, never by themself or
 //! across a block, and the demo account has filed three. Then the moderator account decides about
 //! a third of the reported posts, dismissing some and warning others, so the Proof desk has a
-//! history and reporters see outcomes. See docs/16-blocking-and-reports.md and
+//! history and reporters see outcomes. Last, an admin's handful of word, link and spoiler rules,
+//! and one new post a rule holds for the Proof desk. See docs/16-blocking-and-reports.md and
 //! docs/17-the-proof-desk.md.
 
 use std::fmt::Write as _;
@@ -16,12 +17,14 @@ use std::fmt::Write as _;
 use laravel::db::{self, sqlx::Postgres};
 
 use super::fans::{Rng, STAFF};
+use crate::actions::rules::{self, Hold};
 
 pub struct Report {
     pub blocks: u64,
     pub mutes: u64,
     pub reports: u64,
     pub decisions: u64,
+    pub rules: u64,
 }
 
 /// The fans the demo account (id 1) has blocked and muted, and the fan who blocked it. Seeded
@@ -35,7 +38,7 @@ pub const BLOCKS_DEMO: u64 = 15;
 pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
     let connection = db::default_connection_for::<Postgres>()?;
     connection
-        .query("TRUNCATE blocks, mutes, reports, decisions RESTART IDENTITY")
+        .query("TRUNCATE blocks, mutes, reports, decisions, rules RESTART IDENTITY")
         .statement()
         .await?;
     if users <= BLOCKS_DEMO {
@@ -44,6 +47,7 @@ pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
             mutes: 0,
             reports: 0,
             decisions: 0,
+            rules: 0,
         });
     }
 
@@ -125,6 +129,7 @@ pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
 
     reports(users).await?;
     decisions().await?;
+    let rules = seed_rules().await?;
 
     let blocks = db::query!("SELECT count(*) FROM blocks").scalar::<i64>().await?;
     let mutes = db::query!("SELECT count(*) FROM mutes").scalar::<i64>().await?;
@@ -138,6 +143,7 @@ pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
         mutes: mutes.unwrap_or(0).max(0) as u64,
         reports: reports.unwrap_or(0).max(0) as u64,
         decisions: decisions.unwrap_or(0).max(0) as u64,
+        rules,
     })
 }
 
@@ -257,4 +263,90 @@ async fn decisions() -> laravel::Result<()> {
     .await?;
 
     Ok(())
+}
+
+/// The account that writes seeded rules: an admin, since rules are theirs to change.
+const ADMIN: i64 = 2;
+
+/// The fan whose post a rule holds: past the demo account's blocks and mutes, so the demo account
+/// isn't involved either way.
+const HELD_AUTHOR: i64 = 20;
+
+/// Rules a small fan network would start with. Sites use `.example`, which is reserved and never
+/// resolves, so no real site is named.
+const RULES: [(&str, &str, &str, &str); 7] = [
+    ("word", "kys", "refuse", "Tells someone to kill themselves."),
+    (
+        "word",
+        "死ね",
+        "refuse",
+        "\"Die\", aimed at someone. Matched anywhere in Japanese text.",
+    ),
+    (
+        "word",
+        "dm me for prices",
+        "hold",
+        "Usually someone selling pirated merch.",
+    ),
+    ("link", "animepiracy.example", "refuse", "Pirated episodes."),
+    (
+        "link",
+        "cheap-followers.example",
+        "hold",
+        "Sells followers; now and then a fan links it innocently.",
+    ),
+    ("spoiler", "gojo dies", "refuse", ""),
+    (
+        "spoiler",
+        "the colossal titan is",
+        "hold",
+        "Catches people who start the sentence on purpose.",
+    ),
+];
+
+/// Seeds `RULES`, made a month ago by the admin, then one post `cheap-followers.example` held two
+/// hours ago, waiting on the Proof desk. Returns how many rules there are.
+async fn seed_rules() -> laravel::Result<u64> {
+    let admin = ADMIN;
+    for (kind, pattern, action, note) in RULES {
+        let pattern = rules::normalise(kind, pattern).unwrap_or_default();
+        let note = (!note.is_empty()).then_some(note);
+        db::query!(
+            "INSERT INTO rules (kind, pattern, action, note, created_by, created_at) \
+             VALUES ({kind}, {pattern}, {action}, {note}, {admin}, now() - interval '30 days')"
+        )
+        .statement()
+        .await?;
+    }
+
+    let author = HELD_AUTHOR;
+    let held_by = db::query!("SELECT id FROM rules WHERE kind = 'link' AND pattern = 'cheap-followers.example'")
+        .scalar::<i64>()
+        .await?;
+    let exists = db::query!("SELECT count(*) FROM users WHERE id = {author}")
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+    if let (Some(rule_id), 1) = (held_by, exists) {
+        let note = Hold {
+            rule_id,
+            kind: "link".to_owned(),
+            pattern: "cheap-followers.example".to_owned(),
+        }
+        .note();
+        let body = "Want more followers on your fan account? cheap-followers.example has a deal on today";
+        db::query!(
+            "WITH held AS ( \
+                 INSERT INTO posts (user_id, body, spoiler, images_count, held, removed_at, created_at, updated_at) \
+                 VALUES ({author}, {body}, false, 0, true, now() - interval '2 hours', now() - interval '2 hours', \
+                         now() - interval '2 hours') \
+                 RETURNING id, user_id, body, created_at) \
+             INSERT INTO reports (target_type, target_id, target_user_id, reason, note, excerpt, held, rule_id, created_at) \
+             SELECT 'post', id, user_id, 'spam', {note}, body, true, {rule_id}, created_at FROM held"
+        )
+        .statement()
+        .await?;
+    }
+
+    Ok(RULES.len() as u64)
 }

@@ -19,3 +19,4 @@ pub mod verified_badges;
 
 // Track B (safety).
 pub mod proofs;
+pub mod rules;

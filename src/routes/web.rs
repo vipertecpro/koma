@@ -210,6 +210,11 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/proofs/{kind}/{id}/decision", desk::proofs::decide)
                 .middleware(throttles::moderation());
+            route.get("/rules", desk::rules::index);
+            route.post("/rules", desk::rules::store).middleware(throttles::rules());
+            route
+                .delete("/rules/{id}", desk::rules::destroy)
+                .middleware(throttles::rules());
             // End of track B.
         });
     });

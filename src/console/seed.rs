@@ -143,11 +143,12 @@ pub async fn seed(
     let started = Instant::now();
     let guarded = crate::seeding::safety::seed(total, seed).await?;
     console.success(format!(
-        "{} blocks, {} mutes, {} open reports and {} decisions in {:.2}s.",
+        "{} blocks, {} mutes, {} open reports, {} decisions and {} rules in {:.2}s.",
         guarded.blocks,
         guarded.mutes,
         guarded.reports,
         guarded.decisions,
+        guarded.rules,
         started.elapsed().as_secs_f64()
     ));
     // End of track B.

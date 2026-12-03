@@ -212,7 +212,8 @@ export interface Post {
     covered: boolean;
     posted_at: string;
     is_own: boolean;
-    removed: { at: string; reason: string | null } | null;
+    /** `held`: Koma's rules hold it for a moderator (track B), rather than staff removing it. */
+    removed: { at: string; reason: string | null; held: boolean } | null;
 }
 
 export interface Comment {
@@ -227,7 +228,8 @@ export interface Comment {
     posted_at: string;
     is_own: boolean;
     can_delete: boolean;
-    removed: { at: string; reason: string | null } | null;
+    /** `held`: Koma's rules hold it for a moderator (track B), rather than staff removing it. */
+    removed: { at: string; reason: string | null; held: boolean } | null;
     replies_count: number;
     replies: Comment[];
     replies_next: number | null;
@@ -293,6 +295,8 @@ export interface QueuedReport {
     first_reported: string;
     /** Whether the viewer outranks the fan it's about, and so may decide it. */
     decidable: boolean;
+    /** Held by Koma's rules: hidden from everyone but its author until it's decided. */
+    held: boolean;
 }
 
 export type Outcome = 'dismissed' | 'removed' | 'warned' | 'suspended' | 'banned';
@@ -316,6 +320,8 @@ export interface CaseReport {
     reason: string;
     note: string | null;
     excerpt: string | null;
+    /** Filed by Koma's rules when they held it; the note names the rule. */
+    held: boolean;
     filed: string;
 }
 
@@ -327,6 +333,8 @@ export interface ProofCase {
     content: string | null;
     pictures: number;
     removed: boolean;
+    /** Held by the rules: dismissing or warning puts it up. */
+    held: boolean;
     gone: boolean;
     link: string | null;
     reports: CaseReport[];
@@ -350,4 +358,17 @@ export interface MyDecision {
     reversed: boolean;
     excerpt: string | null;
     link: string | null;
+}
+
+/** A word, link or spoiler rule on The Desk's rules page (track B). */
+export interface Rule {
+    id: number;
+    kind: 'word' | 'link' | 'spoiler';
+    pattern: string;
+    action: 'refuse' | 'hold';
+    note: string | null;
+    created_by: string | null;
+    created: string;
+    holds: number;
+    waiting: number;
 }

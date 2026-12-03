@@ -18,8 +18,9 @@ export function caseHref(item: { target_type: string; target_id: number }): stri
 
 /**
  * The Proof desk: open reports grouped by what they're about. Urgent reasons come first
- * (sexualising a minor, self-harm, violence), then whatever most fans reported, then whatever has
- * waited longest. Nothing here names a reporter.
+ * (sexualising a minor, self-harm, violence), then whatever Koma's rules hold (its author is
+ * waiting), then whatever most fans reported, then whatever has waited longest. Nothing here
+ * names a reporter.
  *
  * Keyboard: j and k (or the arrows, once a case has focus) move between cases, Enter or o opens
  * the one with focus.
@@ -50,7 +51,7 @@ export default function Index({ queue, waiting, limit }: { queue: QueuedReport[]
     return (
         <DeskLayout
             title="Proof desk"
-            description="Open reports, grouped by what they're about. Urgent ones first, then the most reported, then the longest waiting."
+            description="Open reports, grouped by what they're about. Urgent ones first, then what Koma's rules hold, then the most reported, then the longest waiting."
         >
             <Head title="Proof desk · The Desk" />
 
@@ -98,6 +99,12 @@ function Item({ item }: { item: QueuedReport }) {
                             Urgent
                         </span>
                     ) : null}
+                    {item.held ? (
+                        <span className="k-chip k-chip--warn">
+                            <Icon name="filter" size={13} />
+                            Held by a rule
+                        </span>
+                    ) : null}
                     <span className="k-chip">{KIND[item.target_type]}</span>
                     <Link href={caseHref(item)} className="k-case__open">
                         {item.name}
@@ -138,6 +145,8 @@ function Item({ item }: { item: QueuedReport }) {
                     <span className="text-muted">
                         Deleted by its author since it was reported. The text above is what was reported.
                     </span>
+                ) : item.held ? (
+                    <span className="text-muted">Only its author sees it until you decide.</span>
                 ) : item.link ? (
                     <Link href={item.link} className="text-muted no-underline hover:text-fg">
                         Open it in place

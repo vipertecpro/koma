@@ -12,6 +12,8 @@ use serde::Serialize;
 
 use crate::actions::blocks::{self, Visibility};
 use crate::actions::posts::{self, Author, PostCard, Reader, Removal};
+// Track B (safety): word, link and spoiler rules.
+use crate::actions::rules;
 use crate::models::{Comment, User};
 
 pub const MAX_BODY: usize = 1_000;
@@ -95,8 +97,20 @@ pub async fn open_thread(comment: &Comment, fan: &User) -> laravel::Result<Comme
     Ok(root)
 }
 
-/// Writes a comment, or a reply when `thread` is given, and counts it on the post and thread.
-pub async fn write(author: &User, post_id: i64, thread: Option<&Comment>, form: CommentForm) -> laravel::Result<i64> {
+/// A comment just written, and whether Koma's rules held it for a moderator (track B).
+pub struct Written {
+    pub id: i64,
+    pub held: bool,
+}
+
+/// Writes a comment, or a reply when `thread` is given, and counts it on the post and thread. A
+/// comment the rules hold is written already down and isn't counted until a moderator lets it up.
+pub async fn write(
+    author: &User,
+    post_id: i64,
+    thread: Option<&Comment>,
+    form: CommentForm,
+) -> laravel::Result<Written> {
     let body = posts::clean(&form.body);
     if body.is_empty() {
         invalid!(body => "Write something first.");
@@ -105,6 +119,13 @@ pub async fn write(author: &User, post_id: i64, thread: Option<&Comment>, form: 
         invalid!(body => "Keep it to 1,000 characters.");
     }
     blocks::refuse_mentions(author.id, &body).await?;
+    // Track B (safety): under a spoiler post, a comment is behind the post's shield already.
+    let under_spoiler = db::query!("SELECT spoiler FROM posts WHERE id = {post_id}")
+        .scalar::<bool>()
+        .await?
+        .unwrap_or(false);
+    let hold = rules::check(&body, form.spoiler || under_spoiler).await?;
+    let held = hold.is_some();
 
     let (user_id, spoiler) = (author.id, form.spoiler);
     let parent_id = thread.map(|thread| thread.id);
@@ -120,19 +141,25 @@ pub async fn write(author: &User, post_id: i64, thread: Option<&Comment>, form: 
         }
 
         let id = db::query!(
-            "INSERT INTO comments (post_id, user_id, parent_id, body, spoiler, created_at, updated_at) \
-             VALUES ({post_id}, {user_id}, {parent_id}, {body}, {spoiler}, now(), now()) RETURNING id"
+            "INSERT INTO comments (post_id, user_id, parent_id, body, spoiler, held, removed_at, created_at, updated_at) \
+             VALUES ({post_id}, {user_id}, {parent_id}, {body}, {spoiler}, {held}, CASE WHEN {held} THEN now() END, \
+                 now(), now()) RETURNING id"
         )
         .scalar::<i64>()
         .await?
         .ok_or_else(|| laravel::abort(500))?;
 
-        add(post_id, 1).await?;
-        if let Some(thread) = parent_id {
-            add_replies(thread, 1).await?;
+        match &hold {
+            Some(hold) => rules::file(hold, "comment", id, user_id, &body).await?,
+            None => {
+                add(post_id, 1).await?;
+                if let Some(thread) = parent_id {
+                    add_replies(thread, 1).await?;
+                }
+            }
         }
 
-        Ok(id)
+        Ok(Written { id, held })
     })
     .await
 }
@@ -186,23 +213,36 @@ pub async fn delete(comment: &Comment) -> laravel::Result<()> {
     .await
 }
 
-/// Staff taking a comment down. It stays, so it can be restored. False when it already was.
+/// Staff taking a comment down. It stays, so it can be restored. False when it already was. A
+/// comment held by the rules is already down and was never counted; removing it gives it the
+/// staff member's reason and ends the hold, and leaves the counts alone.
 pub async fn remove(staff: &User, comment: &Comment, reason: &str) -> laravel::Result<bool> {
     let (id, staff_id) = (comment.id, staff.id);
     let (post_id, parent_id) = (comment.post_id, comment.parent_id);
 
+    #[derive(db::FromRow)]
+    struct Removed {
+        replies_count: i32,
+        was_held: bool,
+    }
+
     db::transaction(async |_| {
         lock_post(post_id).await?;
-        let replies = db::query!(
-            "UPDATE comments SET removed_at = now(), removed_by = {staff_id}, removal_reason = {reason}, \
-             updated_at = now() WHERE id = {id} AND removed_at IS NULL RETURNING replies_count"
+        let removed = db::query!(
+            "UPDATE comments c SET removed_at = coalesce(c.removed_at, now()), removed_by = {staff_id}, \
+                 removal_reason = {reason}, held = false, updated_at = now() \
+             FROM (SELECT id, held FROM comments WHERE id = {id}) old \
+             WHERE c.id = old.id AND (c.removed_at IS NULL OR c.held) \
+             RETURNING c.replies_count, old.held AS was_held"
         )
-        .scalar::<i32>()
+        .select_one_as::<Removed>()
         .await?;
-        let Some(replies) = replies else {
+        let Some(removed) = removed else {
             return Ok(false);
         };
-        recount_after(post_id, parent_id, replies, -1).await?;
+        if !removed.was_held {
+            recount_after(post_id, parent_id, removed.replies_count, -1).await?;
+        }
 
         Ok(true)
     })
@@ -216,7 +256,8 @@ pub async fn restore(comment: &Comment) -> laravel::Result<bool> {
     db::transaction(async |_| {
         lock_post(post_id).await?;
         let replies = db::query!(
-            "UPDATE comments SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, updated_at = now() \
+            "UPDATE comments SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, held = false, \
+                 updated_at = now() \
              WHERE id = {id} AND removed_at IS NOT NULL RETURNING replies_count"
         )
         .scalar::<i32>()
@@ -484,6 +525,7 @@ struct Row {
     replies_count: i32,
     removed_at: Option<Timestamp>,
     removal_reason: Option<String>,
+    held: bool,
     created_at: Timestamp,
     author_name: String,
     author_handle: String,
@@ -512,7 +554,7 @@ async fn hydrate(
         false => {
             db::query!(
                 "SELECT c.id, c.post_id, c.user_id, c.parent_id, c.body, c.spoiler, c.replies_count, c.removed_at, \
-                    c.removal_reason, c.created_at, u.name AS author_name, u.handle AS author_handle, \
+                    c.removal_reason, c.held, c.created_at, u.name AS author_name, u.handle AS author_handle, \
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified \
                  FROM comments c JOIN users u ON u.id = c.user_id \
                  WHERE c.id = ANY(string_to_array({list}, ',')::bigint[]) AND u.banned_at IS NULL \
@@ -525,7 +567,7 @@ async fn hydrate(
         true => {
             db::query!(
                 "SELECT c.id, c.post_id, c.user_id, c.parent_id, c.body, c.spoiler, c.replies_count, c.removed_at, \
-                    c.removal_reason, c.created_at, u.name AS author_name, u.handle AS author_handle, \
+                    c.removal_reason, c.held, c.created_at, u.name AS author_name, u.handle AS author_handle, \
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified \
                  FROM comments c JOIN users u ON u.id = c.user_id \
                  WHERE c.id = ANY(string_to_array({list}, ',')::bigint[]) \
@@ -541,11 +583,14 @@ async fn hydrate(
         let Some(row) = rows.iter().find(|row| row.id == *id) else {
             continue;
         };
-        // Fans never see a removed comment, even their own: The Desk is where removals live.
-        if row.removed_at.is_some() && !staff {
+        let is_own = viewer == Some(row.user_id);
+        // Fans never see a removed comment, even their own: The Desk is where removals live. The
+        // one exception is a comment the rules hold, which its author may open by itself (track B):
+        // the app shows it as held right after writing it. Lists never include it.
+        let held_own = row.held && is_own;
+        if row.removed_at.is_some() && !staff && !held_own {
             continue;
         }
-        let is_own = viewer == Some(row.user_id);
         let covered = row.spoiler && !is_own && post.is_some_and(|post| post.shields_spoilers);
 
         cards.push(CommentCard {
@@ -564,10 +609,11 @@ async fn hydrate(
             posted_at: iso(row.created_at),
             is_own,
             can_delete: is_own || post.is_some_and(|post| post.is_own),
-            removed: match staff {
+            removed: match staff || held_own {
                 true => row.removed_at.map(|at| Removal {
                     at: iso(at),
                     reason: row.removal_reason.clone(),
+                    held: row.held,
                 }),
                 false => None,
             },

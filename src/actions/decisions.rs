@@ -22,7 +22,7 @@ use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::actions::{audit, comments, moderation, post_pictures, posts, reports};
+use crate::actions::{audit, comments, moderation, post_pictures, posts, reports, rules};
 use crate::models::{Comment, Post, Standing, User};
 use crate::support::permission::{self, Permission};
 
@@ -129,8 +129,10 @@ pub async fn decide(
             return Ok(None);
         }
 
-        let mut taken_down = None;
+        let (mut taken_down, mut released) = (None, None);
         match outcome {
+            // Something the rules held goes up when a moderator finds nothing wrong, or only warns.
+            "dismissed" | "warned" => released = rules::release(kind, id).await?,
             "removed" => taken_down = take_down(staff, kind, id, reason).await?,
             "suspended" => {
                 moderation::suspend(person_id, days.unwrap_or(1), reason).await?;
@@ -161,17 +163,20 @@ pub async fn decide(
         .await?;
         // track B: telling the reporters and the fan it was about goes here (track A builds notifications).
 
-        Ok(Some(taken_down))
+        Ok(Some((taken_down, released)))
     })
     .await?;
 
-    let Some(taken_down) = applied else {
+    let Some((taken_down, released)) = applied else {
         return Ok(Decided::Already);
     };
 
     // Moving files can't be undone by a transaction, so it happens once the decision stands.
     if let Some(post_id) = taken_down {
         post_pictures::withhold(&[post_id]).await?;
+    }
+    if let Some(post_id) = released {
+        post_pictures::release(&[post_id]).await?;
     }
     if outcome == "banned" {
         post_pictures::withhold(&post_pictures::of_author(person_id).await?).await?;
@@ -292,6 +297,8 @@ pub struct CaseReport {
     pub reason: String,
     pub note: Option<String>,
     pub excerpt: Option<String>,
+    /// Filed by Koma's rules when they held it, not by a fan; the note names the rule.
+    pub held: bool,
     /// UTC, ISO 8601.
     pub filed: String,
 }
@@ -315,8 +322,10 @@ pub struct Case {
     pub content: Option<String>,
     /// Pictures on a post, which the Desk's post page shows.
     pub pictures: i64,
-    /// Already taken down by staff.
+    /// Already taken down by staff, or held by the rules.
     pub removed: bool,
+    /// Held by the rules and waiting for this decision: dismissing or warning puts it up.
+    pub held: bool,
     /// Deleted by its author since it was reported.
     pub gone: bool,
     pub link: Option<String>,
@@ -349,28 +358,28 @@ pub async fn case(staff: &User, kind: Kind, id: i64) -> laravel::Result<Option<C
     struct Content {
         body: String,
         removed: bool,
+        held: bool,
         post_id: i64,
         pictures: i64,
     }
-    let content = match kind {
-        Kind::Post => {
-            db::query!(
-                "SELECT body, removed_at IS NOT NULL AS removed, id AS post_id, images_count::bigint AS pictures \
+    let content =
+        match kind {
+            Kind::Post => db::query!(
+                "SELECT body, removed_at IS NOT NULL AS removed, held, id AS post_id, images_count::bigint AS pictures \
                  FROM posts WHERE id = {id}"
             )
             .select_one_as::<Content>()
-            .await?
-        }
-        Kind::Comment => {
-            db::query!(
-                "SELECT body, removed_at IS NOT NULL AS removed, post_id, 0::bigint AS pictures \
+            .await?,
+            Kind::Comment => {
+                db::query!(
+                    "SELECT body, removed_at IS NOT NULL AS removed, held, post_id, 0::bigint AS pictures \
                  FROM comments WHERE id = {id}"
-            )
-            .select_one_as::<Content>()
-            .await?
-        }
-        Kind::User => None,
-    };
+                )
+                .select_one_as::<Content>()
+                .await?
+            }
+            Kind::User => None,
+        };
     let gone = kind != Kind::User && content.is_none();
     let link = match (kind, &content) {
         (Kind::Post, Some(found)) => Some(format!("/p/{}", found.post_id)),
@@ -378,21 +387,22 @@ pub async fn case(staff: &User, kind: Kind, id: i64) -> laravel::Result<Option<C
         (Kind::User, _) => Some(format!("/@{}", person.handle)),
         _ => None,
     };
-    let (text, removed, pictures) = match (kind, content) {
+    let (text, removed, held, pictures) = match (kind, content) {
         (Kind::User, _) => (
             Some(match &person.bio {
                 Some(bio) => format!("{} (@{})\n{}", person.name, person.handle, bio),
                 None => format!("{} (@{})", person.name, person.handle),
             }),
             false,
+            false,
             0,
         ),
-        (_, Some(found)) => (Some(found.body), found.removed, found.pictures),
-        (_, None) => (None, false, 0),
+        (_, Some(found)) => (Some(found.body), found.removed, found.held, found.pictures),
+        (_, None) => (None, false, false, 0),
     };
 
     let open = db::query!(
-        "SELECT id, reason, note, excerpt, \
+        "SELECT id, reason, note, excerpt, held, \
                 to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS filed \
          FROM reports WHERE target_type = {target_type} AND target_id = {id} AND status = 'open' ORDER BY id"
     )
@@ -404,7 +414,7 @@ pub async fn case(staff: &User, kind: Kind, id: i64) -> laravel::Result<Option<C
     };
     let history = past(None, person.id, HISTORY_LIMIT).await?;
 
-    let held = permission::of(staff.id).await?;
+    let granted = permission::of(staff.id).await?;
     let (mine, theirs) = (permission::rank(staff.id).await?, permission::rank(person.id).await?);
     let why_not = match () {
         _ if staff.id == person.id => Some("This is about you, so someone else decides it.".to_owned()),
@@ -428,15 +438,16 @@ pub async fn case(staff: &User, kind: Kind, id: i64) -> laravel::Result<Option<C
         content: text,
         pictures,
         removed,
+        held,
         gone,
         link,
         reports: open,
         latest,
         history,
         open_about_person: reports::open_against(person.id).await?,
-        decidable: why_not.is_none() && held.contains(&Permission::ContentModerate),
+        decidable: why_not.is_none() && granted.contains(&Permission::ContentModerate),
         why_not,
-        can_moderate_people: held.contains(&Permission::PeopleModerate),
+        can_moderate_people: granted.contains(&Permission::PeopleModerate),
     }))
 }
 

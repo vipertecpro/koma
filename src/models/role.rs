@@ -204,8 +204,26 @@ impl DeskPolicy {
             },
         )
     }
+
+    /// Adding and deleting word, link and spoiler rules: they change what every fan may post, so
+    /// it takes content review and an admin's rank or the owner's.
+    pub async fn manage_rules(user: &User) -> laravel::Result<Access> {
+        let held = DeskPolicy::holds(user, Permission::ContentModerate).await?;
+
+        if !held.allowed() {
+            return Ok(held);
+        }
+
+        Ok(match permission::rank(user.id).await? >= RULES_RANK {
+            true => Access::allow(),
+            false => Access::deny("Rules are added and deleted by admins and the owner."),
+        })
+    }
     // End of track B.
 }
+
+/// Track B (safety): the rank that may change Koma's rules, an admin's.
+const RULES_RANK: u8 = 3;
 
 impl DeskPolicy {
     async fn holds(user: &User, needed: Permission) -> laravel::Result<Access> {

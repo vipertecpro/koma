@@ -25,3 +25,4 @@ pub mod blocks;
 pub mod decisions;
 pub mod moderation;
 pub mod reports;
+pub mod rules;

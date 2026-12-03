@@ -17,7 +17,7 @@ Read them in order, or jump to what you need. Each chapter points at the exact f
 | [10 Comments and replies](10-comments-and-replies.md) | A conversation deferred behind the post, threads two levels deep, spoiler comments that follow the post's shield, counts that never drift |
 | [11 Browse](11-browse.md) | One page with seven ways in, generated columns for A to Z, a statement per list instead of `OR`, a disclosure menu and a filter sheet built on `<dialog>` |
 | [16 Blocking, muting and reports](16-blocking-and-reports.md) | One rule for who sees whose things in one file, an array parameter that keeps one statement text, a lock that stops a follow racing a block |
-| [17 The Proof desk](17-the-proof-desk.md) | A decision, its outcome and its audit entry in one transaction, `FOR UPDATE` settling two moderators at once, staff rank, keyboard triage |
+| [17 The Proof desk](17-the-proof-desk.md) | A decision, its outcome and its audit entry in one transaction, `FOR UPDATE` settling two moderators at once, staff rank, keyboard triage, word and link rules that refuse or hold |
 | [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
 | [Security](../security/README.md) | What each scanner checks, and the latest reports |
 | [Mobile](https://github.com/vipertecpro/koma-mobile#readme) | The NativePHP app and how it shares the design system |

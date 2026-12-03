@@ -39,7 +39,13 @@ export function Discussion({ post, discussion, thread }: { post: Post; discussio
     }, [thread]);
 
     if (post.removed) {
-        return <p className="k-discussion__note">Comments are closed while this post is removed.</p>;
+        return (
+            <p className="k-discussion__note">
+                {post.removed.held
+                    ? 'Comments open once a moderator has looked at this post.'
+                    : 'Comments are closed while this post is removed.'}
+            </p>
+        );
     }
     if (post.covered) {
         return (

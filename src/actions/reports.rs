@@ -272,13 +272,16 @@ pub struct Queued {
     pub first_reported: String,
     /// Whether the viewer outranks the fan it's about, and so may decide it.
     pub decidable: bool,
+    /// Held by Koma's rules: hidden until it's decided.
+    pub held: bool,
 }
 
 /// How many things the queue shows at once.
 pub const QUEUE_LIMIT: i64 = 100;
 
-/// Open reports grouped by what they're about: urgent reasons first, then the most reported,
-/// then the longest waiting. Grouping and that order rule out a keyset cursor, so the queue is
+/// Open reports grouped by what they're about: urgent reasons first, then whatever the rules
+/// hold (its author is waiting, and nobody else can read it), then the most reported, then the
+/// longest waiting. Grouping and that order rule out a keyset cursor, so the queue is
 /// capped instead and the page says how many more wait; working through it brings them up.
 pub async fn queue(viewer: &User) -> laravel::Result<Vec<Queued>> {
     #[derive(db::FromRow)]
@@ -295,11 +298,12 @@ pub async fn queue(viewer: &User) -> laravel::Result<Vec<Queued>> {
         comment_post_id: Option<i64>,
         gone: bool,
         first_reported: String,
+        held: bool,
     }
     let (limit, urgent) = (QUEUE_LIMIT, URGENT.join(","));
     let rows = db::query!(
         "SELECT g.target_type, g.target_id, g.target_user_id, g.handle, g.name, g.reports, g.urgent, \
-                g.excerpt, g.first_reported, \
+                g.excerpt, g.first_reported, g.held, \
                 CASE g.target_type WHEN 'comment' THEN (SELECT c.post_id FROM comments c WHERE c.id = g.target_id) END \
                     AS comment_post_id, \
                 CASE g.target_type \
@@ -312,16 +316,16 @@ pub async fn queue(viewer: &User) -> laravel::Result<Vec<Queued>> {
                      GROUP BY x.reason) counted) AS reasons \
          FROM ( \
              SELECT r.target_type, r.target_id, r.target_user_id, u.handle, u.name, count(*) AS reports, \
-                    bool_or(r.reason = ANY(string_to_array({urgent}, ','))) AS urgent, \
+                    bool_or(r.reason = ANY(string_to_array({urgent}, ','))) AS urgent, bool_or(r.held) AS held, \
                     (array_agg(r.excerpt ORDER BY r.id DESC))[1] AS excerpt, \
                     to_char(min(r.created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS first_reported, \
                     min(r.id) AS first_id \
              FROM reports r JOIN users u ON u.id = r.target_user_id \
              WHERE r.status = 'open' \
              GROUP BY r.target_type, r.target_id, r.target_user_id, u.handle, u.name \
-             ORDER BY urgent DESC, reports DESC, first_id \
+             ORDER BY urgent DESC, held DESC, reports DESC, first_id \
              LIMIT {limit}) g \
-         ORDER BY g.urgent DESC, g.reports DESC, g.first_id"
+         ORDER BY g.urgent DESC, g.held DESC, g.reports DESC, g.first_id"
     )
     .select_as::<Row>()
     .await?;
@@ -351,6 +355,7 @@ pub async fn queue(viewer: &User) -> laravel::Result<Vec<Queued>> {
                 gone: row.gone,
                 first_reported: row.first_reported,
                 decidable: row.target_user_id != viewer.id && rank(viewer.id) > rank(row.target_user_id),
+                held: row.held,
             }
         })
         .collect())

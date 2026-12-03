@@ -125,13 +125,21 @@ export function PostCard({ post, large = false }: { post: Post; large?: boolean 
                 {post.removed ? (
                     <p className="k-post__removed" role="status">
                         <Icon name="shield" size={15} />
-                        <span>
-                            Only you can see this: Koma's moderators removed it
-                            {post.removed.reason ? ` (“${post.removed.reason}”)` : ''}.
-                            {post.pictures_count > 0 && post.pictures.length === 0
-                                ? ' Its pictures are no longer shown anywhere.'
-                                : ''}
-                        </span>
+                        {/* Track B (safety): a post Koma's rules hold waits for a moderator. */}
+                        {post.removed.held ? (
+                            <span>
+                                Only you can see this until a moderator has looked at it: something in it matched one of
+                                Koma's rules.
+                            </span>
+                        ) : (
+                            <span>
+                                Only you can see this: Koma's moderators removed it
+                                {post.removed.reason ? ` (“${post.removed.reason}”)` : ''}.
+                                {post.pictures_count > 0 && post.pictures.length === 0
+                                    ? ' Its pictures are no longer shown anywhere.'
+                                    : ''}
+                            </span>
+                        )}
                     </p>
                 ) : null}
 

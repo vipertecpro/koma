@@ -117,6 +117,10 @@
         "proof_case": {
             "p95_ms": 60,
             "min_rps": 800
+        },
+        "desk_rules": {
+            "p95_ms": 60,
+            "min_rps": 800
         }
     }
 }

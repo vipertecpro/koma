@@ -56,9 +56,15 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<PostForm>,
 ) -> laravel::Result<Redirect> {
-    let id = posts::publish(&user, draft(&user, form).await?).await?;
+    let draft = draft(&user, form).await?;
+    // Track B (safety): a post the rules hold opens with that said, instead of "Posted."
+    let status = match draft.hold {
+        Some(_) => crate::actions::rules::HELD_MESSAGE,
+        None => "Posted.",
+    };
+    let id = posts::publish(&user, draft).await?;
 
-    Ok(Redirect::to(format!("/p/{id}")).with("status", "Posted."))
+    Ok(Redirect::to(format!("/p/{id}")).with("status", status))
 }
 
 /// `/p/{id}`. Anyone may read a post, except a removed one, which only its author still sees.
