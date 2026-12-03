@@ -225,6 +225,40 @@ describe('Realtime', () => {
         expect(sockets).toHaveLength(1);
     });
 
+    it('asks the app to sign again after a passing failure, with backoff', async () => {
+        const authorize = vi
+            .fn(async (socketId: string, channel: string) => ({ auth: `key:${socketId}:${channel}` }))
+            .mockRejectedValueOnce(new Error('429'))
+            .mockRejectedValueOnce(new Error('network'));
+        const { client, last } = setup(authorize);
+        client.connect();
+        last().establish('1.2');
+        const errors: unknown[] = [];
+        client.subscribe('private-users.7').bind('subscription_error', (error) => errors.push(error));
+
+        await vi.waitFor(() => expect(errors).toHaveLength(1));
+        await vi.advanceTimersByTimeAsync(1_000);
+        await vi.waitFor(() => expect(errors).toHaveLength(2));
+        expect(last().sent).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.waitFor(() => expect(last().events()).toContain('pusher:subscribe'));
+        expect(authorize).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops asking when the connection it signed for is gone', async () => {
+        const authorize = vi.fn(async () => Promise.reject(new Error('403')));
+        const { client, last } = setup(authorize);
+        client.connect();
+        last().establish('1.2');
+        client.subscribe('private-users.7');
+        await vi.waitFor(() => expect(authorize).toHaveBeenCalledTimes(1));
+
+        client.unsubscribe('private-users.7');
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(authorize).toHaveBeenCalledTimes(1);
+    });
+
     it('reconnects at once when asked, as when an app comes back to the front', () => {
         const { client, last, sockets } = setup();
         client.connect();

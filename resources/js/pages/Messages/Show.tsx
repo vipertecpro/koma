@@ -1,22 +1,29 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Avatar, Button, ChatThread, Icon, buttonClass, useChannel, useConnectionState, useResume } from '@koma/ui';
+import { Avatar, Button, ChatThread, Icon, buttonClass, useChannel, useResume, useSubscribed } from '@koma/ui';
 import type { ChatMessage, ChatSeen } from '@koma/ui';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 
 import VerifiedBadge from '@/components/VerifiedBadge';
 import AppLayout from '@/layouts/AppLayout';
-import { UNREAD_CHANGED, quietly, send, timerLabel, tooFast } from '@/messages';
+import { UNREAD_CHANGED, inView, newClientId, send, timerLabel, tooFast } from '@/messages';
 import type { SharedProps } from '@/types';
 import type { ConversationView, MessageLimits } from '@/types/messages';
 
-type Load = 'newest' | 'older' | 'newer';
+/** For refreshes nobody asked for. Removed from the conversation meanwhile: back to the inbox. */
+const background = {
+    onHttpException: (response: { status: number }) => {
+        if (response.status === 404) router.visit('/messages');
+        return false;
+    },
+    onNetworkError: () => false,
+} as const;
 
 /**
  * One conversation. The page holds the messages it has loaded and adds to them: older pages above,
  * newer ones below. Newer ones arrive by cursor ("everything after the last one I have") when a
- * signal says so, when the live connection comes back, when the tab comes back, and every ten
- * seconds while there's no live connection at all.
+ * signal says so, when signals start arriving again, when the tab comes back, and every ten
+ * seconds while no signals can arrive at all.
  */
 export default function Show({ conversation, limits }: { conversation: ConversationView; limits: MessageLimits }) {
     const me = usePage<SharedProps>().props.auth.user;
@@ -26,48 +33,52 @@ export default function Show({ conversation, limits }: { conversation: Conversat
     const [seen, setSeen] = useState<ChatSeen[]>(conversation.seen);
     const [typing, setTyping] = useState<Record<number, number>>({});
     const [loadingOlder, setLoadingOlder] = useState(false);
-    const load = useRef<Load>('newest');
+    const [atFoot, setAtFoot] = useState(true);
+    const [notice, setNotice] = useState<string | null>(null);
+    const [, setTick] = useState(0);
     const anchor = useRef<number | null>(null);
     const end = useRef<HTMLDivElement>(null);
-    const state = useConnectionState();
     const newest = messages.length > 0 ? messages[messages.length - 1].id : 0;
     const newestRef = useRef(newest);
     newestRef.current = newest;
     const heldRef = useRef(messages);
     heldRef.current = messages;
+    const heldId = useRef(id);
 
-    // Fold each answer from the server into what the page already holds.
+    // Fold each answer from the server into what the page already holds. The answer says which
+    // window it carries, so two requests in flight at once can't be mistaken for each other.
     useEffect(() => {
-        const kind = load.current;
-        load.current = 'newest';
         setSeen(conversation.seen);
-        if (kind === 'newer' && conversation.more) {
+        if (conversation.window === 'after' && conversation.more) {
             // Too much was missed to catch up in one answer: start again from the newest page.
-            router.reload({ only: ['conversation'] });
+            router.reload({ only: ['conversation'], ...background });
             return;
         }
-        const held = heldRef.current;
+        const held = heldId.current === conversation.id ? heldRef.current : [];
+        heldId.current = conversation.id;
         const incoming = conversation.messages;
         const heldNewest = held.length > 0 ? held[held.length - 1].id : 0;
         const gap =
-            kind === 'newest' && conversation.next !== null && incoming.length > 0 && incoming[0].id > heldNewest;
+            conversation.window === 'newest' &&
+            conversation.next !== null &&
+            incoming.length > 0 &&
+            incoming[0].id > heldNewest;
         if (held.length === 0 || gap) {
             setMessages(incoming);
             setNext(conversation.next);
             return;
         }
-        if (kind === 'older') setNext(conversation.next);
+        if (conversation.window === 'before') setNext(conversation.next);
         const byId = new Map(held.map((message) => [message.id, message]));
         incoming.forEach((message) => byId.set(message.id, message));
         setMessages([...byId.values()].sort((a, b) => a.id - b.id));
     }, [conversation]);
 
     const catchUp = useCallback(() => {
-        load.current = 'newer';
-        router.reload({ only: ['conversation'], data: { after: newestRef.current }, preserveUrl: true, ...quietly });
+        router.reload({ only: ['conversation'], data: { after: newestRef.current }, preserveUrl: true, ...background });
     }, []);
 
-    useChannel(me ? `private-users.${me.id}` : null, {
+    const channel = useChannel(me ? `private-users.${me.id}` : null, {
         'message.sent': (data) => {
             if ((data as { conversation_id: number }).conversation_id === id) catchUp();
         },
@@ -85,24 +96,28 @@ export default function Show({ conversation, limits }: { conversation: Conversat
             setTyping((held) => ({ ...held, [signal.user_id]: Date.now() }));
         },
         'conversation.updated': (data) => {
-            if ((data as { conversation_id: number }).conversation_id === id) router.reload({ only: ['conversation'] });
+            if ((data as { conversation_id: number }).conversation_id === id) {
+                router.reload({ only: ['conversation'], ...background });
+            }
         },
         'conversation.removed': (data) => {
             if ((data as { conversation_id: number }).conversation_id === id) router.visit('/messages');
         },
     });
+    const live = useSubscribed(channel);
     useResume(catchUp);
 
-    // Back from no connection: fetch what was missed. No connection at all: ask every ten seconds.
-    const wasConnected = useRef(state === 'connected');
+    // Signals arriving again (or for the first time since the page loaded): fetch what came in
+    // between. No signals: ask every ten seconds while the tab is in view.
+    const wasLive = useRef(live);
     useEffect(() => {
-        if (state === 'connected' && !wasConnected.current) catchUp();
-        wasConnected.current = state === 'connected';
-        if (state === 'connected') return undefined;
-        const timer = window.setInterval(catchUp, 10_000);
+        if (live && !wasLive.current) catchUp();
+        wasLive.current = live;
+        if (live) return undefined;
+        const timer = window.setInterval(() => inView() && catchUp(), 10_000);
 
         return () => window.clearInterval(timer);
-    }, [state, catchUp]);
+    }, [live, catchUp]);
 
     // "Typing" lasts six seconds after the last signal.
     useEffect(() => {
@@ -115,24 +130,44 @@ export default function Show({ conversation, limits }: { conversation: Conversat
         return () => window.clearTimeout(timer);
     }, [typing]);
 
-    // Mark what's on screen as read while the tab is visible. Requests can be read too: the sender
-    // isn't told until the request is accepted.
-    const readUpTo = useRef(conversation.read_message_id);
+    // Whether the foot of the conversation is on screen: only then has the newest message been seen.
+    useEffect(() => {
+        const node = end.current;
+        if (!node || typeof IntersectionObserver === 'undefined') return undefined;
+        const observer = new IntersectionObserver(([entry]) => setAtFoot(entry.isIntersecting), {
+            rootMargin: '0px 0px 240px 0px',
+        });
+        observer.observe(node);
+
+        return () => observer.disconnect();
+    }, []);
+
+    // Mark the newest message read while the tab is visible and the reader is at the foot. The
+    // first look always says so, which also clears a count the page can't show (a message from
+    // someone since banned). Requests can be read too: the sender isn't told until it's accepted.
+    const readUpTo = useRef(0);
+    const [retry, setRetry] = useState(0);
     useEffect(() => {
         const mark = () => {
-            if (document.visibilityState !== 'visible' || newest <= readUpTo.current) return;
+            if (!inView() || !atFoot || newest <= readUpTo.current) return;
+            const before = readUpTo.current;
             readUpTo.current = newest;
             void send('POST', `/messages/${id}/read`, { message_id: newest })
-                .then(() => window.dispatchEvent(new Event(UNREAD_CHANGED)))
+                .then((response) => {
+                    if (!response.ok) throw new Error(`Not marked read (${response.status}).`);
+                    window.dispatchEvent(new Event(UNREAD_CHANGED));
+                })
                 .catch(() => {
-                    readUpTo.current = 0;
+                    // Offline, or asked to slow down: try again shortly.
+                    readUpTo.current = before;
+                    window.setTimeout(() => setRetry((count) => count + 1), 5000);
                 });
         };
         mark();
         document.addEventListener('visibilitychange', mark);
 
         return () => document.removeEventListener('visibilitychange', mark);
-    }, [newest, id]);
+    }, [newest, id, atFoot, retry]);
 
     // Stay at the foot as messages arrive; keep the reader's place when older ones load above.
     useLayoutEffect(() => {
@@ -147,7 +182,6 @@ export default function Show({ conversation, limits }: { conversation: Conversat
 
     const older = () => {
         if (!next) return;
-        load.current = 'older';
         anchor.current = document.documentElement.scrollHeight;
         router.reload({
             only: ['conversation'],
@@ -157,6 +191,17 @@ export default function Show({ conversation, limits }: { conversation: Conversat
             onFinish: () => setLoadingOlder(false),
         });
     };
+
+    // A message due to disappear goes when its time comes, not whenever something else redraws.
+    const soonest = Math.min(
+        ...messages.map((message) => (message.expires_at ? Date.parse(message.expires_at) : Infinity)),
+    );
+    useEffect(() => {
+        if (!Number.isFinite(soonest)) return undefined;
+        const timer = window.setTimeout(() => setTick((count) => count + 1), Math.max(0, soonest - Date.now()) + 50);
+
+        return () => window.clearTimeout(timer);
+    }, [soonest]);
 
     const now = Date.now();
     const shown = messages.filter((message) => !message.expires_at || Date.parse(message.expires_at) > now);
@@ -250,14 +295,30 @@ export default function Show({ conversation, limits }: { conversation: Conversat
                             <Button
                                 variant="primary"
                                 size="sm"
-                                onClick={() => router.post(`/messages/${id}/acceptance`, {}, { preserveScroll: true })}
+                                onClick={() =>
+                                    router.post(
+                                        `/messages/${id}/acceptance`,
+                                        {},
+                                        { preserveScroll: true, onHttpException: tooFast(setNotice) },
+                                    )
+                                }
                             >
                                 {group ? 'Join' : 'Accept'}
                             </Button>
-                            <Button size="sm" onClick={() => router.delete(`/messages/${id}/acceptance`)}>
+                            <Button
+                                size="sm"
+                                onClick={() =>
+                                    router.delete(`/messages/${id}/acceptance`, { onHttpException: tooFast(setNotice) })
+                                }
+                            >
                                 Decline
                             </Button>
                         </div>
+                        {notice ? (
+                            <p className="m-0 text-xs text-danger" role="alert">
+                                {notice}
+                            </p>
+                        ) : null}
                         <p className="m-0 text-xs text-subtle">
                             Declining is quiet: they aren't told. Replying accepts the request.
                         </p>
@@ -270,12 +331,19 @@ export default function Show({ conversation, limits }: { conversation: Conversat
     );
 }
 
-/** Enter sends, Shift+Enter starts a new line. "Typing" goes out at most every four seconds. */
+/**
+ * With a keyboard and mouse, Enter sends and Shift+Enter starts a new line. On a touch screen Enter
+ * is the only way to start a new line, so there it does that and the Send button sends. "Typing"
+ * goes out at most every four seconds.
+ */
 function Composer({ id, limits, block }: { id: number; limits: MessageLimits; block: string | null }) {
     const [body, setBody] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const lastTyping = useRef(0);
+    // The same id goes with every try of the same text, so a retry after a lost answer is stored once.
+    const clientId = useRef(newClientId());
+    const [enterSends] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches);
     const length = Array.from(body).length; // Code points, as the server counts them.
     const over = length > limits.body;
 
@@ -284,7 +352,7 @@ function Composer({ id, limits, block }: { id: number; limits: MessageLimits; bl
         if (busy || body.trim() === '' || over) return;
         router.post(
             `/messages/${id}/messages`,
-            { body },
+            { body, client_id: clientId.current },
             {
                 preserveScroll: true,
                 onStart: () => setBusy(true),
@@ -292,6 +360,7 @@ function Composer({ id, limits, block }: { id: number; limits: MessageLimits; bl
                 onSuccess: () => {
                     setBody('');
                     setError(null);
+                    clientId.current = newClientId();
                 },
                 onError: (bag) => setError((bag as Record<string, string>).body ?? 'That message could not be sent.'),
                 onHttpException: tooFast(setError),
@@ -300,7 +369,7 @@ function Composer({ id, limits, block }: { id: number; limits: MessageLimits; bl
     };
 
     const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+        if (enterSends && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
             submit();
         }
@@ -308,6 +377,7 @@ function Composer({ id, limits, block }: { id: number; limits: MessageLimits; bl
 
     const typed = (value: string) => {
         setBody(value);
+        clientId.current = newClientId();
         if (value.trim() !== '' && Date.now() - lastTyping.current > 4000) {
             lastTyping.current = Date.now();
             void send('POST', `/messages/${id}/typing`).catch(() => undefined);
@@ -336,6 +406,7 @@ function Composer({ id, limits, block }: { id: number; limits: MessageLimits; bl
                     dir="auto"
                     value={body}
                     placeholder="Message"
+                    enterKeyHint={enterSends ? 'send' : 'enter'}
                     onChange={(event) => typed(event.target.value)}
                     onKeyDown={keyDown}
                     aria-invalid={error || over ? true : undefined}

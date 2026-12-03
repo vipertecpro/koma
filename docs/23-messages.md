@@ -15,7 +15,7 @@ tests all go through those functions, so a rule is written once.
 |---|---|
 | Only a conversation's members may read or write it. Anyone else gets `404`, whether it exists or not. | A `403` would confirm that conversation 812 exists. |
 | Writing to someone who doesn't follow you starts a **request**. They see it under Requests and accept or decline. | Anyone can be written to, but nobody's inbox fills with strangers. |
-| Until they accept, you can send **three** messages, nothing you send shows as "Seen", and declining looks exactly like not answering. | Declining shouldn't start a conversation about declining. |
+| Until they accept, you can send **three** messages, nothing you send shows as "Seen", no timer can be set, and declining looks exactly like not answering. | Declining shouldn't start a conversation about declining. The test `a_request_waits_after_three_messages_and_declining_reads_the_same` compares the sender's whole page before and after. |
 | Someone who can't be messaged gets the same "You can't message that person." whatever the reason. | The reason could be no such handle, banned, suspended, not finished signing up or (after track B) blocked. One answer for all of them doesn't reveal which. |
 | A group holds up to **32** people. Followers of the person adding them join at once; anyone else is invited and must accept. | Being added to a group by a stranger is a request too. |
 | Admins rename the group, set its timer, add, remove and promote. Anyone can leave. A group always keeps an admin. | The last admin leaving promotes the member who joined first. Demoting the last admin is refused with "Make someone else an admin first." |
@@ -25,7 +25,8 @@ tests all go through those functions, so a rule is written once.
 
 ## Three tables
 
-The migration is `database/migrations/2026_12_13_090000_create_conversations.rs`.
+The migrations are `database/migrations/2026_12_13_090000_create_conversations.rs` and
+`2026_12_13_100000_add_request_count_and_client_id_to_messages.rs`, which the review added.
 
 ```text
 conversations         one row per conversation: kind, encrypted group name, timer, counts,
@@ -60,15 +61,33 @@ then on, not what was said before.
 
 **Events carry ids only.** A rename is stored as `{"type":"renamed"}` and a removal as
 `{"type":"removed","target":42}`. Descriptions are written when the page is drawn, so a person's
-new display name shows everywhere and no text is stored outside an encrypted body.
+new display name shows everywhere and no text is stored outside an encrypted body. Accepting a
+one-to-one request leaves `{"type":"accepted"}`, so the sender sees "Aki accepted the request" in
+the thread.
+
+**The request cap is a stored number.** `waiting_sent` on the sender's member row counts what they
+sent while the other person hadn't accepted. Counting live rows instead would let a disappearing
+timer, or the sweep, reset the cap. That's also why no timer can be set until the request is
+accepted: "You can set a timer once they accept your request."
 
 ## Races, settled by the database
 
 Every write that changes a conversation first takes its row lock (`SELECT … FOR UPDATE` in
 `lock()`), then checks membership again inside the transaction. Two admins removing each other,
-a message arriving as its sender is removed, or a double-tapped Send each resolve one way. A
-double tap does send twice, because two identical messages are a legitimate thing to send; the
-composer disables itself while a send is in flight.
+or a message arriving as its sender is removed, each resolve one way. Locks are always taken in
+the same order, so two writes can't wait on each other: the conversation first, then member rows.
+Marking read locks only the reader's own row. The sweep locks the conversations it touched in id
+order before recounting them.
+
+**Retrying a send is safe.** A phone that loses the answer to a send can't tell whether the message
+was stored. So the composer and the API send a `client_id` (up to 64 characters, a UUID on the
+website), and a unique index on `(conversation_id, user_id, client_id)` makes a repeat return the
+message already stored instead of storing it twice. The website makes a new id whenever the text
+changes, so two identical messages typed one after the other still both send. The test
+`the_request_cap_holds_through_timers_and_retries` sends the same id twice through the API.
+
+Starting a one-to-one conversation (creating it, accepting a declined request again and sending the
+first message) is one transaction, so a failure leaves nothing half made.
 
 Holding the lock while inserting has a second benefit: **within a conversation, message ids commit
 in order.** That makes "everything after message 9,120" a safe cursor. A message with a lower id
@@ -99,18 +118,30 @@ GET /api/v1/conversations/7?after=9120   (app)
 The answer has up to 100 newer messages, oldest first. When more are waiting, `more` is `true` and
 the client loads the newest page instead, rather than stitching hundreds together.
 
+Two reloads can overlap: a catch-up still in flight when the fan scrolls back for older messages,
+say. So each answer says what it is. A conversation's `window` is `newest`, `before` or `after`,
+and the inbox's `continues` says whether it carries on the pages already shown. The page folds the
+answer in by what it says, not by which request it thinks it sent.
+
 The same catch-up runs whenever the client may have missed something:
 
 - **The socket reconnects.** The client backs off with jitter (chapter 22). When its state
   returns to `connected`, the page catches up by cursor.
 - **The tab comes back** after more than three seconds away (`useResume`).
-- **There's no socket at all.** Realtime is off, the server is down, or a network blocks
-  WebSockets. The conversation page catches up every 10 seconds, the inbox reloads its first page
-  every 20, and the header badge asks the pulse every 30. Sending, reading and every setting work
-  with plain requests, so the website works without a live connection, only less instantly.
+- **There's no socket at all.** Realtime is off, the server is down, a network blocks
+  WebSockets, or the fan's channel couldn't be signed (`useSubscribed` in chapter 22). The
+  conversation page catches up every 10 seconds, the inbox reloads its first page every 20, and
+  the header badge asks the pulse every 30, each only while the tab is visible. Sending, reading
+  and every setting work with plain requests, so the website works without a live connection, only
+  less instantly.
 
 Background refreshes that fail stay quiet (`quietly` in `resources/js/messages.ts`). The page keeps
-what it shows and tries again on the next tick, rather than covering it with an error.
+what it shows and tries again on the next tick, rather than covering it with an error. One answer
+isn't quiet: a `404` means the fan is no longer in the conversation, so the page goes to the inbox.
+
+**Reading needs eyes.** The conversation page marks messages read only while the tab is visible and
+the foot of the thread is on screen. A fan scrolled back through history, or with the tab in the
+background, keeps their unread count. A mark that fails is tried again five seconds later.
 
 ### The pulse
 
@@ -141,6 +172,14 @@ The badge on every signed-in page sums the rows of a partial index
 (`WHERE unread_count > 0 AND status IN ('active','request')`), so a fan with a thousand quiet
 conversations reads only the few with something new. Requests count as one each, not per
 message.
+
+An invitation to a group stays one invitation until it's accepted. The group's chatter doesn't
+raise its count, move it up the requests list or signal the invited person; its preview stays "Kai
+started the group" (or "added you"). After accepting, the count covers what was said since the
+invitation.
+
+A banned fan's texts are hidden at read time, so they're left out of previews, unread counts and
+the recount after a read as well. Unbanning brings them back everywhere at once.
 
 ## Disappearing messages
 
@@ -187,9 +226,12 @@ scripts/db.sh koma:reencrypt-messages
 ```
 
 It walks messages and conversations in batches of 500, re-encrypts what's still under a previous
-key, and prints the count. When it reports 0, the old key can come out of `APP_PREVIOUS_KEYS`. A
-value no key can open (one written under a key that was already retired) shows as "This message
-can't be shown." instead of breaking the page.
+key, and prints the count. **Only when it reports 0 may the old key come out of
+`APP_PREVIOUS_KEYS`.** A message body no key can open shows as "This message can't be shown."
+instead of breaking the page. A *group name* no key can open is worse today: the conversation's
+routes load it through the model, which can't decrypt it, so that group's pages and its Desk page
+answer `500`, and the re-encrypt command stops at it. Retiring a key early is an operator mistake,
+but the code should survive it; this is open (review finding S8, below).
 
 ## The Desk: who talked, never what (A13)
 
@@ -201,11 +243,14 @@ joined and left. **There are no bodies on either page.**
 - Both pages need `conversations.view` (owner, admin, moderator). Support staff get `403`; fans
   get `404` like the rest of The Desk. Opening a conversation writes `conversation.viewed` to the
   audit log, inside the same transaction as the read.
+- The list is audited too, because who-talked-to-whom is the private part. Searching by a handle
+  writes `conversations.searched` with that fan as its subject; paging the unfiltered list writes
+  `conversations.listed`.
 - A reported message's text is shown one at a time, to staff who also hold
   `messages.read_reported`. It's fetched with `POST` (and the moderation throttle), never stored in
   the page props, the session or the browser's history. Each reveal writes
   `message.read_reported` to the audit log before the text is returned. A message that isn't
-  reported, isn't in that conversation, or is an event answers `404`.
+  reported, isn't in that conversation, is an event, or has already disappeared answers `404`.
 
 **Reports are track B's.** This track defines the interface they plug into: a view
 `reported_messages(message_id, first_reported_at, reports_count)`. The migration creates it empty
@@ -222,11 +267,11 @@ to non-members.
 |---|---|
 | `GET /conversations?folder=inbox\|requests&before=` | A page of the inbox or requests: cards with title, people, last message preview, unread count; `next` cursor; `unread` totals; `read_receipts` |
 | `GET /conversations/pulse` | `version` and `unread` totals (see "The pulse") |
-| `POST /conversations` | Starts a direct conversation (`to`, `body`) or a group (`name`, `handles[]`); returns the conversation |
+| `POST /conversations` | Starts a direct conversation (`to`, `body`, optional `client_id`) or a group (`name`, `handles[]`); returns the conversation |
 | `GET /conversations/{id}?before=` | The conversation: members, `people`, timer, `send_block`, a page of messages, `next`, `seen`, `read_message_id` |
 | `GET /conversations/{id}?after=` | The same, carrying only messages after the cursor; `more` when there are over 100 |
 | `PUT /conversations/{id}` | Renames (`name`) or sets the timer (`disappearing`: `off`, `day`, `week`); returns the conversation |
-| `POST /conversations/{id}/messages` | Sends `body`; returns the new message's `id` |
+| `POST /conversations/{id}/messages` | Sends `body`, with an optional `client_id`; returns the message's `id`. A repeat with the same `client_id` returns the first one's |
 | `POST /conversations/{id}/read` | Marks read up to `message_id`; returns the conversation's remaining `unread` |
 | `POST /conversations/{id}/typing` | `204`; tells the others for a few seconds |
 | `POST /conversations/{id}/acceptance` | Accepts a request or invitation; returns the conversation |
@@ -237,8 +282,8 @@ to non-members.
 | `GET /contacts` | People you follow who can be messaged, and the composer's `limits` |
 | `PUT /me/read-receipts` | Turns receipts on or off (`on`); returns `read_receipts` |
 
-Fields are only ever added within v1 (`people` and `more` arrived with the catch-up), so an older
-app keeps working. A native app with no socket polls the pulse while it's in the foreground, and
+Fields are only ever added within v1 (`people` and `more` arrived with the catch-up, `window`,
+`continues` and `client_id` with the review), so an older app keeps working. A native app with no socket polls the pulse while it's in the foreground, and
 asks it again on resume. When the version changes, it reloads the list or catches the open
 conversation up by cursor.
 
@@ -254,11 +299,12 @@ API buckets count per fan.
 | `conversation_changes` (accept, decline, settings, members, receipts) | 30 a minute, 500 a day |
 | `message_reads` | 120 a minute |
 | `typing` | 30 a minute |
-| New requests, per sender (in the action, counting people) | 10 an hour, 30 a day |
+| New requests, per sender (in the action, counting people) | 10 an hour, 30 a day, spent atomically |
 
-A `429` carries `Retry-After`. The website turns it into a sentence by the form ("Try again in 20
-seconds") instead of an error dialog (`tooFast` in `resources/js/messages.ts`). The app waits and
-retries.
+A `429` carries `Retry-After`. The website turns it into a sentence by the form or button that
+was refused ("Try again in 20 seconds") instead of an error dialog (`tooFast` in
+`resources/js/messages.ts`): the composer, accepting and declining, and every control on the
+settings page. The app waits and retries, with the same `client_id` for a send.
 
 ## Edge cases and fallbacks
 
@@ -275,6 +321,12 @@ The rulebook's section 3, answered for messages. Obvious answers are left out.
 | Very long text, CJK, emoji, right to left | Capped at 2,000 code points on the server; the composer counts the same way. Balloons and previews use `dir="auto"`. The demo data includes Japanese, Arabic and emoji lines. |
 | Time zones | Stored as UTC `timestamptz`; shown in the reader's own zone by the browser. |
 | The live connection is down | See "Live, and without a live connection". Nothing is lost, only delayed. |
+| The answer to a send is lost | The client sends again with the same `client_id` and gets the stored message back. |
+| A request is declined | The sender's page, list and counts stay exactly as before. They can't set a timer, and their three messages stay three even if they disappear. |
+| Someone accepts a request | The sender sees "… accepted the request" in the thread, and receipts and timers become available. |
+| Invited to a busy group | One invitation with one unread, until accepted. |
+| Scrolled up, or the tab hidden | Nothing is marked read until the foot of the thread is on screen in a visible tab. |
+| An invalid body to a conversation you aren't in | `422`, because the form is checked before membership; a missing conversation answers `404`. Ids are sequential, so this tells nobody more than counting would. Kept, and listed as open. |
 | Reduced motion | Balloon, burst and inbox entrances and the typing dots are animations. All stop under `prefers-reduced-motion` and under Koma's own reduced-motion setting, through the global block in `components.css`. |
 | Screen readers and keyboards | The thread is a `role="log"`, so new messages are announced. Typing is a `role="status"`. Unread counts have text ("Unread: 3"). Enter sends; Shift+Enter starts a new line; IME composition never sends early. |
 | Pending owner decision: encryption at rest | Applied by default (on). See "Encryption at rest". |
@@ -311,15 +363,28 @@ in `benchmarks/results/`.
 
 | Scenario | Request | req/s | p95 ms | Budget |
 |---|---|--:|--:|---|
-| `messages_inbox` | `GET /messages` | 8,988 | 7.1 | p95 ≤ 40 ms, ≥ 1,500 req/s |
-| `conversation` | `GET /messages/{demo's longest}` | 6,039 | 10.8 | p95 ≤ 50 ms, ≥ 1,000 req/s |
-| `messages_pulse` | `GET /messages/pulse` | 15,885 | 4.3 | p95 ≤ 25 ms, ≥ 3,000 req/s |
-| `channel_auth` | `POST /broadcasting/auth` | 22,509 | 2.8 | p95 ≤ 60 ms, ≥ 1,000 req/s |
+| `messages_inbox` | `GET /messages` | 8,504 | 7.3 | p95 ≤ 40 ms, ≥ 1,500 req/s |
+| `conversation` | `GET /messages/{demo's longest}` | 5,340 | 13.4 | p95 ≤ 50 ms, ≥ 1,000 req/s |
+| `messages_pulse` | `GET /messages/pulse` | 14,706 | 5.0 | p95 ≤ 25 ms, ≥ 3,000 req/s |
+| `channel_auth` | `POST /broadcasting/auth` | 21,694 | 2.9 | p95 ≤ 60 ms, ≥ 1,000 req/s |
 
 Release build, 50 connections, median of three 10-second runs, on an Apple M5 that was busy
-with other work (load average 41). The conversation page decrypts 30 messages per request, and
+with other work (load average 15), measured again after the review's fixes
+(`benchmarks/results/2026-12-03-…-2/`; the first run is kept beside it). The conversation page decrypts 30 messages per request, and
 that's most of the difference between it and the inbox.
 
 Signed-in pages carry the cost of a session lookup and the shared props on every request, which is
 why their budgets sit above the anonymous pages'. The pulse is the request a page without a live
 connection repeats, so its budget is the tightest of the three.
+
+## Review findings left open
+
+The first review (Fable) found five things that should change before release and many smaller
+ones. All were fixed except these:
+
+| Finding | Why it's open |
+|---|---|
+| S6: an invalid body answers `422` to a non-member of an existing conversation, `404` for a missing one | Ids are sequential, so it reveals nothing counting wouldn't. Checking membership first means validating by hand in every write handler. |
+| S8: a group name no key opens answers `500` (above) | Needs the conversation model to load the name as raw text and decrypt leniently, and the re-encrypt command to skip and count. Only reachable by retiring a key before the command reports 0. |
+| S12: a socket stays subscribed after a ban or sign-out until it closes | Reverb can't revoke a subscription. Signals carry ids only (chapter 22). |
+| A seeded random pair can have both members active without a follow | That's a request that was accepted, which is legitimate data. |

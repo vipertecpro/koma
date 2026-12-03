@@ -1,11 +1,11 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Avatar, Button, EmptyState, Icon, buttonClass, useChannel, useConnectionState, useResume } from '@koma/ui';
-import { useEffect, useRef, useState } from 'react';
+import { Avatar, Button, EmptyState, Icon, buttonClass, useChannel, useResume, useSubscribed } from '@koma/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { timeAgo } from '@/components/Post';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import AppLayout from '@/layouts/AppLayout';
-import { quietly } from '@/messages';
+import { inView, quietly } from '@/messages';
 import type { SharedProps } from '@/types';
 import type { ConversationCard, ConversationList } from '@/types/messages';
 
@@ -19,7 +19,8 @@ const SIGNALS = [
 
 /**
  * The inbox, or the requests folder: conversations with the newest activity first. Signals and the
- * tab coming back reload the first page; with no live connection it reloads every 20 seconds.
+ * tab coming back reload the first page, which goes on top of any older pages already loaded;
+ * while no signals can arrive it reloads every 20 seconds the tab is in view.
  */
 export default function Index({ list }: { list: ConversationList }) {
     const me = usePage<SharedProps>().props.auth.user;
@@ -27,36 +28,55 @@ export default function Index({ list }: { list: ConversationList }) {
     const [rows, setRows] = useState<ConversationCard[]>(list.conversations);
     const [next, setNext] = useState<number | null>(list.next);
     const [loading, setLoading] = useState(false);
-    const appending = useRef(false);
-    const state = useConnectionState();
+    // Whether older pages have been added below the first, and for which folder.
+    const extended = useRef(false);
+    const folder = useRef(list.folder);
 
-    // A reload of the first page replaces the rows; a page of older ones is added below.
+    // The answer says whether it continues the list. A page of older conversations goes below; a
+    // fresh first page goes on top, keeping older pages already loaded so a signal doesn't throw
+    // away what the fan scrolled to.
     useEffect(() => {
-        if (appending.current) {
-            appending.current = false;
+        if (folder.current !== list.folder) {
+            folder.current = list.folder;
+            extended.current = false;
+        }
+        if (list.continues) {
+            extended.current = true;
             setRows((shown) => [
                 ...shown,
                 ...list.conversations.filter((row) => !shown.some((had) => had.id === row.id)),
             ]);
-        } else {
-            setRows(list.conversations);
+            setNext(list.next);
+            return;
         }
-        setNext(list.next);
+        if (!extended.current) {
+            setRows(list.conversations);
+            setNext(list.next);
+            return;
+        }
+        const fresh = new Set(list.conversations.map((row) => row.id));
+        setRows((shown) => [...list.conversations, ...shown.filter((row) => !fresh.has(row.id))]);
     }, [list]);
 
-    const refresh = () => router.reload({ only: ['list'], ...quietly });
-    useChannel(me ? `private-users.${me.id}` : null, Object.fromEntries(SIGNALS.map((name) => [name, refresh])));
+    const refresh = useCallback(() => router.reload({ only: ['list'], ...quietly }), []);
+    const channel = useChannel(
+        me ? `private-users.${me.id}` : null,
+        Object.fromEntries(SIGNALS.map((name) => [name, refresh])),
+    );
+    const live = useSubscribed(channel);
     useResume(refresh);
+    const wasLive = useRef(live);
     useEffect(() => {
-        if (state === 'connected') return undefined;
-        const timer = window.setInterval(refresh, 20_000);
+        if (live && !wasLive.current) refresh();
+        wasLive.current = live;
+        if (live) return undefined;
+        const timer = window.setInterval(() => inView() && refresh(), 20_000);
 
         return () => window.clearInterval(timer);
-    }, [state]);
+    }, [live, refresh]);
 
     const older = () => {
         if (!next) return;
-        appending.current = true;
         router.reload({
             only: ['list'],
             data: { before: next },
@@ -171,7 +191,9 @@ function Row({ row }: { row: ConversationCard }) {
             )}
             <span className="grid min-w-0 gap-0.5">
                 <span className="k-inbox__title flex items-center gap-1">
-                    <span className="truncate">{row.title}</span>
+                    <span className="truncate" dir="auto">
+                        {row.title}
+                    </span>
                     {row.kind === 'direct' && first?.verified ? <VerifiedBadge size={13} /> : null}
                     {row.kind === 'group' ? (
                         <span className="shrink-0 text-xs font-normal text-subtle">· {row.members_count}</span>

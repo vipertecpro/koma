@@ -1,8 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Icon, buttonClass, useChannel, useConnectionState, useResume } from '@koma/ui';
+import { Icon, buttonClass, useChannel, useResume, useSubscribed } from '@koma/ui';
 import { useCallback, useEffect, useState } from 'react';
 
-import { UNREAD_CHANGED, pulse } from '@/messages';
+import { UNREAD_CHANGED, inView, pulse } from '@/messages';
 import type { SharedProps } from '@/types';
 import type { Unread } from '@/types/messages';
 
@@ -10,15 +10,14 @@ const SIGNALS = ['message.sent', 'conversation.added', 'conversation.updated', '
 
 /**
  * Track D: the header's way to messages, with what's unread. Every page load brings the numbers;
- * between loads, a signal or the tab coming back asks the pulse again. With no live connection
- * the badge asks every 30 seconds instead, so it's never wrong for long.
+ * between loads, a signal or the tab coming back asks the pulse again. While no signals can
+ * arrive the badge asks every 30 seconds the tab is in view, so it's never wrong for long.
  */
 export default function MessagesLink() {
     const { auth, messages_unread } = usePage<SharedProps>().props;
     const url = usePage().url;
     const me = auth.user;
     const [unread, setUnread] = useState<Unread | null>(messages_unread ?? null);
-    const state = useConnectionState();
 
     useEffect(() => setUnread(messages_unread ?? null), [messages_unread]);
 
@@ -26,13 +25,14 @@ export default function MessagesLink() {
         void pulse().then((answer) => answer && setUnread(answer.unread));
     }, []);
 
-    useChannel(me ? `private-users.${me.id}` : null, {
+    const channel = useChannel(me ? `private-users.${me.id}` : null, {
         ...Object.fromEntries(SIGNALS.map((name) => [name, refresh])),
         'conversation.read': (data) => {
             const totals = (data as { unread?: Unread }).unread;
             if (totals) setUnread(totals);
         },
     });
+    const live = useSubscribed(channel);
     useResume(refresh);
     useEffect(() => {
         window.addEventListener(UNREAD_CHANGED, refresh);
@@ -41,11 +41,11 @@ export default function MessagesLink() {
     }, [refresh]);
 
     useEffect(() => {
-        if (state === 'connected') return undefined;
-        const timer = window.setInterval(refresh, 30_000);
+        if (live) return undefined;
+        const timer = window.setInterval(() => inView() && refresh(), 30_000);
 
         return () => window.clearInterval(timer);
-    }, [state, refresh]);
+    }, [live, refresh]);
 
     const total = (unread?.inbox ?? 0) + (unread?.requests ?? 0);
     const current = url === '/messages' || url.startsWith('/messages/') || url.startsWith('/messages?');

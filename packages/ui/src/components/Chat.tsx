@@ -126,6 +126,7 @@ export function ChatThread({
                                 data-shout={shout || undefined}
                                 data-whisper={message.expires_at ? true : undefined}
                                 title={new Date(message.at).toLocaleString()}
+                                dir="auto"
                             >
                                 {shout ? <span className="k-balloon__burst">{message.text}</span> : message.text}
                                 {message.expires_at ? (

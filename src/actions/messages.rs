@@ -12,6 +12,7 @@
 //! See docs/23-messages.md.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use laravel::crypt;
 use laravel::db;
@@ -46,6 +47,9 @@ pub struct MessageForm {
     /// `send` checks the 2,000 after cleaning.
     #[validate(required, max_length(4000))]
     pub body: String,
+    /// Any id the client picks for this message, so a retry after a lost answer is stored once.
+    #[validate(max_length(64))]
+    pub client_id: Option<String>,
 }
 
 /// A new conversation: a person's handle and a first message, or a group's name and members.
@@ -59,7 +63,11 @@ pub struct NewConversation {
     #[validate(max_length(200))]
     pub name: Option<String>,
     #[serde(default)]
+    #[validate(bail, max_items(32), each(max_length(40)))]
     pub handles: Vec<String>,
+    /// See `MessageForm::client_id`; for the first message of a one-to-one conversation.
+    #[validate(max_length(64))]
+    pub client_id: Option<String>,
 }
 
 #[laravel::input]
@@ -76,6 +84,7 @@ pub struct SettingsForm {
 #[validate(authenticated)]
 pub struct MembersForm {
     #[serde(default)]
+    #[validate(bail, max_items(32), each(max_length(40)))]
     pub handles: Vec<String>,
 }
 
@@ -171,6 +180,9 @@ pub struct ConversationList {
     pub folder: &'static str,
     pub conversations: Vec<ConversationCard>,
     pub next: Option<i64>,
+    /// Whether this page continues an earlier one (it was asked for with `before`), so the page
+    /// adds it below what it shows rather than starting again.
+    pub continues: bool,
     pub unread: Unread,
     pub read_receipts: bool,
 }
@@ -232,6 +244,10 @@ pub struct ConversationView {
     /// With `after`: more newer messages wait than one answer carries, so load the newest page
     /// instead.
     pub more: bool,
+    /// Which messages this answer carries: the `newest` page, the page `before` a message, or
+    /// those `after` one. A page with several requests in flight folds each in by this, not by
+    /// the order the answers happen to arrive in.
+    pub window: &'static str,
     pub seen: Vec<Seen>,
     pub read_message_id: i64,
 }
@@ -309,23 +325,18 @@ async fn spend_requests(sender: i64, n: u32, field: &'static str) -> laravel::Re
         (format!("message-requests:hour:{sender}"), Limit::per_hour(10)),
         (format!("message-requests:day:{sender}"), Limit::per_day(30)),
     ];
-    for (key, limit) in &limits {
-        let room = match rate_limit::check(key, *limit).await? {
-            Ok(quota) => quota.remaining(),
-            Err(_) => 0,
-        };
-        if room < n {
-            return Err(InvalidInput::new()
-                .with(
-                    field,
-                    "You've sent a lot of message requests. Try again later, or ask them to follow you first.",
-                )
-                .into());
-        }
-    }
+    // `attempt` checks and counts in one step, so requests sent in parallel can't all slip
+    // under the limit.
     for (key, limit) in &limits {
         for _ in 0..n {
-            rate_limit::hit(key, *limit).await?;
+            if rate_limit::attempt(key, *limit).await?.is_err() {
+                return Err(InvalidInput::new()
+                    .with(
+                        field,
+                        "You've sent a lot of message requests. Try again later, or ask them to follow you first.",
+                    )
+                    .into());
+            }
         }
     }
 
@@ -358,6 +369,30 @@ async fn lock(conversation_id: i64) -> laravel::Result<()> {
         .await?;
 
     Ok(())
+}
+
+/// Signals go out once the transaction commits. If one can't be queued then, the change is still
+/// saved, so the fan mustn't see an error and send it again: log it and answer as though it went.
+fn saved<T>(result: laravel::Result<T>, fallback: impl FnOnce() -> T) -> laravel::Result<T> {
+    match result {
+        Err(error) if error.is::<db::AfterCommitError>() => {
+            tracing::warn!("A messages signal wasn't sent: {error}");
+            Ok(fallback())
+        }
+        other => other,
+    }
+}
+
+/// Whether someone other than `sender` in this conversation hasn't accepted it: a request that's
+/// waiting, or one that was declined, which reads exactly the same.
+async fn waiting_on(conversation_id: i64, sender: i64) -> laravel::Result<bool> {
+    Ok(db::query!(
+        "SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = {conversation_id} \
+             AND user_id <> {sender} AND status <> 'active')"
+    )
+    .scalar::<bool>()
+    .await?
+    .unwrap_or(false))
 }
 
 /// Members who hear about a conversation: accepted, and with `requests`, those yet to answer.
@@ -397,7 +432,7 @@ fn clean_name(raw: &str) -> laravel::Result<String> {
 
 /// Starts a conversation with one person, or continues the one you already have, and sends the
 /// first message. Returns the conversation's id.
-pub async fn start_direct(sender: &User, to: &str, body: &str) -> laravel::Result<i64> {
+pub async fn start_direct(sender: &User, to: &str, body: &str, client_id: Option<&str>) -> laravel::Result<i64> {
     let body = clean_body(body, "body")?;
     let found = reachable(&[to.to_owned()], sender.id).await?;
     let Some(&recipient) = found.values().next() else {
@@ -408,17 +443,23 @@ pub async fn start_direct(sender: &User, to: &str, body: &str) -> laravel::Resul
     let existing = db::query!("SELECT id FROM conversations WHERE direct_key = {key}")
         .scalar::<i64>()
         .await?;
+    let followed = match existing {
+        Some(_) => true,
+        None => follows(recipient, sender.id).await?,
+    };
+    if !followed {
+        spend_requests(sender.id, 1, "to").await?;
+    }
+    let sender_id = sender.id;
+    let status = if followed { "active" } else { "request" };
+    let started = AtomicI64::new(0);
 
-    let conversation_id = match existing {
-        Some(id) => id,
-        None => {
-            let accepted = follows(recipient, sender.id).await?;
-            if !accepted {
-                spend_requests(sender.id, 1, "to").await?;
-            }
-            let sender_id = sender.id;
-            let status = if accepted { "active" } else { "request" };
-            let created = db::transaction(async |_| {
+    // One transaction from the conversation to its first message, so a failure between them can't
+    // leave an empty request behind. The helpers' own transactions become savepoints inside it.
+    let result = db::transaction(async |_| {
+        let conversation_id = match existing {
+            Some(id) => id,
+            None => {
                 let id = db::query!(
                     "INSERT INTO conversations (kind, direct_key, created_by, members_count, created_at, updated_at) \
                      VALUES ('direct', {key}, {sender_id}, 2, now(), now()) \
@@ -426,44 +467,43 @@ pub async fn start_direct(sender: &User, to: &str, body: &str) -> laravel::Resul
                 )
                 .scalar::<i64>()
                 .await?;
-                let Some(id) = id else {
-                    return Ok(None);
-                };
-                db::query!(
-                    "INSERT INTO conversation_members (conversation_id, user_id, role, status, accepted_at) \
-                     VALUES ({id}, {sender_id}, 'member', 'active', now()), \
-                            ({id}, {recipient}, 'member', {status}, CASE WHEN {status} = 'active' THEN now() END)"
-                )
-                .insert()
-                .await?;
-
-                Ok(Some(id))
-            })
-            .await?;
-
-            match created {
-                Some(id) => id,
-                // Both people started the conversation at the same moment; use the one that won.
-                None => db::query!("SELECT id FROM conversations WHERE direct_key = {key}")
-                    .scalar::<i64>()
-                    .await?
-                    .ok_or_else(|| laravel::abort(409))?,
+                match id {
+                    Some(id) => {
+                        db::query!(
+                            "INSERT INTO conversation_members (conversation_id, user_id, role, status, accepted_at) \
+                             VALUES ({id}, {sender_id}, 'member', 'active', now()), \
+                                    ({id}, {recipient}, 'member', {status}, CASE WHEN {status} = 'active' THEN now() END)"
+                        )
+                        .insert()
+                        .await?;
+                        id
+                    }
+                    // Both people started the conversation at the same moment; use the one that won.
+                    None => db::query!("SELECT id FROM conversations WHERE direct_key = {key}")
+                        .scalar::<i64>()
+                        .await?
+                        .ok_or_else(|| laravel::abort(409))?,
+                }
             }
+        };
+
+        let conversation = Conversation::find(conversation_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        // Writing back to someone who requested you, even after declining, accepts.
+        if let Some(member) = member(conversation_id, sender_id).await?
+            && (member.is_request() || member.status == "declined")
+        {
+            accept(&conversation, sender).await?;
         }
-    };
+        send_clean(&conversation, sender, body.clone(), client_id).await?;
+        started.store(conversation_id, Ordering::Relaxed);
 
-    let conversation = Conversation::find(conversation_id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    // Writing back to someone who requested you, even after declining, accepts.
-    if let Some(member) = member(conversation_id, sender.id).await?
-        && (member.is_request() || member.status == "declined")
-    {
-        accept(&conversation, sender).await?;
-    }
-    send_clean(&conversation, sender, body).await?;
+        Ok(conversation_id)
+    })
+    .await;
 
-    Ok(conversation_id)
+    saved(result, || started.load(Ordering::Relaxed))
 }
 
 /// Starts a group with `creator` as its admin. People who follow the creator join straight away;
@@ -478,7 +518,8 @@ pub async fn create_group(creator: &User, name: &str, handles: &[String]) -> lar
     let encrypted = crypt::encrypt_string(&name)?;
     let count = people.len() as i64 + 1;
 
-    db::transaction(async |_| {
+    let made = AtomicI64::new(0);
+    let result = db::transaction(async |_| {
         let id = db::query!(
             "INSERT INTO conversations (kind, name, created_by, members_count, created_at, updated_at) \
              VALUES ('group', {encrypted}, {creator_id}, {count}, now(), now()) RETURNING id"
@@ -505,9 +546,13 @@ pub async fn create_group(creator: &User, name: &str, handles: &[String]) -> lar
             .dispatch()
             .await?;
 
+        made.store(id, Ordering::Relaxed);
+
         Ok(id)
     })
-    .await
+    .await;
+
+    saved(result, || made.load(Ordering::Relaxed))
 }
 
 fn all_of(a: &[i64], b: &[i64]) -> Vec<i64> {
@@ -612,7 +657,7 @@ async fn post_event(conversation_id: i64, actor: i64, event: Value) -> laravel::
     .await?;
     db::query!(
         "UPDATE conversation_members SET activity_id = {id} \
-         WHERE conversation_id = {conversation_id} AND status IN ('active', 'request')"
+         WHERE conversation_id = {conversation_id} AND status = 'active'"
     )
     .update()
     .await?;
@@ -621,22 +666,37 @@ async fn post_event(conversation_id: i64, actor: i64, event: Value) -> laravel::
 }
 
 /// Sends a message as `sender`, who must be a member. Answering a request accepts it.
-pub async fn send(conversation: &Conversation, sender: &User, body: &str) -> laravel::Result<i64> {
+pub async fn send(
+    conversation: &Conversation,
+    sender: &User,
+    body: &str,
+    client_id: Option<&str>,
+) -> laravel::Result<i64> {
     let body = clean_body(body, "body")?;
     let member = open(conversation, sender).await?;
     if member.is_request() {
         accept(conversation, sender).await?;
     }
 
-    send_clean(conversation, sender, body).await
+    send_clean(conversation, sender, body, client_id).await
 }
 
-async fn send_clean(conversation: &Conversation, sender: &User, body: String) -> laravel::Result<i64> {
-    let (id, sender_id) = (conversation.id, sender.id);
+async fn send_clean(
+    conversation: &Conversation,
+    sender: &User,
+    body: String,
+    client_id: Option<&str>,
+) -> laravel::Result<i64> {
+    let (id, sender_id, group) = (conversation.id, sender.id, conversation.is_group());
     let encrypted = crypt::encrypt_string(&body)?;
     let receipts = read_receipts(sender_id).await?;
+    let client_id = client_id
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    let sent = AtomicI64::new(0);
 
-    db::transaction(async |_| {
+    let result = db::transaction(async |_| {
         lock(id).await?;
         let Some(me) = member(id, sender_id).await? else {
             return Err(laravel::abort(404));
@@ -644,14 +704,28 @@ async fn send_clean(conversation: &Conversation, sender: &User, body: String) ->
         if !me.is_active() {
             return Err(laravel::abort(404));
         }
-        if let Some(reason) = send_block(id, conversation.is_group(), sender_id).await? {
+        // A retry of a send whose answer was lost: the message is already here.
+        if let Some(client_id) = &client_id
+            && let Some(existing) = db::query!(
+                "SELECT id FROM messages WHERE conversation_id = {id} AND user_id = {sender_id} \
+                 AND client_id = {client_id}"
+            )
+            .scalar::<i64>()
+            .await?
+        {
+            sent.store(existing, Ordering::Relaxed);
+            return Ok(existing);
+        }
+        if let Some(reason) = send_block(id, group, sender_id).await? {
             return Err(InvalidInput::new().with("body", reason).into());
         }
+        let waiting = !group && waiting_on(id, sender_id).await?;
         // track B: block filter goes here (a direct conversation with someone who blocked you)
 
         let message_id = db::query!(
-            "INSERT INTO messages (conversation_id, user_id, kind, body, expires_at, created_at) \
-             SELECT {id}, {sender_id}, 'text', {encrypted}, now() + make_interval(secs => disappear_after), now() \
+            "INSERT INTO messages (conversation_id, user_id, kind, body, expires_at, created_at, client_id) \
+             SELECT {id}, {sender_id}, 'text', {encrypted}, now() + make_interval(secs => disappear_after), now(), \
+                    {client_id} \
              FROM conversations WHERE id = {id} RETURNING id"
         )
         .scalar::<i64>()
@@ -663,18 +737,22 @@ async fn send_clean(conversation: &Conversation, sender: &User, body: String) ->
         )
         .update()
         .await?;
+        // Someone invited to a group hasn't agreed to hear from it: their invitation keeps its one
+        // unread and its place, however much the group says. A one-to-one request moves and counts,
+        // and the cap keeps that to three.
         db::query!(
             "UPDATE conversation_members SET activity_id = {message_id}, \
                  unread_count = unread_count + CASE WHEN user_id = {sender_id} THEN 0 ELSE 1 END, \
                  read_message_id = CASE WHEN user_id = {sender_id} THEN {message_id} ELSE read_message_id END, \
                  seen_message_id = CASE WHEN user_id = {sender_id} AND {receipts} THEN {message_id} \
-                                   ELSE seen_message_id END \
-             WHERE conversation_id = {id} AND status IN ('active', 'request')"
+                                   ELSE seen_message_id END, \
+                 waiting_sent = waiting_sent + CASE WHEN user_id = {sender_id} AND {waiting} THEN 1 ELSE 0 END \
+             WHERE conversation_id = {id} AND (status = 'active' OR (status = 'request' AND NOT {group}))"
         )
         .update()
         .await?;
 
-        let recipients = audience(id, sender_id, true).await?;
+        let recipients = audience(id, sender_id, !group).await?;
         // track A: notification goes here (a new message, or a new request)
         Signal::new(
             "message.sent",
@@ -683,31 +761,25 @@ async fn send_clean(conversation: &Conversation, sender: &User, body: String) ->
         )
         .dispatch()
         .await?;
+        sent.store(message_id, Ordering::Relaxed);
 
         Ok(message_id)
     })
-    .await
+    .await;
+
+    saved(result, || sent.load(Ordering::Relaxed))
 }
 
 /// Why `sender` can't write here right now: a direct conversation whose other person hasn't
-/// accepted, once three messages are waiting. Declining reads exactly like not answering yet.
+/// accepted, once three messages are waiting. Declining reads exactly like not answering yet. The
+/// count is kept on the sender's row, so messages that disappeared still count.
 async fn send_block(conversation_id: i64, group: bool, sender: i64) -> laravel::Result<Option<&'static str>> {
-    if group {
-        return Ok(None);
-    }
-    let waiting = db::query!(
-        "SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = {conversation_id} \
-             AND user_id <> {sender} AND status <> 'active')"
-    )
-    .scalar::<bool>()
-    .await?
-    .unwrap_or(false);
-    if !waiting {
+    if group || !waiting_on(conversation_id, sender).await? {
         return Ok(None);
     }
     let sent = db::query!(
-        "SELECT count(*) FROM messages WHERE conversation_id = {conversation_id} AND user_id = {sender} \
-         AND kind = 'text'"
+        "SELECT waiting_sent::bigint FROM conversation_members \
+         WHERE conversation_id = {conversation_id} AND user_id = {sender}"
     )
     .scalar::<i64>()
     .await?
@@ -738,31 +810,52 @@ pub async fn set_read_receipts(fan: &User, on: bool) -> laravel::Result<()> {
 pub async fn read(conversation: &Conversation, reader: &User, message_id: i64) -> laravel::Result<i32> {
     let me = open(conversation, reader).await?;
     let (id, reader_id) = (conversation.id, reader.id);
-    let upto = message_id.min(conversation.last_message_id.unwrap_or(0));
-    if upto <= me.read_message_id {
-        return Ok(me.unread_count);
-    }
     let receipts = me.is_active() && read_receipts(reader_id).await?;
-    let from = me.visible_from;
+    let left = AtomicI64::new(i64::from(me.unread_count));
 
-    db::transaction(async |_| {
+    let result = db::transaction(async |_| {
+        // The reader's row first: a send committing right now either finishes before the count
+        // below or waits for this write, so its +1 is never overwritten with a stale 0.
+        let Some(now) = db::query!(
+            "SELECT user_id, role, status, visible_from, read_message_id, seen_message_id, unread_count \
+             FROM conversation_members WHERE conversation_id = {id} AND user_id = {reader_id} FOR UPDATE"
+        )
+        .select_as::<Member>()
+        .await?
+        .into_iter()
+        .next() else {
+            return Err(laravel::abort(404));
+        };
+        // Never past the newest message, read now rather than from the page's copy, which the
+        // sweep may have moved since.
+        let newest = db::query!("SELECT coalesce(last_message_id, 0) FROM conversations WHERE id = {id}")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+        let upto = message_id.min(newest).max(now.read_message_id);
+        if upto == now.read_message_id && now.unread_count == 0 {
+            return Ok(0);
+        }
+        let from = now.visible_from;
+        // What's left: text from others after this point that the reader can see. A banned
+        // author's messages are hidden from the page, so they don't count either.
         let unread = db::query!(
-            "SELECT count(*)::int FROM messages WHERE conversation_id = {id} AND id > {upto} AND id > {from} \
-             AND kind = 'text' AND user_id IS DISTINCT FROM {reader_id} \
-             AND (expires_at IS NULL OR expires_at > now())"
+            "SELECT count(*)::int FROM messages msg WHERE msg.conversation_id = {id} AND msg.id > {upto} \
+             AND msg.id > {from} AND msg.kind = 'text' AND msg.user_id IS DISTINCT FROM {reader_id} \
+             AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
+             AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL)"
         )
         .scalar::<i32>()
         .await?
         .unwrap_or(0);
         db::query!(
-            "UPDATE conversation_members SET read_message_id = greatest(read_message_id, {upto}), \
-                 unread_count = {unread}, \
+            "UPDATE conversation_members SET read_message_id = {upto}, unread_count = {unread}, \
                  seen_message_id = CASE WHEN {receipts} THEN greatest(seen_message_id, {upto}) ELSE seen_message_id END \
              WHERE conversation_id = {id} AND user_id = {reader_id}"
         )
         .update()
         .await?;
-        if receipts && upto > me.seen_message_id {
+        if receipts && upto > now.seen_message_id {
             let watchers = db::query!(
                 "SELECT m.user_id FROM conversation_members m JOIN users u ON u.id = m.user_id \
                  WHERE m.conversation_id = {id} AND m.user_id <> {reader_id} AND m.status = 'active' \
@@ -787,10 +880,13 @@ pub async fn read(conversation: &Conversation, reader: &User, message_id: i64) -
         )
         .dispatch()
         .await?;
+        left.store(i64::from(unread), Ordering::Relaxed);
 
         Ok(unread)
     })
-    .await
+    .await;
+
+    saved(result, || left.load(Ordering::Relaxed) as i32)
 }
 
 /// Tells the other accepted members that `fan` is typing. Best-effort: it's stale in seconds.
@@ -811,7 +907,7 @@ pub async fn typing(conversation: &Conversation, fan: &User) -> laravel::Result<
 pub async fn accept(conversation: &Conversation, fan: &User) -> laravel::Result<()> {
     let (id, fan_id, group) = (conversation.id, fan.id, conversation.is_group());
 
-    db::transaction(async |_| {
+    let result = db::transaction(async |_| {
         lock(id).await?;
         let changed = db::query!(
             "UPDATE conversation_members SET status = 'active', accepted_at = now() \
@@ -825,6 +921,12 @@ pub async fn accept(conversation: &Conversation, fan: &User) -> laravel::Result<
         recount_members(id).await?;
         if group {
             post_event(id, fan_id, json!({ "type": "joined" })).await?;
+            // The last admin may have left while everyone else was still invited.
+            ensure_admin(id).await?;
+        } else {
+            // Whoever asked learns they may write again: the conversation moves up their inbox,
+            // and the pulse an app without a live connection polls changes.
+            post_event(id, fan_id, json!({ "type": "accepted" })).await?;
         }
         let others = audience(id, fan_id, false).await?;
         Signal::new("conversation.updated", others, json!({ "conversation_id": id }))
@@ -833,7 +935,25 @@ pub async fn accept(conversation: &Conversation, fan: &User) -> laravel::Result<
 
         Ok(())
     })
-    .await
+    .await;
+
+    saved(result, || ())
+}
+
+/// Makes the longest-standing accepted member an admin when a group has none.
+async fn ensure_admin(id: i64) -> laravel::Result<()> {
+    db::query!(
+        "UPDATE conversation_members SET role = 'admin' \
+         WHERE conversation_id = {id} AND user_id = ( \
+             SELECT user_id FROM conversation_members WHERE conversation_id = {id} AND status = 'active' \
+             ORDER BY joined_at, user_id LIMIT 1) \
+         AND NOT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = {id} \
+             AND status = 'active' AND role = 'admin')"
+    )
+    .update()
+    .await?;
+
+    Ok(())
 }
 
 /// Declines a request. It leaves the requests folder; whoever sent it isn't told.
@@ -842,7 +962,7 @@ pub async fn decline(conversation: &Conversation, fan: &User) -> laravel::Result
     if !me.is_request() {
         return Err(laravel::abort(404));
     }
-    let (id, fan_id) = (conversation.id, fan.id);
+    let (id, fan_id, group) = (conversation.id, fan.id, conversation.is_group());
 
     db::transaction(async |_| {
         lock(id).await?;
@@ -852,7 +972,11 @@ pub async fn decline(conversation: &Conversation, fan: &User) -> laravel::Result
         )
         .update()
         .await?;
-        recount_members(id).await?;
+        // A one-to-one conversation still counts two people, as it did while the request waited,
+        // so the person who asked sees nothing change.
+        if group {
+            recount_members(id).await?;
+        }
 
         Ok(())
     })
@@ -880,7 +1004,7 @@ pub async fn leave(conversation: &Conversation, fan: &User) -> laravel::Result<(
     open(conversation, fan).await?;
     let (id, fan_id) = (conversation.id, fan.id);
 
-    db::transaction(async |_| {
+    let result = db::transaction(async |_| {
         lock(id).await?;
         let changed = db::query!(
             "UPDATE conversation_members SET status = 'left', role = 'member', unread_count = 0, left_at = now() \
@@ -891,16 +1015,7 @@ pub async fn leave(conversation: &Conversation, fan: &User) -> laravel::Result<(
         if changed == 0 {
             return Ok(());
         }
-        db::query!(
-            "UPDATE conversation_members SET role = 'admin' \
-             WHERE conversation_id = {id} AND user_id = ( \
-                 SELECT user_id FROM conversation_members WHERE conversation_id = {id} AND status = 'active' \
-                 ORDER BY joined_at, user_id LIMIT 1) \
-             AND NOT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = {id} \
-                 AND status = 'active' AND role = 'admin')"
-        )
-        .update()
-        .await?;
+        ensure_admin(id).await?;
         recount_members(id).await?;
         post_event(id, fan_id, json!({ "type": "left" })).await?;
         let others = audience(id, fan_id, false).await?;
@@ -910,7 +1025,9 @@ pub async fn leave(conversation: &Conversation, fan: &User) -> laravel::Result<(
 
         Ok(())
     })
-    .await
+    .await;
+
+    saved(result, || ())
 }
 
 /// An admin's place in a group, or why they can't act: not found for anyone who isn't in it,
@@ -938,34 +1055,52 @@ pub async fn add_members(conversation: &Conversation, adder: &User, handles: &[S
     .await?
     .unwrap_or(0);
     let people = resolve_new_members(adder, handles, current).await?;
-    let list = people.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
-    let already = db::query!(
-        "SELECT user_id FROM conversation_members WHERE conversation_id = {id} \
-         AND user_id = ANY(string_to_array({list}, ',')::bigint[]) AND status IN ('active', 'request')"
-    )
-    .select_as::<i64>()
-    .await?;
+    let already = in_group(id, &people).await?;
     let people: Vec<i64> = people.into_iter().filter(|id| !already.contains(id)).collect();
     if people.is_empty() {
         invalid!(handles => "They're already in the group.");
     }
-    let (requests, joining) = split_by_follow(adder.id, &people).await?;
+    let (mut requests, mut joining) = split_by_follow(adder.id, &people).await?;
+    // Someone who left, declined or was removed comes back only by accepting. Following the admin
+    // isn't enough, or leaving a group wouldn't hold.
+    let list = people.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let returning = db::query!(
+        "SELECT user_id FROM conversation_members WHERE conversation_id = {id} \
+         AND user_id = ANY(string_to_array({list}, ',')::bigint[]) AND status IN ('left', 'declined', 'removed')"
+    )
+    .select_as::<i64>()
+    .await?;
+    joining.retain(|person| match returning.contains(person) {
+        true => {
+            requests.push(*person);
+            false
+        }
+        false => true,
+    });
+    requests.sort_unstable();
     spend_requests(adder.id, requests.len() as u32, "handles").await?;
     let adder_id = adder.id;
 
-    db::transaction(async |_| {
+    let result = db::transaction(async |_| {
         lock(id).await?;
+        // Again under the lock: two admins adding the same person at once add them once.
+        let already = in_group(id, &people).await?;
+        let joining: Vec<i64> = joining.iter().copied().filter(|id| !already.contains(id)).collect();
+        let requests: Vec<i64> = requests.iter().copied().filter(|id| !already.contains(id)).collect();
+        if joining.is_empty() && requests.is_empty() {
+            invalid!(handles => "They're already in the group.");
+        }
         let total = db::query!(
             "SELECT count(*) FROM conversation_members WHERE conversation_id = {id} AND status IN ('active', 'request')"
         )
         .scalar::<i64>()
         .await?
         .unwrap_or(0);
-        if total + people.len() as i64 > MAX_MEMBERS {
+        if total + (joining.len() + requests.len()) as i64 > MAX_MEMBERS {
             invalid!(handles => "A group holds up to 32 people.");
         }
         let mut last = 0;
-        for person in &people {
+        for person in joining.iter().chain(&requests) {
             last = post_event(id, adder_id, json!({ "type": "added", "target": person })).await?;
         }
         add_rows(id, adder_id, &joining, &requests, last).await?;
@@ -985,6 +1120,22 @@ pub async fn add_members(conversation: &Conversation, adder: &User, handles: &[S
 
         Ok(())
     })
+    .await;
+
+    saved(result, || ())
+}
+
+/// Which of `people` are in the group now, accepted or invited.
+async fn in_group(id: i64, people: &[i64]) -> laravel::Result<Vec<i64>> {
+    if people.is_empty() {
+        return Ok(Vec::new());
+    }
+    let list = people.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    db::query!(
+        "SELECT user_id FROM conversation_members WHERE conversation_id = {id} \
+         AND user_id = ANY(string_to_array({list}, ',')::bigint[]) AND status IN ('active', 'request')"
+    )
+    .select_as::<i64>()
     .await
 }
 
@@ -996,7 +1147,7 @@ pub async fn remove_member(conversation: &Conversation, admin_user: &User, targe
     }
     let (id, admin_id, target_id) = (conversation.id, admin_user.id, target.id);
 
-    db::transaction(async |_| {
+    let result = db::transaction(async |_| {
         lock(id).await?;
         let changed = db::query!(
             "UPDATE conversation_members SET status = 'removed', role = 'member', unread_count = 0, left_at = now() \
@@ -1023,7 +1174,9 @@ pub async fn remove_member(conversation: &Conversation, admin_user: &User, targe
 
         Ok(())
     })
-    .await
+    .await;
+
+    saved(result, || ())
 }
 
 /// An admin makes someone an admin, or a member again. A group always keeps one admin.
@@ -1040,7 +1193,7 @@ pub async fn set_role(
     let (id, admin_id, target_id) = (conversation.id, admin_user.id, target.id);
     let role = role.to_owned();
 
-    db::transaction(async |_| {
+    let result = db::transaction(async |_| {
         lock(id).await?;
         let Some(person) = member(id, target_id).await? else {
             return Err(laravel::abort(404));
@@ -1077,7 +1230,9 @@ pub async fn set_role(
 
         Ok(())
     })
-    .await
+    .await;
+
+    saved(result, || ())
 }
 
 fn timer(choice: &str) -> laravel::Result<Option<i32>> {
@@ -1113,11 +1268,27 @@ pub async fn update_settings(conversation: &Conversation, fan: &User, form: &Set
         return Err(laravel::abort(403));
     }
     let (id, fan_id) = (conversation.id, fan.id);
-    let current = conversation.disappear_after;
-    let old_name = conversation.name.as_ref().map(|name| name.as_str().to_owned());
+    // A timer is something both people agree to live with. Until the other person accepts, the
+    // one asking can't set one, or post the events that come with it.
+    if disappear.is_some() && !conversation.is_group() && waiting_on(id, fan_id).await? {
+        invalid!(disappearing => "You can set a timer once they accept your request.");
+    }
 
-    db::transaction(async |_| {
-        lock(id).await?;
+    #[derive(db::FromRow)]
+    struct Current {
+        name: Option<String>,
+        disappear_after: Option<i32>,
+    }
+
+    let result = db::transaction(async |_| {
+        // Read under the lock, so two identical saves at the same moment post one event.
+        let current = db::query!("SELECT name, disappear_after FROM conversations WHERE id = {id} FOR UPDATE")
+            .select_as::<Current>()
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(|| laravel::abort(404))?;
+        let old_name = current.name.and_then(|cipher| crypt::decrypt_string(&cipher).ok());
         let mut changed = false;
         if let Some(name) = &name
             && old_name.as_deref() != Some(name.as_str())
@@ -1130,7 +1301,7 @@ pub async fn update_settings(conversation: &Conversation, fan: &User, form: &Set
             changed = true;
         }
         if let Some(seconds) = disappear
-            && seconds != current
+            && seconds != current.disappear_after
         {
             db::query!("UPDATE conversations SET disappear_after = {seconds}, updated_at = now() WHERE id = {id}")
                 .update()
@@ -1147,7 +1318,9 @@ pub async fn update_settings(conversation: &Conversation, fan: &User, form: &Set
 
         Ok(())
     })
-    .await
+    .await;
+
+    saved(result, || ())
 }
 
 /// What `fan` has unread, for the badge on every page.
@@ -1233,6 +1406,7 @@ fn describe(event: &Value, actor: &str, names: &HashMap<i64, Person>) -> EventCa
     let description = match kind.as_str() {
         "created" => format!("{actor} started the group"),
         "joined" => format!("{actor} joined"),
+        "accepted" => format!("{actor} accepted the request"),
         "left" => format!("{actor} left"),
         "added" => format!("{actor} added {target}"),
         "removed" => format!("{actor} removed {target}"),
@@ -1263,6 +1437,7 @@ fn event_targets(events: &[Option<String>]) -> Vec<i64> {
 pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::Result<ConversationList> {
     let fan_id = fan.id;
     let status = if requests { "request" } else { "active" };
+    let continues = before.is_some();
     let before = before.unwrap_or(i64::MAX);
 
     #[derive(db::FromRow)]
@@ -1282,15 +1457,20 @@ pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::R
         last_at: Option<Timestamp>,
     }
 
-    // The newest message each person may see: after they joined, and not yet disappeared.
+    // The newest message each person may see: after they joined, not yet disappeared, not from a
+    // banned author, and no newer than their own place in the list (an invitation to a group stays
+    // the invitation until it's accepted).
     let mut rows = db::query!(
         "SELECT c.id, c.kind, c.name, c.members_count, c.disappear_after, m.unread_count, m.activity_id, \
                 l.id AS last_id, l.user_id AS last_author, l.kind AS last_kind, l.body AS last_body, \
                 l.event::text AS last_event, l.created_at AS last_at \
          FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id \
-         LEFT JOIN LATERAL (SELECT id, user_id, kind, body, event, created_at FROM messages \
-             WHERE conversation_id = c.id AND id > m.visible_from \
-             AND (expires_at IS NULL OR expires_at > now()) ORDER BY id DESC LIMIT 1) l ON true \
+         LEFT JOIN LATERAL (SELECT msg.id, msg.user_id, msg.kind, msg.body, msg.event, msg.created_at \
+             FROM messages msg WHERE msg.conversation_id = c.id AND msg.id > m.visible_from \
+             AND msg.id <= m.activity_id AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
+             AND (msg.kind = 'event' OR NOT EXISTS ( \
+                 SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL)) \
+             ORDER BY msg.id DESC LIMIT 1) l ON true \
          WHERE m.user_id = {fan_id} AND m.status = {status} AND m.activity_id < {before} \
          ORDER BY m.activity_id DESC, m.conversation_id DESC LIMIT {LIST_PAGE} + 1"
     )
@@ -1302,7 +1482,9 @@ pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::R
         rows.last().map_or(0, |row| row.activity_id)
     });
 
-    // The other people in each conversation, accepted first, for titles and avatars.
+    // The other people in each conversation, accepted first, for titles and avatars. In a
+    // one-to-one conversation that's the other person whatever they did: someone who declined
+    // still shows, so declining looks exactly like not answering.
     let ids = rows.iter().map(|row| row.id.to_string()).collect::<Vec<_>>().join(",");
     #[derive(db::FromRow)]
     struct Other {
@@ -1314,10 +1496,11 @@ pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::R
     } else {
         db::query!(
             "SELECT conversation_id, user_id FROM ( \
-                 SELECT conversation_id, user_id, row_number() OVER ( \
-                     PARTITION BY conversation_id ORDER BY (status = 'active') DESC, joined_at, user_id) AS n \
-                 FROM conversation_members WHERE conversation_id = ANY(string_to_array({ids}, ',')::bigint[]) \
-                 AND user_id <> {fan_id} AND status IN ('active', 'request') \
+                 SELECT cm.conversation_id, cm.user_id, row_number() OVER ( \
+                     PARTITION BY cm.conversation_id ORDER BY (cm.status = 'active') DESC, cm.joined_at, cm.user_id) AS n \
+                 FROM conversation_members cm JOIN conversations cc ON cc.id = cm.conversation_id \
+                 WHERE cm.conversation_id = ANY(string_to_array({ids}, ',')::bigint[]) AND cm.user_id <> {fan_id} \
+                 AND (cm.status IN ('active', 'request') OR (cc.kind = 'direct' AND cm.status = 'declined')) \
              ) ranked WHERE n <= 3 ORDER BY conversation_id, n"
         )
         .select_as::<Other>()
@@ -1352,17 +1535,23 @@ pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::R
                     .last_author
                     .and_then(|id| names.get(&id))
                     .map(|person| if by_me { "You".to_owned() } else { person.name.clone() });
-                let text = match row.last_kind.as_deref() {
-                    Some("text") => decrypt(row.last_body.clone())
-                        .map(|text| snippet(&text))
-                        .unwrap_or_default(),
+                // An event's description already names who did it ("Kai renamed the group"), so
+                // only a text carries an author for the client to put in front.
+                let (text, author) = match row.last_kind.as_deref() {
+                    Some("text") => (
+                        decrypt(row.last_body.clone())
+                            .map(|text| snippet(&text))
+                            .unwrap_or_default(),
+                        author,
+                    ),
                     _ => {
                         let event = row
                             .last_event
                             .as_deref()
                             .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
                             .unwrap_or(Value::Null);
-                        describe(&event, author.as_deref().unwrap_or("Someone"), &names).description
+                        let actor = author.as_deref().unwrap_or("Someone");
+                        (describe(&event, actor, &names).description, None)
                     }
                 };
                 Preview {
@@ -1392,6 +1581,7 @@ pub async fn list(fan: &User, requests: bool, before: Option<i64>) -> laravel::R
         folder: if requests { "requests" } else { "inbox" },
         conversations,
         next,
+        continues,
         unread: unread(fan_id).await?,
         read_receipts: read_receipts(fan_id).await?,
     })
@@ -1417,6 +1607,7 @@ pub async fn view_window(conversation: &Conversation, fan: &User, window: Window
     let me = open(conversation, fan).await?;
     let (id, fan_id) = (conversation.id, fan.id);
     let from = me.visible_from;
+    let direct = !conversation.is_group();
 
     #[derive(db::FromRow)]
     struct Row {
@@ -1480,7 +1671,7 @@ pub async fn view_window(conversation: &Conversation, fan: &User, window: Window
     let member_rows = db::query!(
         "SELECT m.user_id, m.role, m.status, m.seen_message_id, u.read_receipts \
          FROM conversation_members m JOIN users u ON u.id = m.user_id \
-         WHERE m.conversation_id = {id} AND m.status IN ('active', 'request') \
+         WHERE m.conversation_id = {id} AND (m.status IN ('active', 'request') OR ({direct} AND m.status = 'declined')) \
          ORDER BY (m.role = 'admin') DESC, (m.status = 'active') DESC, m.joined_at, m.user_id"
     )
     .select_as::<MemberRow>()
@@ -1516,7 +1707,12 @@ pub async fn view_window(conversation: &Conversation, fan: &User, window: Window
             names.get(&row.user_id).map(|person| MemberCard {
                 person: person.clone(),
                 role: row.role.clone(),
-                status: row.status.clone(),
+                // Only the person who asked can see a declined one-to-one conversation, and to
+                // them it reads as still waiting.
+                status: match row.status.as_str() {
+                    "declined" => "request".to_owned(),
+                    status => status.to_owned(),
+                },
                 is_me: row.user_id == fan_id,
             })
         })
@@ -1585,6 +1781,11 @@ pub async fn view_window(conversation: &Conversation, fan: &User, window: Window
         messages,
         next,
         more,
+        window: match window {
+            Window::Before(None) => "newest",
+            Window::Before(Some(_)) => "before",
+            Window::After(_) => "after",
+        },
         seen,
         read_message_id: me.read_message_id,
     })
@@ -1653,6 +1854,14 @@ pub async fn sweep() -> laravel::Result<u64> {
             ids.sort_unstable();
             ids.dedup();
             let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+            // Locked in id order before recounting, so a send committing meanwhile isn't
+            // overwritten with older numbers.
+            db::query!(
+                "SELECT id FROM conversations WHERE id = ANY(string_to_array({list}, ',')::bigint[]) \
+                 ORDER BY id FOR UPDATE"
+            )
+            .select_as::<i64>()
+            .await?;
             db::query!(
                 "UPDATE conversations c SET messages_count = s.count, last_message_id = s.last_id, \
                      last_message_at = s.last_at \
@@ -1663,12 +1872,17 @@ pub async fn sweep() -> laravel::Result<u64> {
             )
             .update()
             .await?;
+            // A group invitation keeps its one unread: it counts the invitation, not messages.
             db::query!(
                 "UPDATE conversation_members m SET unread_count = ( \
                      SELECT count(*) FROM messages msg WHERE msg.conversation_id = m.conversation_id \
                      AND msg.id > m.read_message_id AND msg.id > m.visible_from AND msg.kind = 'text' \
-                     AND msg.user_id IS DISTINCT FROM m.user_id) \
-                 WHERE m.conversation_id = ANY(string_to_array({list}, ',')::bigint[]) AND m.unread_count > 0"
+                     AND msg.user_id IS DISTINCT FROM m.user_id \
+                     AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
+                     AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL)) \
+                 FROM conversations c \
+                 WHERE c.id = m.conversation_id AND m.conversation_id = ANY(string_to_array({list}, ',')::bigint[]) \
+                 AND m.unread_count > 0 AND (m.status = 'active' OR (m.status = 'request' AND c.kind = 'direct'))"
             )
             .update()
             .await?;

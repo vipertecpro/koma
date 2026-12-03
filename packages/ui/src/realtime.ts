@@ -52,6 +52,8 @@ type Handler = (data: unknown) => void;
 const PONG_TIMEOUT = 30_000;
 const MAX_ACTIVITY = 120_000;
 const MAX_BACKOFF = 30_000;
+/** How many times a channel's signature is asked for again after it fails, before giving up. */
+const MAX_JOIN_ATTEMPTS = 6;
 const OPEN = 1;
 
 /** Pusher sends event data JSON-encoded inside the JSON frame; client events arrive as objects. */
@@ -247,7 +249,7 @@ export class Realtime {
         }
     }
 
-    private async join(channel: Channel): Promise<void> {
+    private async join(channel: Channel, attempt = 0): Promise<void> {
         const socketId = this.socketId;
         if (!socketId) {
             return;
@@ -258,6 +260,17 @@ export class Realtime {
                 auth = await this.options.authorize(socketId, channel.name);
             } catch (error) {
                 channel.emit('subscription_error', error);
+                // Signing usually fails for a passing reason (a network blip, an expired XSRF
+                // cookie, a 429), so ask again with backoff while this connection and channel last.
+                // Pages poll meanwhile, because the channel isn't subscribed.
+                if (attempt + 1 < MAX_JOIN_ATTEMPTS) {
+                    const delay = Math.min(MAX_BACKOFF, 1000 * 2 ** attempt);
+                    setTimeout(() => {
+                        if (this.socketId === socketId && this.channels.get(channel.name) === channel) {
+                            void this.join(channel, attempt + 1);
+                        }
+                    }, delay);
+                }
                 return;
             }
         }
@@ -345,17 +358,17 @@ export class Realtime {
         this.closed(socket, code);
     }
 
-    /** Reconnects now rather than at the end of the backoff, such as when an app comes back to the front. */
+    /**
+     * Reconnects now rather than at the end of the backoff, such as when an app comes back to the
+     * front. A connection already being opened is left to finish, so coming back to the tab during
+     * a slow handshake doesn't start it again.
+     */
     reconnect(): void {
-        if (this.state !== 'connecting' && this.state !== 'unavailable') {
+        if (this.state !== 'unavailable' || this.socket) {
             return;
         }
         this.attempts = 0;
-        if (this.socket) {
-            this.drop(4200);
-        } else {
-            this.connect();
-        }
+        this.connect();
     }
 
     private fail(): void {

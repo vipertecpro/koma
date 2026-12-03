@@ -41,6 +41,8 @@ export interface ConversationList {
     folder: 'inbox' | 'requests';
     conversations: ConversationCard[];
     next: number | null;
+    /** This page continues an earlier one: add it below what's shown. */
+    continues: boolean;
     unread: Unread;
     read_receipts: boolean;
 }
@@ -68,6 +70,8 @@ export interface ConversationView {
     messages: ChatMessage[];
     next: number | null;
     more: boolean;
+    /** Which messages this answer carries, so answers to overlapping requests fold in correctly. */
+    window: 'newest' | 'before' | 'after';
     seen: ChatSeen[];
     read_message_id: number;
 }

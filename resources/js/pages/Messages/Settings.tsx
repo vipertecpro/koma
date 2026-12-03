@@ -5,7 +5,7 @@ import type { FormEvent } from 'react';
 
 import VerifiedBadge from '@/components/VerifiedBadge';
 import AppLayout from '@/layouts/AppLayout';
-import { timerLabel } from '@/messages';
+import { timerLabel, tooFast } from '@/messages';
 import { People } from '@/pages/Messages/New';
 import { Receipts } from '@/pages/Messages/Index';
 import type { MemberCard, MessageLimits, MessagePerson } from '@/types/messages';
@@ -44,9 +44,18 @@ export default function Settings({
 }) {
     const group = conversation.kind === 'group';
     const admin = conversation.role === 'admin' && conversation.status === 'active';
-    const mayChangeTimer = conversation.status === 'active' && (!group || admin);
+    // In a one-to-one conversation a timer waits until both people are in it.
+    const waiting = !group && conversation.members.some((member) => !member.is_me && member.status === 'request');
+    const mayChangeTimer = conversation.status === 'active' && (group ? admin : !waiting);
+    const timerNote = group
+        ? "Only the group's admins can change this."
+        : conversation.status !== 'active'
+          ? 'Accept the request to set a timer.'
+          : 'You can set a timer once they accept your request.';
     const me = conversation.members.find((member) => member.is_me);
     const back = `/messages/${conversation.id}`;
+    // Why the last change didn't happen: asked to slow down, or refused.
+    const [notice, setNotice] = useState<string | null>(null);
 
     return (
         <AppLayout>
@@ -62,6 +71,11 @@ export default function Settings({
                 <h1 className="m-0 truncate text-2xl font-semibold tracking-[-0.02em]" dir="auto">
                     {conversation.title}
                 </h1>
+                {notice ? (
+                    <p className="m-0 text-sm text-danger" role="alert">
+                        {notice}
+                    </p>
+                ) : null}
 
                 {group && admin ? (
                     <NameForm id={conversation.id} name={conversation.name ?? ''} limits={limits} />
@@ -84,7 +98,13 @@ export default function Settings({
                                     router.put(
                                         `/messages/${conversation.id}/settings`,
                                         { disappearing: timer.value },
-                                        { preserveScroll: true },
+                                        {
+                                            preserveScroll: true,
+                                            onSuccess: () => setNotice(null),
+                                            onError: (bag) =>
+                                                setNotice((bag as Record<string, string>).disappearing ?? null),
+                                            onHttpException: tooFast(setNotice),
+                                        },
                                     )
                                 }
                             >
@@ -92,9 +112,7 @@ export default function Settings({
                             </button>
                         ))}
                     </div>
-                    {!mayChangeTimer ? (
-                        <p className="mt-3 mb-0 text-xs text-subtle">Only the group's admins can change this.</p>
-                    ) : null}
+                    {!mayChangeTimer ? <p className="mt-3 mb-0 text-xs text-subtle">{timerNote}</p> : null}
                 </Card>
 
                 <Card title={group ? `Members · ${conversation.members_count}` : 'In this conversation'} padded={false}>
@@ -105,6 +123,7 @@ export default function Settings({
                                 id={conversation.id}
                                 member={member}
                                 manage={group && admin && !member.is_me}
+                                onTooFast={setNotice}
                             />
                         ))}
                     </ul>
@@ -128,7 +147,9 @@ export default function Settings({
                             variant="danger"
                             onClick={() => {
                                 if (window.confirm('Leave this group? You will stop seeing its messages.')) {
-                                    router.delete(`/messages/${conversation.id}/members/${me.person.handle}`);
+                                    router.delete(`/messages/${conversation.id}/members/${me.person.handle}`, {
+                                        onHttpException: tooFast(setNotice),
+                                    });
                                 }
                             }}
                         >
@@ -160,6 +181,7 @@ function NameForm({ id, name, limits }: { id: number; name: string; limits: Mess
                 onFinish: () => setBusy(false),
                 onError: (bag) => setError((bag as Record<string, string>).name),
                 onSuccess: () => setError(undefined),
+                onHttpException: tooFast(setError),
             },
         );
     };
@@ -188,7 +210,17 @@ function NameForm({ id, name, limits }: { id: number; name: string; limits: Mess
     );
 }
 
-function MemberRow({ id, member, manage }: { id: number; member: MemberCard; manage: boolean }) {
+function MemberRow({
+    id,
+    member,
+    manage,
+    onTooFast,
+}: {
+    id: number;
+    member: MemberCard;
+    manage: boolean;
+    onTooFast: (message: string) => void;
+}) {
     const { person } = member;
     const base = `/messages/${id}/members/${person.handle}`;
 
@@ -206,7 +238,8 @@ function MemberRow({ id, member, manage }: { id: number; member: MemberCard; man
             {member.role === 'admin' ? <span className="k-chip k-chip--accent">Admin</span> : null}
             {member.status === 'request' ? <span className="k-chip">Invited</span> : null}
             {manage ? (
-                <span className="flex gap-1.5">
+                // On a phone the actions take their own line, so the name isn't cut short.
+                <span className="flex w-full justify-end gap-1.5 sm:w-auto">
                     {member.status === 'active' ? (
                         <Button
                             size="sm"
@@ -215,7 +248,7 @@ function MemberRow({ id, member, manage }: { id: number; member: MemberCard; man
                                 router.put(
                                     base,
                                     { role: member.role === 'admin' ? 'member' : 'admin' },
-                                    { preserveScroll: true },
+                                    { preserveScroll: true, onHttpException: tooFast(onTooFast) },
                                 )
                             }
                         >
@@ -227,7 +260,7 @@ function MemberRow({ id, member, manage }: { id: number; member: MemberCard; man
                         variant="ghost"
                         onClick={() => {
                             if (window.confirm(`Remove ${person.name} from the group?`)) {
-                                router.delete(base, { preserveScroll: true });
+                                router.delete(base, { preserveScroll: true, onHttpException: tooFast(onTooFast) });
                             }
                         }}
                     >
@@ -284,6 +317,7 @@ function AddMembers({ id, contacts, room }: { id: number; contacts: MessagePerso
                                         setError(undefined);
                                     },
                                     onError: (bag) => setError((bag as Record<string, string>).handles),
+                                    onHttpException: tooFast(setError),
                                 },
                             )
                         }

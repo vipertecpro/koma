@@ -226,6 +226,23 @@ pub async fn detail(
     })
 }
 
+/// Records that `staff` looked through the conversations list, narrowed to `person` when they
+/// were, at the page that starts before `before`.
+pub async fn record_listing(
+    staff: &User,
+    person: Option<&User>,
+    before: Option<i64>,
+    request: &Request,
+) -> laravel::Result<()> {
+    let (action, subject) = match person {
+        Some(person) => ("conversations.searched", ("user", person.id)),
+        None => ("conversations.listed", ("user", staff.id)),
+    };
+
+    db::transaction(async |_| audit::record(staff, action, subject, json!({ "before": before }), Some(request)).await)
+        .await
+}
+
 async fn list_one(id: i64) -> laravel::Result<DeskConversation> {
     let page = list(None, Some(id + 1)).await?;
     page.conversations
@@ -244,10 +261,15 @@ pub async fn read_reported(
     request: &Request,
 ) -> laravel::Result<serde_json::Value> {
     let message_id = message.id;
-    let reported = db::query!("SELECT EXISTS (SELECT 1 FROM reported_messages WHERE message_id = {message_id})")
-        .scalar::<bool>()
-        .await?
-        .unwrap_or(false);
+    // Reported, and not yet due to disappear: once its time is up it's gone for everyone, staff
+    // included, even if the sweep hasn't deleted it yet.
+    let reported = db::query!(
+        "SELECT EXISTS (SELECT 1 FROM reported_messages r JOIN messages msg ON msg.id = r.message_id \
+         WHERE r.message_id = {message_id} AND (msg.expires_at IS NULL OR msg.expires_at > now()))"
+    )
+    .scalar::<bool>()
+    .await?
+    .unwrap_or(false);
     if message.conversation_id != conversation.id || message.kind != "text" || !reported {
         return Err(laravel::abort(404));
     }
@@ -279,7 +301,8 @@ pub async fn reportable(message_id: i64, reporter: i64) -> laravel::Result<bool>
              ON m.conversation_id = msg.conversation_id AND m.user_id = {reporter} \
          WHERE msg.id = {message_id} AND msg.kind = 'text' AND msg.user_id IS DISTINCT FROM {reporter} \
          AND m.status IN ('active', 'request') AND msg.id > m.visible_from \
-         AND (msg.expires_at IS NULL OR msg.expires_at > now()))"
+         AND (msg.expires_at IS NULL OR msg.expires_at > now()) \
+         AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = msg.user_id AND u.banned_at IS NOT NULL))"
     )
     .scalar::<bool>()
     .await?

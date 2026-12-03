@@ -46,7 +46,9 @@ pub async fn store(
     Valid(form): Valid<NewConversation>,
 ) -> laravel::Result<Json<ConversationView>> {
     let id = match &form.to {
-        Some(to) => messages::start_direct(&user, to, form.body.as_deref().unwrap_or("")).await?,
+        Some(to) => {
+            messages::start_direct(&user, to, form.body.as_deref().unwrap_or(""), form.client_id.as_deref()).await?
+        }
         None => messages::create_group(&user, form.name.as_deref().unwrap_or(""), &form.handles).await?,
     };
     let conversation = Conversation::find(id).await?.ok_or_else(|| laravel::abort(404))?;
@@ -87,7 +89,7 @@ pub async fn send(
     conversation: Conversation,
     Valid(form): Valid<MessageForm>,
 ) -> laravel::Result<Json<Value>> {
-    let id = messages::send(&conversation, &user, &form.body).await?;
+    let id = messages::send(&conversation, &user, &form.body, form.client_id.as_deref()).await?;
 
     Ok(Json(json!({ "id": id })))
 }

@@ -79,7 +79,9 @@ pub async fn store(
     Valid(form): Valid<NewConversation>,
 ) -> laravel::Result<Redirect> {
     let id = match &form.to {
-        Some(to) => messages::start_direct(&user, to, form.body.as_deref().unwrap_or("")).await?,
+        Some(to) => {
+            messages::start_direct(&user, to, form.body.as_deref().unwrap_or(""), form.client_id.as_deref()).await?
+        }
         None => messages::create_group(&user, form.name.as_deref().unwrap_or(""), &form.handles).await?,
     };
 
@@ -104,7 +106,7 @@ pub async fn send(
     conversation: Conversation,
     Valid(form): Valid<MessageForm>,
 ) -> laravel::Result<Redirect> {
-    messages::send(&conversation, &user, &form.body).await?;
+    messages::send(&conversation, &user, &form.body, form.client_id.as_deref()).await?;
 
     Ok(Redirect::to(at(conversation.id)))
 }

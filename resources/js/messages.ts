@@ -57,6 +57,19 @@ export function tooFast(say: (message: string) => void) {
 /** For refreshes nobody asked for: when one fails, the page keeps what it shows and tries later. */
 export const quietly = { onHttpException: () => false, onNetworkError: () => false } as const;
 
+/**
+ * An id for one message, sent with it so a retry after a lost answer is stored once. A new one is
+ * made whenever the text changes.
+ */
+export function newClientId(): string {
+    return crypto.randomUUID();
+}
+
+/** Whether a polling timer should ask now: not while the tab is hidden, since coming back catches up. */
+export function inView(): boolean {
+    return document.visibilityState === 'visible';
+}
+
 /** How long a disappearing timer is, in words. */
 export function timerLabel(seconds: number | null): string {
     if (seconds === 86_400) return '24 hours';

@@ -79,6 +79,31 @@ export function useConnectionState(): ConnectionState {
 }
 
 /**
+ * Whether signals on `channel` are arriving now: connected, and the channel subscribed. A
+ * connection can be up while a channel's signature failed, so pages that rely on signals check
+ * this, not the connection, and poll whenever it's false.
+ */
+export function useSubscribed(channel: Channel | null): boolean {
+    const state = useConnectionState();
+    const [subscribed, setSubscribed] = useState(channel?.subscribed ?? false);
+
+    useEffect(() => {
+        setSubscribed(channel?.subscribed ?? false);
+        if (!channel) {
+            return undefined;
+        }
+        const offs = [
+            channel.bind('subscribed', () => setSubscribed(true)),
+            channel.bind('subscription_error', () => setSubscribed(false)),
+        ];
+
+        return () => offs.forEach((off) => off());
+    }, [channel, state]);
+
+    return state === 'connected' && subscribed;
+}
+
+/**
  * Runs `callback` when the page comes back into view after being hidden, and reconnects at once
  * rather than waiting out the backoff. Pages refetch here what they may have missed.
  */

@@ -79,7 +79,8 @@ struct Message {
     conversation: usize,
     user: i64,
     body: Option<&'static str>,
-    event: Option<&'static str>,
+    /// JSON, as the app stores it: ids only.
+    event: Option<String>,
     seconds_ago: i64,
 }
 
@@ -171,12 +172,12 @@ pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
     })
 }
 
-fn event(conversation: usize, user: i64, event: &'static str, seconds_ago: i64) -> Message {
+fn event(conversation: usize, user: i64, event: impl Into<String>, seconds_ago: i64) -> Message {
     Message {
         conversation,
         user,
         body: None,
-        event: Some(event),
+        event: Some(event.into()),
         seconds_ago,
     }
 }
@@ -370,6 +371,12 @@ async fn demo_set(
         event: None,
         seconds_ago: 5 * 3_600,
     });
+    messages.push(event(
+        trivia,
+        strangers[1],
+        format!("{{\"type\":\"added\",\"target\":{demo}}}"),
+        4 * 3_600,
+    ));
     messages.push(Message {
         conversation: trivia,
         user: strangers[1],
@@ -482,7 +489,7 @@ async fn load(conversations: &[Conversation], messages: &[Message]) -> laravel::
             message.conversation + 1,
             message.user,
             if message.body.is_some() { "text" } else { "event" },
-            message.event.map_or_else(null, str::to_owned),
+            message.event.as_deref().map_or_else(null, str::to_owned),
             message.seconds_ago,
         );
         if rows.len() > 8 << 20 {
@@ -526,6 +533,20 @@ async fn load(conversations: &[Conversation], messages: &[Message]) -> laravel::
              unread_count = (SELECT count(*) FROM messages msg WHERE msg.conversation_id = m.conversation_id \
                  AND msg.id > m.read_message_id AND msg.kind = 'text' AND msg.user_id IS DISTINCT FROM m.user_id) \
          FROM conversations c WHERE c.id = m.conversation_id",
+        // A group invitation is one unread at its own place, and shows what's said from it on.
+        "UPDATE conversation_members m SET visible_from = e.id - 1, read_message_id = e.id - 1, \
+             activity_id = e.id, unread_count = 1 \
+         FROM conversations c, (SELECT msg.conversation_id, (msg.event->>'target')::bigint AS target, \
+                 max(msg.id) AS id FROM messages msg \
+             WHERE msg.kind = 'event' AND msg.event->>'type' = 'added' GROUP BY 1, 2) e \
+         WHERE c.id = m.conversation_id AND c.kind = 'group' AND m.status = 'request' \
+             AND e.conversation_id = m.conversation_id AND e.target = m.user_id",
+        // Someone waiting on a one-to-one request has spent one of their three for each message.
+        "UPDATE conversation_members m SET waiting_sent = (SELECT count(*) FROM messages msg \
+             WHERE msg.conversation_id = m.conversation_id AND msg.user_id = m.user_id AND msg.kind = 'text') \
+         FROM conversations c WHERE c.id = m.conversation_id AND c.kind = 'direct' AND m.status = 'active' \
+         AND EXISTS (SELECT 1 FROM conversation_members o WHERE o.conversation_id = m.conversation_id \
+             AND o.user_id <> m.user_id AND o.status <> 'active')",
     ] {
         db::sqlx::query(db::sqlx::AssertSqlSafe(statement))
             .execute(&mut *native)

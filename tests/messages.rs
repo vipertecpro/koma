@@ -143,6 +143,23 @@ async fn a_request_waits_after_three_messages_and_declining_reads_the_same(app: 
         .assert_inertia()
         .has_count("conversation.seen", 0);
 
+    let page_before = app
+        .get(format!("/messages/{conversation}"))
+        .acting_as(&kai)
+        .await
+        .assert_inertia()
+        .prop("conversation")
+        .cloned()
+        .unwrap();
+    let inbox_before = app
+        .get("/messages")
+        .acting_as(&kai)
+        .await
+        .assert_inertia()
+        .prop("list")
+        .cloned()
+        .unwrap();
+
     app.delete(format!("/messages/{conversation}/acceptance"))
         .acting_as(&aki)
         .await
@@ -159,15 +176,30 @@ async fn a_request_waits_after_three_messages_and_declining_reads_the_same(app: 
         .form([("body", "Four")])
         .await
         .assert_invalid_messages(&[("body", waiting)]);
-    app.get(format!("/messages/{conversation}"))
+    let page_after = app
+        .get(format!("/messages/{conversation}"))
         .acting_as(&kai)
         .await
-        .assert_inertia()
+        .assert_inertia();
+    page_after
         .equals(
             "conversation.send_block",
             json!(format!("{waiting} You can write more once they do.")),
         )
-        .has_count("conversation.members", 1);
+        .equals("conversation.title", json!(aki.name))
+        .equals("conversation.members_count", 2)
+        .has_count("conversation.members", 2);
+    assert_eq!(page_after.prop("conversation"), Some(&page_before));
+    let inbox_after = app
+        .get("/messages")
+        .acting_as(&kai)
+        .await
+        .assert_inertia()
+        .prop("list")
+        .cloned()
+        .unwrap();
+    assert_eq!(inbox_after, inbox_before);
+    assert_eq!(inbox_after["conversations"][0]["title"], json!(aki.name));
 }
 
 #[laravel::test]
@@ -190,9 +222,14 @@ async fn accepting_or_replying_to_a_request_opens_the_conversation(app: Applicat
         .await
         .assert_inertia()
         .equals("conversation.send_block", json!(null))
-        .has_count("conversation.messages", 2)
-        .equals("conversation.messages.1.text", "Hey yourself")
-        .equals("conversation.messages.1.by_me", false);
+        .has_count("conversation.messages", 3)
+        .equals("conversation.messages.1.kind", "event")
+        .equals(
+            "conversation.messages.1.event.description",
+            json!(format!("{} accepted the request", aki.name)),
+        )
+        .equals("conversation.messages.2.text", "Hey yourself")
+        .equals("conversation.messages.2.by_me", false);
 }
 
 #[laravel::test]
@@ -661,16 +698,20 @@ async fn message_requests_are_limited(_app: Application) {
     let sender = fan().await;
     for _ in 0..10 {
         let person = fan().await;
-        messages::start_direct(&sender, &person.handle, "Hi!").await.unwrap();
+        messages::start_direct(&sender, &person.handle, "Hi!", None)
+            .await
+            .unwrap();
     }
     let one_more = fan().await;
-    let refused = messages::start_direct(&sender, &one_more.handle, "Hi!").await;
+    let refused = messages::start_direct(&sender, &one_more.handle, "Hi!", None).await;
     assert!(refused.is_err());
 
     // People who follow you aren't requests, so they don't count.
     let friend = fan().await;
     follow(&friend, &sender).await;
-    messages::start_direct(&sender, &friend.handle, "Hi!").await.unwrap();
+    messages::start_direct(&sender, &friend.handle, "Hi!", None)
+        .await
+        .unwrap();
 }
 
 #[laravel::test]
@@ -796,6 +837,14 @@ async fn the_desk_shows_who_talked_and_never_what(app: Application) {
         .has_count("conversations", 1)
         .equals("conversations.0.messages_count", 1)
         .equals("conversations.0.reported", 0);
+    let searched = AuditLog::query()
+        .filter(AuditLog::action.eq("conversations.searched"))
+        .first()
+        .await
+        .unwrap()
+        .expect("narrowing the list to one person is audited");
+    assert_eq!(searched.subject_id, Some(aki.id));
+    assert_eq!(searched.actor_id, Some(moderator.id));
     let shown = app
         .get(format!("/desk/conversations/{conversation}"))
         .acting_as(&moderator)
@@ -975,4 +1024,159 @@ async fn guests_and_suspended_fans_reach_no_messages(app: Application) {
         .token(&token)
         .await
         .assert_status(401);
+}
+
+async fn unread_of(conversation: i64, user: &User) -> i64 {
+    let id = user.id;
+    db::query!(
+        "SELECT unread_count::bigint FROM conversation_members WHERE conversation_id = {conversation} AND user_id = {id}"
+    )
+    .scalar::<i64>()
+    .await
+    .unwrap()
+    .unwrap()
+}
+
+async fn activity_of(conversation: i64, user: &User) -> i64 {
+    let id = user.id;
+    db::query!("SELECT activity_id FROM conversation_members WHERE conversation_id = {conversation} AND user_id = {id}")
+        .scalar::<i64>()
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+#[laravel::test]
+async fn a_group_invitation_stays_one_invitation_until_accepted(app: Application) {
+    let aki = fan().await;
+    let kai = fan().await;
+    let conversation = group(&app, &kai, "Late night", &[&aki]).await;
+    assert_eq!(status(conversation, &aki).await, "request");
+    let placed = activity_of(conversation, &aki).await;
+
+    let broadcasts = broadcast::fake();
+    for body in ["One", "Two", "Three", "Four", "Five"] {
+        say(&app, &kai, conversation, body).await;
+    }
+
+    // However much the group says, Aki has one invitation: one unread, the same place in Aki's
+    // requests, the invitation as its preview, and no live signals.
+    assert_eq!(unread_of(conversation, &aki).await, 1);
+    assert_eq!(activity_of(conversation, &aki).await, placed);
+    app.get("/messages?folder=requests")
+        .acting_as(&aki)
+        .await
+        .assert_inertia()
+        .equals(
+            "list.conversations.0.last.text",
+            json!(format!("{} started the group", kai.name)),
+        )
+        // The description names who did it, so no author is put in front.
+        .equals("list.conversations.0.last.author", json!(null));
+    let hers = format!("private-users.{}", aki.id);
+    assert!(
+        broadcasts
+            .broadcast_named("message.sent")
+            .iter()
+            .all(|sent| !sent.channels.contains(&hers))
+    );
+    messages::sweep().await.unwrap();
+    assert_eq!(unread_of(conversation, &aki).await, 1);
+
+    app.post(format!("/messages/{conversation}/acceptance"))
+        .acting_as(&aki)
+        .await
+        .assert_redirect_to(format!("/messages/{conversation}"));
+    say(&app, &kai, conversation, "Welcome").await;
+    assert_eq!(unread_of(conversation, &aki).await, 2);
+}
+
+#[laravel::test]
+async fn the_request_cap_holds_through_timers_and_retries(app: Application) {
+    let aki = fan().await;
+    let kai = fan().await;
+    let conversation = direct(&app, &kai, &aki, "One").await;
+
+    // No timer until Aki accepts: it would post events she never agreed to see.
+    app.put(format!("/messages/{conversation}/settings"))
+        .acting_as(&kai)
+        .form([("disappearing", "day")])
+        .await
+        .assert_invalid_messages(&[("disappearing", "You can set a timer once they accept your request.")]);
+
+    say(&app, &kai, conversation, "Two").await;
+    say(&app, &kai, conversation, "Three").await;
+    // Even if the messages disappear, the three still count.
+    db::query!("UPDATE messages SET expires_at = now() - interval '1 second' WHERE conversation_id = {conversation}")
+        .update()
+        .await
+        .unwrap();
+    messages::sweep().await.unwrap();
+    app.post(format!("/messages/{conversation}/messages"))
+        .acting_as(&kai)
+        .form([("body", "Four")])
+        .await
+        .assert_invalid_messages(&[(
+            "body",
+            "They haven't accepted your request yet. You can write more once they do.",
+        )]);
+
+    // The app retries a send whose answer it lost: the message is stored once.
+    let token = app::actions::tokens::issue(&kai, "test phone").await.unwrap();
+    app.post(format!("/messages/{conversation}/acceptance"))
+        .acting_as(&aki)
+        .await
+        .assert_redirect();
+    let first = app
+        .post(format!("/api/v1/conversations/{conversation}/messages"))
+        .token(&token)
+        .json(json!({ "body": "Only once", "client_id": "phone-1" }))
+        .await
+        .assert_ok()
+        .json();
+    let again = app
+        .post(format!("/api/v1/conversations/{conversation}/messages"))
+        .token(&token)
+        .json(json!({ "body": "Only once", "client_id": "phone-1" }))
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(first["id"], again["id"]);
+    let stored =
+        db::query!("SELECT count(*) FROM messages WHERE conversation_id = {conversation} AND client_id = 'phone-1'")
+            .scalar::<i64>()
+            .await
+            .unwrap();
+    assert_eq!(stored, Some(1));
+}
+
+#[laravel::test]
+async fn a_banned_authors_messages_leave_previews_and_counts(app: Application) {
+    let aki = fan().await;
+    let ren = fan().await;
+    follow(&aki, &ren).await;
+    follow(&ren, &aki).await;
+    let conversation = direct(&app, &aki, &ren, "Hello").await;
+    let mine = latest_message(conversation).await;
+    say(&app, &ren, conversation, "Buy followers here").await;
+    assert_eq!(unread_of(conversation, &aki).await, 1);
+
+    let ren_id = ren.id;
+    db::query!("UPDATE users SET banned_at = now() WHERE id = {ren_id}")
+        .update()
+        .await
+        .unwrap();
+
+    app.get("/messages")
+        .acting_as(&aki)
+        .await
+        .assert_inertia()
+        .equals("list.conversations.0.last.text", "Hello");
+    // The page's newest message is Aki's own; reading up to it clears what she can't see.
+    app.post(format!("/messages/{conversation}/read"))
+        .acting_as(&aki)
+        .json(json!({ "message_id": mine }))
+        .await
+        .assert_ok();
+    assert_eq!(unread_of(conversation, &aki).await, 0);
 }

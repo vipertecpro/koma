@@ -54,6 +54,11 @@ function. The website POSTs to `/broadcasting/auth` with its session
 asks Koma with the phone's token. A subscription that comes back while the connection was
 replaced is dropped, because its signature names the old socket ID.
 
+Signing usually fails for a passing reason: a network blip, an expired XSRF cookie, a `429`. So a
+failed signature emits `subscription_error` and asks again, after 1, 2, 4, 8 and 16 seconds, as
+long as the same connection and the same channel last. After six tries it stops until the next
+reconnect. Meanwhile the channel isn't subscribed, and the pages poll (below).
+
 **Heartbeat.** Every frame received resets a timer set to the server's `activity_timeout`. When it
 fires, the client pings; if nothing arrives within 30 seconds the line is dead. A dead TCP
 connection never finishes its close handshake, so the client doesn't wait for `onclose`: `drop()`
@@ -81,10 +86,16 @@ anything the payload claims, so a browser can't speak as someone else.
 **React.** [`useRealtime.ts`](../packages/ui/src/useRealtime.ts) keeps one connection per page,
 counts how many components hold each channel (the last to leave unsubscribes), and offers
 `useResume`, which reconnects at once and refetches when a page comes back into view.
+`reconnect()` only acts when the client has given up (`unavailable` with no socket), so a resume
+never tears down a connection that's still being made.
+
+`useSubscribed(channel)` is `true` only while the connection is up **and** that channel's
+subscription succeeded. Pages decide whether to poll with it, not with the connection state: a
+socket that's connected but couldn't sign the channel hears nothing, so it must count as no socket.
 
 The tests ([`realtime.test.ts`](../packages/ui/src/realtime.test.ts), `npm test`) drive the client
 with a fake socket and fake timers: the URL, signing, presence members, sender stamps, ping and
-pong, the exact backoff delays, fatal errors and unsubscribing.
+pong, the exact backoff delays, fatal errors, signing again after a failure, and unsubscribing.
 
 ## Signals, never bodies
 
@@ -142,6 +153,12 @@ either door, and that guests and made-up channel names get nothing.
 [`tests/messages.rs`](../tests/messages.rs) proves signals reach only a conversation's current
 members: not someone who left, was removed, or hasn't accepted a request.
 
+One gap remains, and it's the same one the per-conversation design would have had, only smaller.
+A socket that subscribed to `private-users.7` stays subscribed after that fan is banned, signs out
+or has the token revoked, until the socket closes. Reverb has no way to revoke a subscription from
+the app. What it keeps hearing is ids (`conversation_id`, `message_id`), and every fetch for the
+content goes through a session or token that no longer works, so nothing readable leaks.
+
 ## The page side
 
 `HandleInertiaRequests` shares `realtime` (key, host, port, scheme, path) with signed-in pages, or
@@ -160,9 +177,10 @@ A live connection is an improvement, never a requirement:
   comes back, a page asks the server for what changed since the last thing it holds. A
   conversation asks for every message after its newest one. See
   [chapter 23](23-messages.md#live-and-without-a-live-connection).
-- **No socket at all** (realtime off, the server down, a network that blocks WebSockets): pages
-  poll instead, every 10 to 30 seconds depending on the page. Everything else is plain HTTP, so
-  the website keeps working.
+- **No socket at all** (realtime off, the server down, a network that blocks WebSockets, or a
+  channel that couldn't be signed): pages poll instead, every 10 to 30 seconds depending on the
+  page, and only while the tab is visible. Everything else is plain HTTP, so the website keeps
+  working.
 
 ## The app
 

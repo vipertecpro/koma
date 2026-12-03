@@ -1,11 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Avatar, Button, Icon, TextField } from '@koma/ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import VerifiedBadge from '@/components/VerifiedBadge';
 import AppLayout from '@/layouts/AppLayout';
-import { tooFast } from '@/messages';
+import { newClientId, tooFast } from '@/messages';
 import type { MessageLimits, MessagePerson } from '@/types/messages';
 
 /**
@@ -69,12 +69,14 @@ function DirectForm({
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const length = Array.from(body).length; // Code points, as the server counts them.
+    // The same id with every try of the same message, so a retry after a lost answer sends it once.
+    const clientId = useRef(newClientId());
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
         router.post(
             '/messages',
-            { to: handle, body },
+            { to: handle, body, client_id: clientId.current },
             {
                 onStart: () => setBusy(true),
                 onFinish: () => setBusy(false),
@@ -116,7 +118,10 @@ function DirectForm({
                     rows={4}
                     dir="auto"
                     value={body}
-                    onChange={(event) => setBody(event.target.value)}
+                    onChange={(event) => {
+                        setBody(event.target.value);
+                        clientId.current = newClientId();
+                    }}
                     aria-invalid={errors.body ? true : undefined}
                     aria-describedby="first-message-note"
                     required

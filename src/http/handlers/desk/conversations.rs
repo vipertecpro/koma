@@ -18,7 +18,11 @@ pub struct Filters {
     before: Option<i64>,
 }
 
-pub async fn index(Authenticated(staff): Authenticated<User>, Query(filters): Query<Filters>) -> laravel::Result<Page> {
+pub async fn index(
+    Authenticated(staff): Authenticated<User>,
+    Query(filters): Query<Filters>,
+    request: Request,
+) -> laravel::Result<Page> {
     staff.authorize(ConversationDeskPolicy::view, ()).await?;
 
     let wanted = filters.person.trim();
@@ -33,6 +37,9 @@ pub async fn index(Authenticated(staff): Authenticated<User>, Query(filters): Qu
         },
         _ => conversation_desk::list(person.as_ref().map(|person| person.id), filters.before).await?,
     };
+    // Who talked to whom is private too: looking through the list, and above all narrowing it to
+    // one person, is written to the audit log like opening a conversation.
+    conversation_desk::record_listing(&staff, person.as_ref(), filters.before, &request).await?;
 
     Ok(inertia::render(
         "Desk/Conversations/Index",
