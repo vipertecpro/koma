@@ -57,6 +57,18 @@ pub fn watched() -> Throttle {
     Throttle::per_minute(120).bucket("watched")
 }
 
+// Track C (community): clubs, pages, events and the market.
+
+/// Starting a club: a handful a day is plenty, and a name-squatting script gets nowhere.
+pub fn club_starts() -> Throttle {
+    Throttle::per_minute(3).and(Limit::per_day(10)).bucket("club-starts")
+}
+
+/// Joining, leaving and running clubs: a busy moderator clearing a queue of requests stays inside it.
+pub fn club_actions() -> Throttle {
+    Throttle::per_minute(30).and(Limit::per_day(600)).bucket("club-actions")
+}
+
 /// Password, email and two-step changes: each checks something secret, so guesses stay slow.
 pub fn account_changes() -> Throttle {
     Throttle::per_minute(6)

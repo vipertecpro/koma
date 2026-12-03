@@ -2,6 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::actions::clubs;
 use crate::actions::posts::{self, PostCard, PostForm, Reader, draft};
 use crate::models::{Post, PostPolicy, User};
 
@@ -28,7 +29,11 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<PostForm>,
 ) -> laravel::Result<Json<PostCard>> {
-    let id = posts::publish(&user, draft(form).await?).await?;
+    // Track C (community): a post in a club.
+    let club = clubs::for_posting(&user, form.club.as_deref()).await?;
+    let mut draft = draft(form).await?;
+    draft.club = club;
+    let id = posts::publish(&user, draft).await?;
 
     match posts::find(id, Reader::Fan(Some(user.id)), false).await? {
         Some(post) => Ok(Json(post)),

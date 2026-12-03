@@ -9,7 +9,7 @@ use crate::http::handlers::api::{
 };
 // Track C (community)
 use crate::http::handlers::api::{friend_suggestions, friends};
-use crate::routes::throttles;
+use crate::routes::{community, throttles};
 use crate::services::api_tokens::ApiTokens;
 
 pub fn routes(route: &mut Router) {
@@ -82,6 +82,7 @@ pub fn routes(route: &mut Router) {
                 route.get("/me/friends", friends::index);
                 route.get("/me/suggestions", friend_suggestions::index);
                 route.get("/users/{user:handle}/friends", friends::show);
+                community::api(route);
 
                 route
                     .put("/series/{series:slug}/watchlist", watchlist_entries::update)

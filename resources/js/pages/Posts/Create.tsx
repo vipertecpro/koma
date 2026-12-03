@@ -18,6 +18,8 @@ interface SeriesOption {
 interface Props {
     series: SeriesCard | null;
     episode: number | null;
+    /** Track C (community): the club this post goes to, when the fan came from one. */
+    club?: { slug: string; name: string } | null;
     limits: { body: number; pictures: number };
 }
 
@@ -30,7 +32,7 @@ interface Picked {
 const MAX_BYTES = 10 * 1024 * 1024;
 
 /** The composer: words, up to four pictures, what it's about, and whether it spoils it. */
-export default function Create({ series: initialSeries, episode: initialEpisode, limits }: Props) {
+export default function Create({ series: initialSeries, episode: initialEpisode, club = null, limits }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const me = auth.user!;
     const [body, setBody] = useState('');
@@ -82,6 +84,7 @@ export default function Create({ series: initialSeries, episode: initialEpisode,
         if (series) data.append('series', series.slug);
         if (series && episode) data.append('episode', episode);
         if (spoiler) data.append('spoiler', '1');
+        if (club) data.append('club', club.slug);
 
         router.post('/posts', data, {
             onStart: () => setBusy(true),
@@ -96,11 +99,28 @@ export default function Create({ series: initialSeries, episode: initialEpisode,
             <div className="k-page grid max-w-[680px] gap-6 pt-8">
                 <div className="flex items-center justify-between gap-4">
                     <h1 className="m-0 text-2xl font-semibold tracking-[-0.02em]">New post</h1>
-                    <Link href="/home" className="text-sm text-muted no-underline hover:text-fg">
+                    <Link
+                        href={club ? `/clubs/${club.slug}` : '/home'}
+                        className="text-sm text-muted no-underline hover:text-fg"
+                    >
                         Cancel
                     </Link>
                 </div>
 
+                {club ? (
+                    <p className="m-0 flex items-center gap-2 text-sm text-muted" role="status">
+                        <Icon name="users" size={15} />
+                        Posting in{' '}
+                        <Link href={`/clubs/${club.slug}`} className="k-link font-medium">
+                            {club.name}
+                        </Link>
+                        {errors.club ? (
+                            <span className="k-error" role="alert">
+                                {errors.club}
+                            </span>
+                        ) : null}
+                    </p>
+                ) : null}
                 <form onSubmit={submit} className="k-card grid gap-5 p-4 sm:p-5" noValidate>
                     <div className="grid grid-cols-[40px_minmax(0,1fr)] gap-3">
                         <Avatar src={me.avatar_url} name={me.name} size={40} />

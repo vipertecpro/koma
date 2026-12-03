@@ -3,6 +3,7 @@ use laravel::head::{self, Head, OgImage};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
+use crate::actions::clubs;
 use crate::actions::comments::{self, Replies};
 use crate::actions::posts::{self, PostCard, PostForm, Reader, draft};
 use crate::http::resources::SeriesCard;
@@ -14,6 +15,9 @@ pub struct Prefill {
     series: Option<String>,
     #[validate(min_value(1), max_value(10000))]
     ep: Option<i32>,
+    /// Track C (community): the club to post in.
+    #[validate(max_length(60))]
+    club: Option<String>,
 }
 
 #[laravel::query]
@@ -29,10 +33,15 @@ pub struct Reading {
 }
 
 /// The composer, optionally already about a series or episode (the episode page links here).
-pub async fn create(
-    Authenticated(_user): Authenticated<User>,
-    Query(prefill): Query<Prefill>,
-) -> laravel::Result<Page> {
+pub async fn create(Authenticated(user): Authenticated<User>, Query(prefill): Query<Prefill>) -> laravel::Result<Page> {
+    // Track C (community): only a member sees "Posting in …"; anyone else gets the plain composer.
+    let club = match prefill.club.as_deref() {
+        Some(slug) => match clubs::for_posting(&user, Some(slug)).await {
+            Ok(Some(club)) => Some(serde_json::json!({ "slug": club.slug, "name": club.name })),
+            _ => None,
+        },
+        None => None,
+    };
     let series = match prefill.series {
         Some(slug) => Series::query().filter(Series::slug.eq(slug)).first().await?,
         None => None,
@@ -47,6 +56,7 @@ pub async fn create(
         props! {
             series => series.as_ref().map(SeriesCard::from),
             episode,
+            club,
             limits => serde_json::json!({ "body": posts::MAX_BODY, "pictures": posts::MAX_PICTURES }),
         },
     ))
@@ -56,9 +66,14 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<PostForm>,
 ) -> laravel::Result<Redirect> {
-    let id = posts::publish(&user, draft(form).await?).await?;
+    // Track C (community): a post in a club goes back to the club.
+    let club = clubs::for_posting(&user, form.club.as_deref()).await?;
+    let back = club.as_ref().map(|club| format!("/clubs/{}", club.slug));
+    let mut draft = draft(form).await?;
+    draft.club = club;
+    let id = posts::publish(&user, draft).await?;
 
-    Ok(Redirect::to(format!("/p/{id}")).with("status", "Posted."))
+    Ok(Redirect::to(back.unwrap_or_else(|| format!("/p/{id}"))).with("status", "Posted."))
 }
 
 /// `/p/{id}`. Anyone may read a post, except a removed one, which only its author still sees.

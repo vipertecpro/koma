@@ -25,15 +25,17 @@ pub async fn withhold(post_ids: &[i64]) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Puts back the pictures of those of these posts anyone may see again: not removed, and not by
-/// a banned fan.
+/// Puts back the pictures of those of these posts anyone may see again: not removed, not by a
+/// banned fan, and not in a private or suspended club.
 pub async fn release(post_ids: &[i64]) -> laravel::Result<()> {
     let (public, private) = disks()?;
     let list = id_list(post_ids);
     let paths = db::query!(
         "SELECT i.path FROM post_images i JOIN posts p ON p.id = i.post_id JOIN users u ON u.id = p.user_id \
+         LEFT JOIN clubs c ON c.id = p.club_id \
          WHERE i.post_id = ANY(string_to_array({list}, ',')::bigint[]) \
-           AND p.removed_at IS NULL AND u.banned_at IS NULL"
+           AND p.removed_at IS NULL AND u.banned_at IS NULL \
+           AND (c.id IS NULL OR (c.visibility = 'public' AND c.suspended_at IS NULL))"
     )
     .select_as::<String>()
     .await?;

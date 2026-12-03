@@ -101,6 +101,14 @@
         "friends": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "clubs": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "club": {
+            "p95_ms": 80,
+            "min_rps": 800
         }
     }
 }

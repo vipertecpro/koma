@@ -23,6 +23,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const primary: { href: string; label: string; icon: IconName }[] = [
         ...(me ? [{ href: '/home', label: 'Home', icon: 'home' as const }] : []),
         { href: '/series', label: 'Browse', icon: 'compass' },
+        // Track C (community)
+        { href: '/clubs', label: 'Clubs', icon: 'users' },
         ...(me ? [{ href: `/@${me.handle}/watchlist`, label: 'Watchlist', icon: 'bookmark' as const }] : []),
     ];
 

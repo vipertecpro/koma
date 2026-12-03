@@ -151,11 +151,16 @@ pub async fn seed(
     let started = Instant::now();
     let community = community::seed(total, seed).await?;
     console.success(format!(
-        "{} friendships in {:.2}s.",
+        "{} friendships, {} clubs ({} private) with {} members, {} join requests and {} posts, in {:.2}s.",
         community.friendships,
+        community.clubs.clubs,
+        community.clubs.private,
+        community.clubs.members,
+        community.clubs.requests,
+        community.clubs.posts,
         started.elapsed().as_secs_f64()
     ));
-    vacuum("follows, users").await?;
+    vacuum("follows, users, clubs, club_members, club_requests, club_notices, posts").await?;
 
     Ok(())
 }

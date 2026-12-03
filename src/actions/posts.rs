@@ -67,12 +67,25 @@ pub struct Draft {
     pub episode_number: Option<i32>,
     pub spoiler: bool,
     pub pictures: Vec<Picture>,
+    /// The club it's posted in, if any (track C). Set by `clubs::for_posting`, which checks the
+    /// author is a member.
+    pub club: Option<InClub>,
+}
+
+/// A club a post is written in. A private club's pictures go straight to the private disk.
+pub struct InClub {
+    pub id: i64,
+    pub slug: String,
+    pub name: String,
+    pub private: bool,
 }
 
 /// Stores the pictures, then writes the post and its pictures in one transaction. If storing or
 /// the write fails, the files stored so far are deleted again and the first error is returned.
 pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
-    let disk = storage::disk("public")?;
+    // A private club's pictures never touch the public disk.
+    let private = draft.club.as_ref().is_some_and(|club| club.private);
+    let disk = storage::disk(if private { "local" } else { "public" })?;
     let mut paths = Vec::with_capacity(draft.pictures.len());
     for picture in &draft.pictures {
         let path = format!("posts/{}.jpg", laravel::str::random(32).to_lowercase());
@@ -87,11 +100,12 @@ pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
     let body = draft.body.as_str();
     let (series_id, episode_number, spoiler) = (draft.series_id, draft.episode_number, draft.spoiler);
     let images_count = draft.pictures.len() as i16;
+    let club_id = draft.club.as_ref().map(|club| club.id);
 
     let written = db::transaction(async |_| {
         let id = db::query!(
-            "INSERT INTO posts (user_id, body, series_id, episode_number, spoiler, images_count, created_at, updated_at) \
-             VALUES ({user_id}, {body}, {series_id}, {episode_number}, {spoiler}, {images_count}, now(), now()) \
+            "INSERT INTO posts (user_id, body, series_id, episode_number, spoiler, images_count, club_id, created_at, updated_at) \
+             VALUES ({user_id}, {body}, {series_id}, {episode_number}, {spoiler}, {images_count}, {club_id}, now(), now()) \
              RETURNING id"
         )
         .scalar::<i64>()
@@ -232,6 +246,8 @@ pub struct PostCard {
     pub pictures_count: i16,
     pub comments_count: i32,
     pub series: Option<PostSeries>,
+    /// The club it was posted in. Only ever set for a reader who may see inside the club.
+    pub club: Option<PostClub>,
     pub episode: Option<i32>,
     pub spoiler: bool,
     pub covered: bool,
@@ -270,6 +286,13 @@ pub struct PostSeries {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct PostClub {
+    pub slug: String,
+    pub name: String,
+    pub private: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct Removal {
     pub at: String,
     pub reason: Option<String>,
@@ -297,8 +320,8 @@ pub async fn find(id: i64, reader: Reader, reveal: bool) -> laravel::Result<Opti
 pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
     let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
     let ids = db::query!(
-        "SELECT id FROM posts WHERE user_id = {author_id} AND removed_at IS NULL AND id < {before} \
-         ORDER BY id DESC LIMIT {limit}"
+        "SELECT id FROM posts WHERE user_id = {author_id} AND removed_at IS NULL AND club_id IS NULL \
+         AND id < {before} ORDER BY id DESC LIMIT {limit}"
     )
     .select_as::<i64>()
     .await?;
@@ -310,7 +333,21 @@ pub async fn about_episode(series_id: i64, episode: i32, reader: Reader, before:
     let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
     let ids = db::query!(
         "SELECT id FROM posts WHERE series_id = {series_id} AND episode_number = {episode} \
-         AND removed_at IS NULL AND id < {before} ORDER BY id DESC LIMIT {limit}"
+         AND removed_at IS NULL AND club_id IS NULL AND id < {before} ORDER BY id DESC LIMIT {limit}"
+    )
+    .select_as::<i64>()
+    .await?;
+
+    feed(ids, reader).await
+}
+
+/// A club's feed, newest first. The caller has checked the reader may see inside the club, and
+/// `hydrate` checks again.
+pub async fn in_club(club_id: i64, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
+    let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
+    let ids = db::query!(
+        "SELECT id FROM posts WHERE club_id = {club_id} AND removed_at IS NULL AND id < {before} \
+         ORDER BY id DESC LIMIT {limit}"
     )
     .select_as::<i64>()
     .await?;
@@ -390,6 +427,11 @@ struct Row {
     aired_at: Option<Timestamp>,
     watched: Option<i32>,
     watch_status: Option<String>,
+    club_slug: Option<String>,
+    club_name: Option<String>,
+    club_private: Option<bool>,
+    club_suspended: Option<bool>,
+    club_member: bool,
 }
 
 #[derive(db::FromRow)]
@@ -430,12 +472,16 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
                     false AS author_banned, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
-                    s.spoiler_window_days, e.aired_at, w.progress AS watched, w.status AS watch_status \
+                    s.spoiler_window_days, e.aired_at, w.progress AS watched, w.status AS watch_status, \
+                    c.slug AS club_slug, c.name AS club_name, (c.visibility = 'private') AS club_private, \
+                    (c.suspended_at IS NOT NULL) AS club_suspended, (cm.user_id IS NOT NULL) AS club_member \
              FROM posts p \
              JOIN users u ON u.id = p.user_id \
              LEFT JOIN series s ON s.id = p.series_id \
              LEFT JOIN episodes e ON e.series_id = p.series_id AND e.number = p.episode_number \
              LEFT JOIN watchlist_entries w ON w.series_id = p.series_id AND w.user_id = {reader_id} \
+             LEFT JOIN clubs c ON c.id = p.club_id \
+             LEFT JOIN club_members cm ON cm.club_id = p.club_id AND cm.user_id = {reader_id} \
              WHERE p.id = ANY(string_to_array({list}, ',')::bigint[]) AND u.banned_at IS NULL \
              LIMIT {limit}"
             )
@@ -450,11 +496,14 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
                     (u.banned_at IS NOT NULL) AS author_banned, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
-                    s.spoiler_window_days, e.aired_at, NULL::int AS watched, NULL::text AS watch_status \
+                    s.spoiler_window_days, e.aired_at, NULL::int AS watched, NULL::text AS watch_status, \
+                    c.slug AS club_slug, c.name AS club_name, (c.visibility = 'private') AS club_private, \
+                    (c.suspended_at IS NOT NULL) AS club_suspended, false AS club_member \
              FROM posts p \
              JOIN users u ON u.id = p.user_id \
              LEFT JOIN series s ON s.id = p.series_id \
              LEFT JOIN episodes e ON e.series_id = p.series_id AND e.number = p.episode_number \
+             LEFT JOIN clubs c ON c.id = p.club_id \
              WHERE p.id = ANY(string_to_array({list}, ',')::bigint[]) \
              LIMIT {limit}"
             )
@@ -481,11 +530,21 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
         if row.removed_at.is_some() && !is_own && !staff {
             continue;
         }
+        // A post in a club follows the club (track C): a private club's posts exist only for its
+        // members, a suspended club's for nobody but staff. The author always keeps their own.
+        let club_private = row.club_private.unwrap_or(false);
+        let club_suspended = row.club_suspended.unwrap_or(false);
+        if row.club_slug.is_some() && !staff && !is_own && (club_suspended || (club_private && !row.club_member)) {
+            continue;
+        }
         let shields_spoilers = !reveal && !staff && covers_spoilers(row, now);
         let covered = row.spoiler && !is_own && shields_spoilers;
         // A removed post's pictures, and a banned fan's, are off the public disk. Staff see them
         // through The Desk; the author of a removed post sees how many there were, not the pictures.
         let withheld = row.removed_at.is_some() || row.author_banned;
+        // A private or suspended club's pictures are on the private disk too, but its readers may
+        // see them, through an address that checks they still may.
+        let in_closed_club = club_private || club_suspended;
 
         cards.push(PostCard {
             id: row.id,
@@ -502,9 +561,10 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                     .iter()
                     .filter(|picture| picture.post_id == row.id)
                     .map(|picture| PostPicture {
-                        url: match withheld {
-                            true => format!("/desk/posts/{}/pictures/{}", row.id, picture.position),
-                            false => format!("/storage/{}", picture.path),
+                        url: match (withheld, in_closed_club) {
+                            (true, _) => format!("/desk/posts/{}/pictures/{}", row.id, picture.position),
+                            (false, true) => format!("/p/{}/pictures/{}", row.id, picture.position),
+                            (false, false) => format!("/storage/{}", picture.path),
                         },
                         width: picture.width,
                         height: picture.height,
@@ -523,6 +583,15 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                     slug,
                     title,
                     theme_colour: row.series_colour.clone(),
+                }),
+            club: row
+                .club_slug
+                .clone()
+                .zip(row.club_name.clone())
+                .map(|(slug, name)| PostClub {
+                    slug,
+                    name,
+                    private: club_private,
                 }),
             episode: row.episode_number,
             spoiler: row.spoiler,
@@ -587,6 +656,9 @@ pub struct PostForm {
     pub episode: Option<i32>,
     #[serde(default)]
     pub spoiler: bool,
+    /// The slug of the club to post in (track C). Checked by `clubs::for_posting`.
+    #[validate(max_length(60))]
+    pub club: Option<String>,
 }
 
 /// Checks the form against the catalogue and turns its pictures into ones safe to keep.
@@ -634,6 +706,7 @@ pub async fn draft(form: PostForm) -> laravel::Result<Draft> {
         episode_number,
         spoiler: form.spoiler,
         pictures,
+        club: None,
     })
 }
 

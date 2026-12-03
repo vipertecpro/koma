@@ -8,6 +8,8 @@ mod post;
 mod role;
 mod series;
 mod user;
+// Track C (community)
+mod club;
 
 pub use api_token::ApiToken;
 pub use audit_log::AuditLog;
@@ -19,3 +21,5 @@ pub use post::{Post, PostFactory, PostPolicy};
 pub use role::{DeskPolicy, Role};
 pub use series::{Series, SeriesFactory};
 pub use user::{Link, Standing, User, UserFactory, handle_from};
+// Track C (community)
+pub use club::{Club, ClubFactory};

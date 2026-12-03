@@ -207,6 +207,8 @@ export interface Post {
     pictures_count: number;
     comments_count: number;
     series: { slug: string; title: string; theme_colour: string | null } | null;
+    /** Track C (community): the club it was posted in. */
+    club?: { slug: string; name: string; private: boolean } | null;
     episode: number | null;
     spoiler: boolean;
     covered: boolean;

@@ -16,7 +16,7 @@ use crate::http::handlers::{
 use crate::http::middleware::{desk_access, onboarded};
 // Track C (community)
 use crate::http::handlers::{friends, profile_friends};
-use crate::routes::throttles;
+use crate::routes::{community, throttles};
 
 pub fn routes(route: &mut Router) {
     route.get("/", landing::show);
@@ -106,8 +106,9 @@ pub fn routes(route: &mut Router) {
             .delete("/@{user:handle}/follow", follows::destroy)
             .middleware(throttles::follows());
 
-        // Track C (community): friends.
+        // Track C (community): friends, clubs, pages, events and the market.
         route.get("/friends", friends::index);
+        community::signed_in(route);
 
         route.prefix("/settings").group(|route| {
             route.get("/profile", settings::profile::edit);
@@ -189,6 +190,8 @@ pub fn routes(route: &mut Router) {
                 "/catalogue/{series:slug}/places/{place}",
                 desk::catalogue_places::destroy,
             );
+            // Track C (community)
+            community::desk(route);
         });
     });
 
@@ -205,6 +208,7 @@ pub fn routes(route: &mut Router) {
     route.get("/@{user:handle}/following", following::index);
     // Track C (community)
     route.get("/@{user:handle}/friends", profile_friends::index);
+    community::public(route);
 
     route.fallback(async || laravel::abort(404));
 }

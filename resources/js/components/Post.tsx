@@ -150,6 +150,13 @@ export function PostCard({ post, large = false }: { post: Post; large?: boolean 
                 )}
 
                 <footer className="k-post__foot">
+                    {/* Track C (community): the club it was posted in. */}
+                    {post.club ? (
+                        <Link href={`/clubs/${post.club.slug}`} className="k-post__about">
+                            <Icon name={post.club.private ? 'lock' : 'users'} size={13} />
+                            <span className="truncate">{post.club.name}</span>
+                        </Link>
+                    ) : null}
                     {about}
                     {post.spoiler && !post.covered ? (
                         <span className="k-chip k-chip--warn">

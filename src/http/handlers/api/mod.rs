@@ -23,5 +23,6 @@ pub mod user_posts;
 pub mod watched_episodes;
 pub mod watchlist_entries;
 // Track C (community)
+pub mod clubs;
 pub mod friend_suggestions;
 pub mod friends;
