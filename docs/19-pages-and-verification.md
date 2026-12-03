@@ -192,8 +192,9 @@ The rulebook's checklist, answered for pages:
   account deletion yet; when it does, an owner's pages must be handed on or closed, and their
   follows counted out, because `ON DELETE CASCADE` deletes rows without touching
   `followers_count`.
-- **Blocked fans.** Blocking arrives with track B; the guest test marks where a blocked fan's
-  attempts go.
+- **Blocked fans.** A page has no person behind it to block, so a page's posts are not hidden by
+  blocks or mutes between fans: hiding them would tell a fan who manages the page. For the same
+  reason a mention in a page's post notifies nobody, since the bell names who mentioned you.
 - **Twice at once.** Follows, manager adds, handovers, requests and reviews are single statements
   or locked transactions, with unique indexes behind them.
 - **End of a list.** Pages and page posts use keyset cursors. A cursor that doesn't parse is the

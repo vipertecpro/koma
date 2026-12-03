@@ -60,6 +60,10 @@ a row has a gap. The Desk is for staff and stays on the website.
 | Block and mute (track B) | the profile's menu, `/settings/safety` | `POST`/`DELETE /users/{handle}/block`, `POST`/`DELETE /users/{handle}/mute`, `GET /me/blocks`, `GET /me/mutes` | ✗ | ◐ app |
 | Report a post, comment, profile or message (track B) | the report sheet on each, `/settings/safety` | `GET /reports/reasons`, `POST /reports`, `GET /me/reports` | ✗ | ◐ app |
 | Decisions about your own things (track B) | `/settings/safety` | `GET /me/decisions` | ✗ | ◐ app |
+| Friends and people you might know (track C) | `/friends`, `/@handle/friends` | `GET /me/friends`, `GET /me/suggestions`, `GET /users/{handle}/friends` | ✗ | ◐ app |
+| Clubs: public and private, roles, requests, notices, club posts (track C) | `/clubs`, `/clubs/new`, `/clubs/{slug}`, `/clubs/{slug}/manage` | `GET /clubs`, `GET /me/clubs`, `POST /clubs`, `GET`/`PUT /clubs/{slug}`, `…/posts`, `…/members`, `POST`/`DELETE …/membership`, `…/requests` (approve, decline), `PUT`/`DELETE …/members/{user}`, `POST`/`DELETE …/notices`, `POST …/owner`, `GET /posts/{post}/pictures/{position}` | ✗ | ◐ app |
+| Pages and verification (track C) | `/pages`, `/pages/new`, `/pages/{slug}`, `/pages/{slug}/manage` | `GET /pages`, `GET /me/pages`, `POST /pages`, `GET`/`PUT /pages/{slug}`, `…/posts`, `PUT`/`DELETE …/follow`, `GET`/`POST`/`DELETE …/managers`, `POST …/owner`, `POST …/verification` | ✗ | ◐ app |
+| Events, answers and reminders (track C) | `/events`, `/events/new`, `/events/{id}`, `/events/{id}/edit` | `GET /events`, `GET /me/events` (with reminder keys), `GET /me/event-hosts`, `POST /events`, `GET`/`PUT /events/{event}`, `…/going`, `POST …/cancellation`, `PUT`/`DELETE …/rsvp` | ✗ | ◐ app |
 | Appearance | `/settings/appearance` | ✗ | Settings → Appearance says the app follows the phone's light, dark and reduced-motion settings (owner decision: appearance stays on the device) | ✓ on the device |
 | App lock (biometrics) | not on the web | not needed | Settings | app only |
 
@@ -67,8 +71,8 @@ a row has a gap. The Desk is for staff and stays on the website.
 
 Each track builds the website pages and the API, and adds its rows here when it merges. The native
 app rebuild (E) merged without screens for D's, F's, A's and B's endpoints; track G added D's and
-F's. A's and B's rows wait for native screens, and their app column stays ✗ until a native screen
-calls them.
+F's. A's, B's and C's rows wait for native screens, and their app column stays ✗ until a native
+screen calls them.
 
 **The app now carries private messages without block, mute or report.** Since G, the app has the
 inbox, conversations and groups, but no way to block or mute a fan, no report flag on a message
@@ -81,7 +85,8 @@ next app track: native screens for A's and B's areas, block, mute and report fir
 | A | Home feed, reactions, saved posts, hashtags, notifications, search and explore, quick search, hover previews (merged) |
 | B | Block and mute, reports, the Proof desk, rules (merged) |
 | B2 | Appeals, legal pages, error pages, staff two-step on The Desk |
-| C | Friends, clubs, pages and verification, events, market |
+| C | Friends, clubs, pages and verification, events (merged) |
+| C2 | Market |
 | D | Realtime updates, direct messages, message requests, groups (merged) |
 | E | The app rebuilt as SuperNative screens, with no JavaScript (merged) |
 | F | API parity: accounts, settings, fans' watchlists and cards (merged) |

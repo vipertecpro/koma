@@ -165,7 +165,7 @@ included, until it's lifted. Suspending and lifting write `event.suspended` and
 
 ## Reminders, scheduled by the phone
 
-Koma has no notification service yet (track A builds it). The app doesn't need one to remind a fan:
+The app doesn't need the bell to remind a fan:
 both iOS and Android can schedule local notifications on the phone, which fire with no network.
 So the API hands the app everything it needs to keep its schedule right:
 
@@ -183,8 +183,16 @@ A withdrawn answer drops out. Reminders switched off send `reminders: []`. A mov
 keys, because the start time is part of the key, so the old reminders are cancelled and new ones
 scheduled. A reminder whose time has passed isn't sent at all.
 
-The website's reminder switch sets the same `remind` flag; web notifications are marked for
-track A in `Events/Show.tsx`.
+The website's reminder switch sets the same `remind` flag. Since the merge with track A, the
+bell carries the website's reminders: `koma:event-reminders` runs every five minutes and sends each
+fan who answered with reminders on one "starts within a day" and one "starts within the hour" line,
+keyed like the app's so each is sent once, even after it's read. A new time or a cancellation
+tells everyone who answered, except the host, the same way. These lines name no actor.
+
+Since the merge with track D, an answer or a withdrawal sends the event's counts
+(`events.counts`: going, interested, full) to the host and to up to 1,000 fans who answered, on
+their private channels, and an open event page updates in place. It's best-effort, as every signal
+is: one that can't be queued is logged.
 
 ## Browsing
 
@@ -230,8 +238,9 @@ The rulebook's checklist, answered for events:
   and on their own. A banned host's events disappear; a banned fan's answer stays in the count
   but drops out of the going list, as with club members.
 - **Removed or blocked.** A suspended club, page or event takes its events with it, for its hosts
-  too. Blocking is track B's: markers sit where the going list and answers will filter blocked
-  fans.
+  too. Since the merge with track B, the going list leaves out anyone on the other side of a block
+  from the reader, and a fan can't answer a fan-hosted event across a block (`404`, as the event
+  page itself).
 - **Twice at once.** Answers lock the event's row; the capacity is in the `UPDATE`'s `WHERE`; the
   answer is one upserted row; cancelling is `WHERE cancelled_at IS NULL`; suspending is
   `WHERE suspended_at IS NULL`. A second click changes nothing.

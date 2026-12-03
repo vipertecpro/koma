@@ -277,6 +277,17 @@ wait for the lock, which starves everyone else. The fix is a cache store built f
   subject, so deleting it deletes them; a fan who has left or was removed no longer sees them; the
   summary never carries a group's name or a message's text. Reading the conversation reads its
   notifications.
+- **Clubs, pages and events (track C), wired at the merge:** `club` (a private club's join
+  requests, to its owner and moderators; your request approved), `page` (you were added as a
+  manager; the page's verification decided, to its owner) and `event` (a new time, a cancellation,
+  and the day-before and hour-before reminders from `koma:event-reminders`). They carry no actor,
+  so nobody behind a club or page is named, and each has its own mute. The club, page or event is
+  the subject: deleting it deletes them, and the bell shows them only while the reader still
+  belongs (club requests only to owners and moderators, page lines only to managers) and the
+  subject isn't suspended or private to them.
+- **Club and page posts (track C):** the bell drops a post line once its club is suspended, or
+  private and the reader not a member, or its page suspended. A page's posts aren't hidden by blocks
+  between fans, and a mention in one notifies nobody, so the bell never names a page's manager.
 - **Phone push** (Firebase) waits for the owner's decision.
 - **Owner decisions, with the defaults built:** replies tell only the thread's starter; no Desk
   page; excerpts only of the fan's own words; a muted kind is dropped, not held back; the cache

@@ -91,8 +91,10 @@ runs in 7.4 ms and shared series in 5.8 ms with a warm cache. Suggestions are an
 prop, so the friends list paints first and they arrive a moment later.
 
 Two things are never suggested: you, and anyone you already follow (`NOT EXISTS` on `follows`).
-Banned fans are dropped when the people are loaded. Blocking arrives with the safety work, and the
-places it must filter are marked `// track B: block filter goes here`.
+Banned fans are dropped when the people are loaded. Since the merge with track B, anyone on the
+other side of a block, or muted, is left out of suggestions in the query, and a friends list leaves
+out anyone the reader blocked or was blocked by (a blocked fan's own list answers `404`, as their
+profile does).
 
 ### Seeding friendships
 
@@ -296,8 +298,9 @@ The rulebook's checklist, answered for clubs:
   are hidden in the club feed as everywhere else. Koma has no account deletion yet. When it
   arrives, it must hand on the clubs the account owns and count its memberships out, because the
   foreign keys' `ON DELETE CASCADE` removes the rows without touching `members_count`.
-- **Blocked fans.** Blocking arrives with track B. `// track B: block filter goes here` marks the
-  members list.
+- **Blocked fans.** Since the merge with track B, a club's member list leaves out anyone on the
+  other side of a block from the reader. The manage page still lists them, so moderators can act
+  on every member.
 - **Twice at once.** Joins, leaves, approvals and slugs are single statements with conflict
   handling. A double-tapped handover can't make two owners.
 - **End of a list.** Clubs, members and the club feed use keyset cursors. A deleted cursor row is

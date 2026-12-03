@@ -8,7 +8,7 @@ the website, the API and the app is in [`parity.md`](parity.md); the rules are i
 
 ✓ done · ◐ partly · ⧗ being built · · not started
 
-Last updated: 4 December 2026 (G merged; Koma stays local until there's funding for hosting).
+Last updated: 4 December 2026 (C merged: friends, clubs, pages and events; Koma stays local until there's funding for hosting).
 
 ## Built, on main
 
@@ -29,11 +29,15 @@ Last updated: 4 December 2026 (G merged; Koma stays local until there's funding 
 | A: home feed, reactions, saved posts, hashtags, notifications, search, explore, quick search, hover previews | C09, C12, C47–C50 | ✓ | ✓ | ✗ | Plan ✓, Track ✓, Merge pending (A-B) | 12–15 |
 | B: block and mute, reports (posts, comments, profiles and messages), the Proof desk, word, site and spoiler rules | C52 · A10 | ✓ | ✓ | ✗ | Track ✓, Merge pending (A-B) | 16–17 |
 | G: native app screens for D's and F's endpoints: join, verify, reset, onboarding, settings, a fan's watchlist and card, messages (polling `/conversations/pulse`) | | n/a | n/a | ✓ | Track ✓, Merge pending | koma-mobile (6d32b5b) |
+| C: friends and people you might know | C34 | ✓ | ✓ | ✗ | Track ✓, Merge pending (C) | 18 |
+| C: clubs, public and private, with roles, requests, notices and club posts | C35–C36 | ✓ | ✓ | ✗ | Track ✓, Merge pending (C) | 18 |
+| C: pages and verification | C37–C39 · A17 | ✓ | ✓ | ✗ | Track ✓, Merge pending (C) | 19 |
+| C: events, with answers, capacity and reminders | C40–C42 · A18 | ✓ | ✓ | ✗ | Track ✓, Merge pending (C) | 20 |
 
 **App** follows [`parity.md`](parity.md): tracks E and G's native screens cover every row marked
 ✓. A row marked ◐ has its screens with a piece missing: the profile photo is still chosen on the
-website, and a conversation shows no typing or "seen" and polls instead of holding a socket. A's
-and B's rows (✗) have their API but no native screens yet; they need a track of their own.
+website, and a conversation shows no typing or "seen" and polls instead of holding a socket. A's,
+B's and C's rows (✗) have their API but no native screens yet; they need a track of their own.
 
 ## Being built: the parallel tracks
 
@@ -43,7 +47,7 @@ who then runs the Fable merge gate.
 | Track | Area | Pages | Fable gates | Docs |
 |---|---|---|---|---|
 | B2 | Appeals, legal pages, error pages, staff two-step on The Desk | C08, C52, C53 · A10, A11 | | 16–17 |
-| C | Friends, clubs, pages and verification, events, market | C25, C33–C46 · A16–A19 | | 18–21 |
+| C2 | Market | C43–C46 · A19 | | 21 |
 
 **Merge notes.** Tracks B, C and D each made one koma-mobile commit of React screens (block and
 mute, friends, realtime in the web view) before the switch to a native app reached them. Those
@@ -51,7 +55,11 @@ commits are not merged: track E's native app replaces the React one, and native 
 areas follow once their server side is on main (track G for D's messages). F, D and E are merged,
 then A and B together, with their cross-track hooks wired in one commit at the merge (blocks in
 A's lists and D's messages, message reports, message notifications, the bell's live count). C
-follows on its own, because it changes the same shared files.
+merged on its own, because it changes the same shared files. At that merge, club and page posts
+were kept out of A's lists (a private club's posts reach only its current members, and nothing
+names a page's managers), C's markers for A, B and D were wired (the bell's `club`, `page` and
+`event` lines, blocks in friends, members and events, live event counts), and SQL clock
+comparisons were made to read UTC. Market carries over as C2.
 
 ## Still to build
 
@@ -121,6 +129,9 @@ an agent: `xcrun simctl keychain <udid> add-root-cert <Herd CA pem>`.
 | Search | No search of post text; no voice actors; Postgres trigram search now, Meilisearch later if it outgrows it |
 | Safety | Suspending or banning over a post or comment also removes it; reporters hear "action taken" for any warning, suspension or ban; a fan never hears of a dismissed report; a mute hides a fan from lists but not from what you saved or searched |
 | Rules | Moderators read them, admins and the owner change them; refusals name the word or site, holds never reveal the rule; held items sort right after urgent ones; staff aren't exempt; deleting a rule leaves its holds open |
+| Clubs | A private club stays private (it can't be made public); a removal bans the fan from the club for 30 days; club posts are never tagged and stay off Home, explore and search; saved posts and the bell show them only to current members |
+| Pages | Managers are private: a page's posts show the page, never who wrote them; blocks and mutes between fans don't hide them; a mention in one notifies nobody |
+| Events | "Show only to people going" is off, so an in-person address is public unless the host ticks it; lowering the capacity removes nobody; the bell reminds a day and an hour before; live counts go to the host and up to 1,000 fans who answered |
 | The Desk | Website only |
 | The app (G) | Profile photos are chosen on the website; setup finished elsewhere signs the app out to sign in again; polls every 15 s on the inbox, 6 s in a conversation and 30 s on Home (the badge); the Messages tab sits between Series and Me; signing out, including after a `401`, clears the app lock |
 
@@ -181,3 +192,21 @@ A track lists any finding it leaves open here when it merges, with the reason.
 | G: polls have no offline backoff (one 3 s call per tick) | Low; battery, not data |
 | G: leaving a group leaves the dead conversation on the back stack | Low; navigation only |
 | G: `data('status')` and `data('message')` not yet checked against being set from a deep-link query | Low; to verify; the worst case is a notice with forged text |
+| C S4: a manager is added, or a club or page handed over, without the other fan agreeing | Only the owned-limit check landed; the invitation to accept or decline, and a way to close an empty club or page, are open |
+| C S8: a club ban can't be lifted early | Removal bans for 30 days by default; there's no route for a moderator to lift it sooner |
+| C N1: a hostile cursor (`NaN`, `i64::MIN`) on club members or friends answers 500 | Low; only the sender's own request fails |
+| C N2: owned and upcoming limits are read then written | Low; the throttles bound it |
+| C N3: two handovers at once, or a rename racing a review, answer 500 | Low; the data stays right |
+| C N4: `managed_by` drops suspended pages without saying so | Low; managers aren't told why a page went |
+| C N5: unfollowing a suspended page answers 200 with its count | Low; leaving is fine |
+| C N6: an author's pictures on a suspended page are broken links | Low; the page is suspended |
+| C N7: private club pictures have no `Cache-Control: private, no-store` | Minor; a browser or proxy may keep a copy after access ends |
+| C N8: a club's or page's event depends on the fan who made it; a page's event list can end early | Low; seed and factory rows show the cursor repeat |
+| C N9: an answer racing a cancellation can land on the cancelled event | Low; the check isn't in the locked `UPDATE` yet |
+| C N11: every manager sees the verification evidence and staff notes | Low; owner-only is worth considering |
+| C N12: times written by SQL `now()` are labelled UTC | Right on UTC sessions (SQLx's default); off by the offset on any other |
+| C N13: with 20 pinned notices a new notice is dropped while the reply says it was posted | Low; cap pins |
+| C N14: the friends sort has no index; suggestions can come up short; Desk reasons can be only spaces | Low |
+| Merge C: the club manage page still lists blocked members | Moderators act on every member; the member list others read hides them |
+| Merge C: live event counts reach at most 1,000 fans who answered | Others see the counts on their next load |
+| Merge C: benchmarks not re-run after the club and page filters reached A's lists | Each filter is an `IS NULL` or an indexed `EXISTS`; re-run at the merge gate |
