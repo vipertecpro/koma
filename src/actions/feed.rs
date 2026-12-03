@@ -33,6 +33,10 @@ macro_rules! visible_author {
 
 /// The feed's id statement. `$1` the reader, `$2` the cursor (exclusive), `$3` how many ids.
 ///
+/// Posts written in a club or as a page stay where they were written (track C): a club's in the
+/// club, where its members read them, and a page's on the page. A followed fan's page post here
+/// would tell their followers who manages the page.
+///
 /// Three branches, one per way in, each reading one index in id order; no `OR`, so one cached
 /// plan serves every reader and every page. `GROUP BY id` keeps a post that arrives two ways once.
 pub const IDS: &str = concat!(
@@ -40,7 +44,8 @@ pub const IDS: &str = concat!(
        SELECT p.id FROM (SELECT followee_id FROM follows WHERE follower_id = $1 LIMIT 2000) f \
        CROSS JOIN LATERAL ( \
          SELECT id FROM posts \
-         WHERE user_id = f.followee_id AND removed_at IS NULL AND id < $2 AND ",
+         WHERE user_id = f.followee_id AND removed_at IS NULL AND club_id IS NULL AND page_id IS NULL \
+           AND id < $2 AND ",
     visible_author!(),
     " ORDER BY id DESC LIMIT $3) p \
        UNION ALL \
@@ -49,12 +54,14 @@ pub const IDS: &str = concat!(
                          ORDER BY updated_at DESC LIMIT 500) w \
        CROSS JOIN LATERAL ( \
          SELECT id FROM posts \
-         WHERE series_id = w.series_id AND removed_at IS NULL AND id < $2 AND ",
+         WHERE series_id = w.series_id AND removed_at IS NULL AND club_id IS NULL AND page_id IS NULL \
+           AND id < $2 AND ",
     visible_author!(),
     " ORDER BY id DESC LIMIT $3) p \
        UNION ALL \
        SELECT own.id FROM (SELECT id FROM posts \
-                           WHERE user_id = $1 AND removed_at IS NULL AND id < $2 \
+                           WHERE user_id = $1 AND removed_at IS NULL AND club_id IS NULL AND page_id IS NULL \
+                             AND id < $2 \
                            ORDER BY id DESC LIMIT $3) own \
      ) c GROUP BY id ORDER BY id DESC LIMIT $3"
 );

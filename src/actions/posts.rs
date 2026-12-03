@@ -149,8 +149,11 @@ pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
             .await?;
         }
         // Track A: a held post's tags are linked but not counted until a moderator lets it up, and
-        // nobody hears about it while only its author can see it.
-        hashtags::attach(id, &hashtags::parse(body), !held).await?;
+        // nobody hears about it while only its author can see it. Track C: a club's post stays in
+        // the club, so it's never tagged, and no tag page, search or Explore can count or list it.
+        if club_id.is_none() {
+            hashtags::attach(id, &hashtags::parse(body), !held).await?;
+        }
         // Track B (safety): a held post waits on the Proof desk under a report from the rules.
         match &draft.hold {
             Some(hold) => rules::file(hold, "post", id, user_id, body).await?,

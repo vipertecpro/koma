@@ -405,7 +405,7 @@ async fn tags(q: &str, limit: i64, offset: i64) -> laravel::Result<Vec<TagHit>> 
         "SELECT h.name, h.posts_count FROM hashtags h \
          WHERE h.name LIKE {contains} AND h.hidden_at IS NULL AND h.posts_count > 0 \
            AND EXISTS (SELECT 1 FROM post_hashtags ph JOIN posts p ON p.id = ph.post_id \
-             AND p.removed_at IS NULL JOIN users u ON u.id = p.user_id AND u.banned_at IS NULL \
+             AND p.removed_at IS NULL AND p.club_id IS NULL JOIN users u ON u.id = p.user_id AND u.banned_at IS NULL \
              WHERE ph.hashtag_id = h.id) \
          ORDER BY h.name = {q} DESC, h.name LIKE {prefix} DESC, h.posts_count DESC, h.name \
          LIMIT {limit} OFFSET {offset}"

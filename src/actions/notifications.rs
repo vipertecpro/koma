@@ -285,8 +285,10 @@ struct Row {
 /// A page of the fan's notifications, the latest activity first. Groups whose post or comment
 /// staff removed, whose every fan was banned, blocked either way or muted (track B), or whose
 /// conversation the fan has left, are skipped before the LIMIT. So is one the fan couldn't open:
-/// its post's author, or its comment's or thread's, is banned or a block stands between them.
-/// `unread` counts by the same rules; change the two together.
+/// its post's author, or its comment's or thread's, is banned or a block stands between them, or
+/// (track C) its post is in a private club the fan isn't in now, or a suspended club or page. A
+/// page's post speaks as the page, so a block of the fan who wrote it doesn't hide it. `unread`
+/// counts by the same rules; change the two together.
 pub async fn page(fan: &User, before: Option<i64>) -> laravel::Result<Notifications> {
     let (user_id, before, limit) = (fan.id, before.unwrap_or(i64::MAX), PAGE + 1);
     let rows = db::query!(
@@ -319,8 +321,14 @@ pub async fn page(fan: &User, before: Option<i64>) -> laravel::Result<Notificati
            AND (n.kind = 'oshi_birthday' OR actor.handle IS NOT NULL) \
            AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p JOIN users pu ON pu.id = p.user_id \
                 WHERE p.id = n.post_id AND p.removed_at IS NULL AND pu.banned_at IS NULL \
-                AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = n.user_id AND b.blocked_id = p.user_id) \
-                                                    OR (b.blocker_id = p.user_id AND b.blocked_id = n.user_id)))) \
+                AND (p.page_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM blocks b \
+                    WHERE (b.blocker_id = n.user_id AND b.blocked_id = p.user_id) \
+                       OR (b.blocker_id = p.user_id AND b.blocked_id = n.user_id))) \
+                AND (p.club_id IS NULL OR EXISTS (SELECT 1 FROM clubs pc WHERE pc.id = p.club_id \
+                    AND pc.suspended_at IS NULL AND (pc.visibility = 'public' OR EXISTS (SELECT 1 FROM club_members pm \
+                    WHERE pm.club_id = pc.id AND pm.user_id = n.user_id)))) \
+                AND (p.page_id IS NULL OR EXISTS (SELECT 1 FROM pages pp WHERE pp.id = p.page_id \
+                    AND pp.suspended_at IS NULL)))) \
            AND (n.comment_id IS NULL OR EXISTS (SELECT 1 FROM comments c JOIN users cu ON cu.id = c.user_id \
                 LEFT JOIN comments t ON t.id = c.parent_id LEFT JOIN users tu ON tu.id = t.user_id \
                 WHERE c.id = n.comment_id AND c.removed_at IS NULL AND cu.banned_at IS NULL \
@@ -454,8 +462,14 @@ pub async fn unread(user_id: i64) -> laravel::Result<i64> {
                      AND NOT EXISTS (SELECT 1 FROM mutes m WHERE m.muter_id = {user_id} AND m.muted_id = a.actor_id))) \
              AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p JOIN users pu ON pu.id = p.user_id \
                   WHERE p.id = n.post_id AND p.removed_at IS NULL AND pu.banned_at IS NULL \
-                  AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = n.user_id AND b.blocked_id = p.user_id) \
-                                                      OR (b.blocker_id = p.user_id AND b.blocked_id = n.user_id)))) \
+                  AND (p.page_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM blocks b \
+                      WHERE (b.blocker_id = n.user_id AND b.blocked_id = p.user_id) \
+                         OR (b.blocker_id = p.user_id AND b.blocked_id = n.user_id))) \
+                  AND (p.club_id IS NULL OR EXISTS (SELECT 1 FROM clubs pc WHERE pc.id = p.club_id \
+                      AND pc.suspended_at IS NULL AND (pc.visibility = 'public' OR EXISTS (SELECT 1 FROM club_members pm \
+                      WHERE pm.club_id = pc.id AND pm.user_id = n.user_id)))) \
+                  AND (p.page_id IS NULL OR EXISTS (SELECT 1 FROM pages pp WHERE pp.id = p.page_id \
+                      AND pp.suspended_at IS NULL)))) \
              AND (n.comment_id IS NULL OR EXISTS (SELECT 1 FROM comments c JOIN users cu ON cu.id = c.user_id \
                   LEFT JOIN comments t ON t.id = c.parent_id LEFT JOIN users tu ON tu.id = t.user_id \
                   WHERE c.id = n.comment_id AND c.removed_at IS NULL AND cu.banned_at IS NULL \

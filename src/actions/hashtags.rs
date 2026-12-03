@@ -172,6 +172,10 @@ pub async fn find(name: &str) -> laravel::Result<Option<Tag>> {
 /// either way or muted, track B) are skipped before the LIMIT, as in the home feed, so a run of
 /// them never leaves a page short or ends it early. The tag page brings strangers' posts to you
 /// unasked, so it covers as the home feed does.
+///
+/// Track C: a club's posts are never tagged (`posts::publish`), and are left out here as well. A
+/// page's posts are, and a block or mute of the fan who wrote one doesn't hide it: that would say
+/// who manages the page.
 pub async fn posts(tag: &Tag, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
     let (tag_id, before, limit) = (tag.id, before.unwrap_or(i64::MAX), PAGE + 1);
     let visibility = Visibility::of(reader.viewer()).await?;
@@ -179,8 +183,11 @@ pub async fn posts(tag: &Tag, reader: Reader, before: Option<i64>) -> laravel::R
     let ids = db::query!(
         "SELECT ph.post_id FROM post_hashtags ph JOIN posts ON posts.id = ph.post_id \
          WHERE ph.hashtag_id = {tag_id} AND ph.post_id < {before} AND posts.removed_at IS NULL \
+         AND posts.club_id IS NULL \
          AND NOT EXISTS (SELECT 1 FROM users b WHERE b.id = posts.user_id AND b.banned_at IS NOT NULL) \
-         AND posts.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
+         AND (posts.page_id IS NOT NULL OR posts.user_id <> ALL(string_to_array({hidden}, ',')::bigint[])) \
+         AND (posts.page_id IS NULL OR EXISTS (SELECT 1 FROM pages pg WHERE pg.id = posts.page_id \
+              AND pg.suspended_at IS NULL)) \
          ORDER BY ph.post_id DESC LIMIT {limit}"
     )
     .select_as::<i64>()

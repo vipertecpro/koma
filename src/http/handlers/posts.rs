@@ -162,7 +162,11 @@ fn preview(post: &PostCard) -> Head {
         (Some(series), None) => format!(" about {}", series.title),
         _ => String::new(),
     };
-    let head = Head::new().title(format!("{} (@{})", post.author.name, post.author.handle));
+    // Track C: a page's post is titled with the page, never the fan who wrote it.
+    let head = Head::new().title(match &post.page {
+        Some(page) => page.name.clone(),
+        None => format!("{} (@{})", post.author.name, post.author.handle),
+    });
 
     if post.spoiler || post.covered {
         return head.description(format!("A spoiler{about}. Open it on Koma when you're ready."));

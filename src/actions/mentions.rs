@@ -64,23 +64,37 @@ fn joins(c: char) -> bool {
 
 /// Tells the fans a new post or comment mentions. Runs inside the write's own transaction. Unknown
 /// handles and banned fans are skipped; the author never hears about themselves.
+///
+/// Track C: only fans who may read the post hear about it. A private club's post tells its members
+/// only, and a suspended club's or page's nobody. A post written as a page tells nobody: the bell
+/// names who did it, and who manages a page is private.
 pub async fn notify(author: &User, text: &str, about: About) -> laravel::Result<()> {
     let handles = parse(text);
     if handles.is_empty() {
         return Ok(());
     }
-
     // Handles contain only letters, digits, `_` and `.`, so a comma can't occur inside one.
     let list = handles.join(",");
+    let (post_id, in_post) = match about {
+        About::PostMention { post_id } => (Some(post_id), true),
+        About::CommentMention { post_id, .. } => (Some(post_id), false),
+        _ => (None, false),
+    };
     let recipients: Vec<i64> = db::query!(
-        "SELECT id FROM users WHERE handle = ANY(string_to_array({list}, ',')) AND banned_at IS NULL ORDER BY id"
+        "SELECT u.id FROM users u WHERE u.handle = ANY(string_to_array({list}, ',')) AND u.banned_at IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.id = {post_id} AND ( \
+                ({in_post} AND p.page_id IS NOT NULL) \
+             OR EXISTS (SELECT 1 FROM pages pg WHERE pg.id = p.page_id AND pg.suspended_at IS NOT NULL) \
+             OR EXISTS (SELECT 1 FROM clubs c WHERE c.id = p.club_id AND (c.suspended_at IS NOT NULL \
+                  OR (c.visibility = 'private' AND NOT EXISTS (SELECT 1 FROM club_members m \
+                      WHERE m.club_id = c.id AND m.user_id = u.id)))))) \
+         ORDER BY u.id"
     )
     .select()
     .await?
     .iter()
     .map(|row| row.try_get::<i64>(0))
     .collect::<laravel::Result<_>>()?;
-
     for recipient in recipients {
         notifications::notify(recipient, author, about).await?;
     }

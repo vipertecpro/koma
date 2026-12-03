@@ -67,13 +67,15 @@ pub async fn forget() -> laravel::Result<()> {
 async fn compute() -> laravel::Result<Explore> {
     let days = DAYS;
 
-    // Tags on visible posts by fans who aren't banned; hidden tags never trend.
+    // Tags on visible posts by fans who aren't banned; hidden tags never trend. Track C: nothing
+    // written in a club counts here, and nothing on a suspended page.
     let trending = db::query!(
         "SELECT h.name, count(*) AS posts FROM post_hashtags ph \
          JOIN hashtags h ON h.id = ph.hashtag_id AND h.hidden_at IS NULL \
-         JOIN posts p ON p.id = ph.post_id AND p.removed_at IS NULL \
+         JOIN posts p ON p.id = ph.post_id AND p.removed_at IS NULL AND p.club_id IS NULL \
          WHERE ph.created_at > now() - make_interval(days => {days}) \
            AND NOT EXISTS (SELECT 1 FROM users b WHERE b.id = p.user_id AND b.banned_at IS NOT NULL) \
+           AND NOT EXISTS (SELECT 1 FROM pages pg WHERE pg.id = p.page_id AND pg.suspended_at IS NOT NULL) \
          GROUP BY h.name ORDER BY posts DESC, h.name LIMIT 12"
     )
     .select_as::<TrendingTag>()
@@ -82,7 +84,7 @@ async fn compute() -> laravel::Result<Explore> {
     // Ranked by how many different fans posted, so one busy fan can't carry a series.
     let activity = db::query!(
         "SELECT p.series_id, count(*) AS posts, count(DISTINCT p.user_id) AS fans FROM posts p \
-         WHERE p.removed_at IS NULL AND p.series_id IS NOT NULL \
+         WHERE p.removed_at IS NULL AND p.series_id IS NOT NULL AND p.club_id IS NULL \
            AND p.created_at > now() - make_interval(days => {days}) \
            AND NOT EXISTS (SELECT 1 FROM users b WHERE b.id = p.user_id AND b.banned_at IS NOT NULL) \
          GROUP BY p.series_id ORDER BY fans DESC, posts DESC, p.series_id LIMIT 8"
