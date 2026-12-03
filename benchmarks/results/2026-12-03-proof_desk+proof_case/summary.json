@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-03T19:32:45+0530",
+  "scenario_set": "proof_desk+proof_case",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "Battery Power",
+    "load_average": "12.20 10.00 15.28",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.5",
+    "oha": "oha 1.16.0",
+    "git_commit": "d73c270",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T19:32:43"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "built"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 22736
+  },
+  "scenarios": [
+    {
+      "name": "proof_desk",
+      "method": "GET",
+      "path": "/desk/proofs as moderator@koma.test",
+      "expected_status": 200,
+      "status": "skipped",
+      "reason": "answered 302, expected 200"
+    },
+    {
+      "name": "proof_case",
+      "method": "GET",
+      "path": "/desk/proofs/post/151 as moderator@koma.test",
+      "expected_status": 200,
+      "status": "skipped",
+      "reason": "answered 302, expected 200"
+    }
+  ]
+}

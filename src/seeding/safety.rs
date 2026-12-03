@@ -6,7 +6,10 @@
 //! Blocking ends follows, so after the rows go in, any follow between a blocked pair is removed
 //! and those fans' counters are counted again. Reports come last: about one post in 150, one
 //! comment in 400 and one fan in 230 has been reported by one to four fans, never by themself or
-//! across a block, and the demo account has filed three. See docs/16-blocking-and-reports.md.
+//! across a block, and the demo account has filed three. Then the moderator account decides about
+//! a third of the reported posts, dismissing some and warning others, so the Proof desk has a
+//! history and reporters see outcomes. See docs/16-blocking-and-reports.md and
+//! docs/17-the-proof-desk.md.
 
 use std::fmt::Write as _;
 
@@ -18,6 +21,7 @@ pub struct Report {
     pub blocks: u64,
     pub mutes: u64,
     pub reports: u64,
+    pub decisions: u64,
 }
 
 /// The fans the demo account (id 1) has blocked and muted, and the fan who blocked it. Seeded
@@ -31,7 +35,7 @@ pub const BLOCKS_DEMO: u64 = 15;
 pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
     let connection = db::default_connection_for::<Postgres>()?;
     connection
-        .query("TRUNCATE blocks, mutes, reports RESTART IDENTITY")
+        .query("TRUNCATE blocks, mutes, reports, decisions RESTART IDENTITY")
         .statement()
         .await?;
     if users <= BLOCKS_DEMO {
@@ -39,6 +43,7 @@ pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
             blocks: 0,
             mutes: 0,
             reports: 0,
+            decisions: 0,
         });
     }
 
@@ -119,15 +124,20 @@ pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
     }
 
     reports(users).await?;
+    decisions().await?;
 
     let blocks = db::query!("SELECT count(*) FROM blocks").scalar::<i64>().await?;
     let mutes = db::query!("SELECT count(*) FROM mutes").scalar::<i64>().await?;
-    let reports = db::query!("SELECT count(*) FROM reports").scalar::<i64>().await?;
+    let reports = db::query!("SELECT count(*) FROM reports WHERE status = 'open'")
+        .scalar::<i64>()
+        .await?;
+    let decisions = db::query!("SELECT count(*) FROM decisions").scalar::<i64>().await?;
 
     Ok(Report {
         blocks: blocks.unwrap_or(0).max(0) as u64,
         mutes: mutes.unwrap_or(0).max(0) as u64,
         reports: reports.unwrap_or(0).max(0) as u64,
+        decisions: decisions.unwrap_or(0).max(0) as u64,
     })
 }
 
@@ -214,6 +224,36 @@ async fn reports(users: u64) -> laravel::Result<()> {
          ON CONFLICT DO NOTHING"
     )
     .insert()
+    .await?;
+
+    Ok(())
+}
+
+/// The account that decides seeded reports: the moderator, who outranks every fan.
+const MODERATOR: i64 = 3;
+
+/// Decisions on about a third of the reported posts by fans, made a day ago by the moderator:
+/// even ids dismissed, odd ids warned. Nothing is removed, so every seeded post stays readable.
+/// Each decision closes the reports about its post, as deciding does for real.
+async fn decisions() -> laravel::Result<()> {
+    let (first, moderator) = (STAFF.len() as i64 + 1, MODERATOR);
+    db::query!(
+        "WITH picked AS ( \
+             SELECT DISTINCT target_type, target_id, target_user_id FROM reports \
+             WHERE status = 'open' AND target_type = 'post' AND target_id % 3 = 0 AND target_user_id >= {first}), \
+         made AS ( \
+             INSERT INTO decisions (target_type, target_id, target_user_id, outcome, reason, decided_by, created_at) \
+             SELECT target_type, target_id, target_user_id, \
+                    CASE WHEN target_id % 2 = 0 THEN 'dismissed' ELSE 'warned' END, \
+                    CASE WHEN target_id % 2 = 0 THEN 'Read it twice. It doesn''t break a rule.' \
+                         ELSE 'Please use the spoiler switch, and keep it civil.' END, \
+                    {moderator}, now() - interval '1 day' \
+             FROM picked ORDER BY target_id \
+             RETURNING id, target_type, target_id, created_at) \
+         UPDATE reports r SET status = 'closed', closed_at = greatest(r.created_at, m.created_at), decision_id = m.id \
+         FROM made m WHERE r.target_type = m.target_type AND r.target_id = m.target_id AND r.status = 'open'"
+    )
+    .update()
     .await?;
 
     Ok(())

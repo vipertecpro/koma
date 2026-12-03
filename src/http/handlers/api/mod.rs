@@ -25,5 +25,6 @@ pub mod watchlist_entries;
 
 // Track B (safety).
 pub mod blocks;
+pub mod decisions;
 pub mod mutes;
 pub mod reports;

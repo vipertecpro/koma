@@ -271,6 +271,9 @@ export interface MyReport {
     about: string | null;
     status: 'open' | 'closed';
     filed: string;
+    /** Once decided: never which sanction, never who. */
+    outcome: 'removed' | 'action' | 'no_action' | null;
+    decided: string | null;
 }
 
 /** One thing waiting in the Proof desk: every open report about it, grouped. */
@@ -288,4 +291,63 @@ export interface QueuedReport {
     link: string | null;
     gone: boolean;
     first_reported: string;
+    /** Whether the viewer outranks the fan it's about, and so may decide it. */
+    decidable: boolean;
+}
+
+export type Outcome = 'dismissed' | 'removed' | 'warned' | 'suspended' | 'banned';
+
+/** A decision in a fan's history on the Proof desk. Only staff see `by`. */
+export interface PastDecision {
+    id: number;
+    target_type: 'post' | 'comment' | 'user';
+    target_id: number;
+    outcome: Outcome;
+    reason: string;
+    days: number | null;
+    decided: string;
+    by: string | null;
+    reversed: boolean;
+}
+
+/** An open report on the Proof desk's case page: what and why, never who. */
+export interface CaseReport {
+    id: number;
+    reason: string;
+    note: string | null;
+    excerpt: string | null;
+    filed: string;
+}
+
+/** Everything the Proof desk shows about one reported thing. */
+export interface ProofCase {
+    target_type: 'post' | 'comment' | 'user';
+    target_id: number;
+    person: { id: number; handle: string; name: string; standing: 'active' | 'suspended' | 'banned' };
+    content: string | null;
+    pictures: number;
+    removed: boolean;
+    gone: boolean;
+    link: string | null;
+    reports: CaseReport[];
+    latest: PastDecision | null;
+    history: PastDecision[];
+    open_about_person: number;
+    decidable: boolean;
+    why_not: string | null;
+    can_moderate_people: boolean;
+}
+
+/** A decision about your own things, as Settings → Safety lists it: never who decided. */
+export interface MyDecision {
+    id: number;
+    target_type: 'post' | 'comment' | 'user';
+    target_id: number;
+    outcome: Exclude<Outcome, 'dismissed'>;
+    reason: string;
+    days: number | null;
+    decided: string;
+    reversed: boolean;
+    excerpt: string | null;
+    link: string | null;
 }

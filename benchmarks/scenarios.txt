@@ -59,4 +59,6 @@ safety_settings      GET  /settings/safety                         200  as=demo@
 # B2: reports. Settings → Safety now lists the demo account's own reports too, and the Proof
 # desk groups every open report, signed in as the seeded moderator.
 proof_desk           GET  /desk/proofs                             200  as=moderator@koma.test
+# B3: the Proof desk's busiest case: every open report, the text, the fan's history.
+proof_case           GET  /desk/proofs/post/{reported_post}        200  as=moderator@koma.test
 # End of track B.

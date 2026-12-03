@@ -2343,6 +2343,53 @@ a:focus-visible > .k-portrait img {
     justify-content: flex-end;
     gap: 8px;
 }
+
+/* Track B (safety): the Proof desk. The case a moderator has moved to with j/k carries the focus
+   ring on its whole card, so it's plain which one Enter opens. */
+.k-case {
+    transition: box-shadow 120ms ease;
+}
+.k-case:has(.k-case__open:focus-visible) {
+    box-shadow: var(--k-focus);
+}
+.k-case__open {
+    color: var(--k-text);
+    font-weight: 600;
+    text-decoration: none;
+}
+.k-case__open:focus-visible {
+    outline: none;
+}
+.k-choices label:has(input:checked) .k-kbd {
+    border-color: currentColor;
+    color: inherit;
+}
+.k-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.k-link-button:focus-visible {
+    outline: none;
+    box-shadow: var(--k-focus);
+    border-radius: var(--k-r-xs);
+}
+.k-keys {
+    display: grid;
+    gap: 6px;
+    margin: 10px 0 0;
+}
+.k-keys > div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.k-keys dd {
+    margin: 0;
+}
 /* End of track B. */
 
 /* The system setting, or Koma's own "Reduce motion" choice in Appearance settings. */

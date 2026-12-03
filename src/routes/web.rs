@@ -206,6 +206,10 @@ pub fn routes(route: &mut Router) {
 
             // Track B (safety): the Proof desk.
             route.get("/proofs", desk::proofs::index);
+            route.get("/proofs/{kind}/{id}", desk::proofs::show);
+            route
+                .post("/proofs/{kind}/{id}/decision", desk::proofs::decide)
+                .middleware(throttles::moderation());
             // End of track B.
         });
     });

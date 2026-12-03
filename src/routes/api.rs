@@ -8,7 +8,7 @@ use crate::http::handlers::api::{
     user_posts, watched_episodes, watchlist_entries,
 };
 // Track B (safety).
-use crate::http::handlers::api::{blocks, mutes, reports};
+use crate::http::handlers::api::{blocks, decisions, mutes, reports};
 use crate::routes::throttles;
 use crate::services::api_tokens::ApiTokens;
 
@@ -54,6 +54,7 @@ pub fn routes(route: &mut Router) {
                 route.get("/reports/reasons", reports::reasons);
                 route.get("/me/reports", reports::index);
                 route.post("/reports", reports::store).middleware(throttles::reports());
+                route.get("/me/decisions", decisions::index);
                 // End of track B.
                 route.get("/users/{user:handle}/followers", followers::index);
                 route.get("/users/{user:handle}/following", following::index);

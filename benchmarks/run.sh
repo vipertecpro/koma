@@ -100,6 +100,12 @@ resolve_path() {
     path="${path//\{character\}/${character:-none}}"
     path="${path//\{post\}/${post:-0}}"
     path="${path//\{busy_post\}/${busy_post:-0}}"
+    # Track B (safety): {reported_post} is the post with the most open reports, the Proof desk's busiest case.
+    if [[ "$path" == *"{reported_post}"* ]]; then
+        path="${path//\{reported_post\}/$(psql "$url" -Atc "SELECT target_id FROM reports \
+            WHERE status = 'open' AND target_type = 'post' GROUP BY target_id ORDER BY count(*) DESC, target_id LIMIT 1")}"
+    fi
+    # End of track B.
     path="${path//\{busy_series\}/${busy% *}}"
     echo "${path//\{busy_episode\}/${busy##* }}"
 }

@@ -113,6 +113,10 @@
         "proof_desk": {
             "p95_ms": 80,
             "min_rps": 500
+        },
+        "proof_case": {
+            "p95_ms": 60,
+            "min_rps": 800
         }
     }
 }

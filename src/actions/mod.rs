@@ -22,4 +22,6 @@ pub mod watchlist;
 
 // Track B (safety): blocking and muting, reports, the proof desk, rules and appeals.
 pub mod blocks;
+pub mod decisions;
+pub mod moderation;
 pub mod reports;

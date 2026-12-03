@@ -1,21 +1,52 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Icon, REPORT_REASONS } from '@koma/ui';
+import { useRef } from 'react';
 
+import { KeyHelp, focusInView, useShortcuts } from '@/components/Shortcuts';
 import DeskLayout, { DeskEmpty } from '@/layouts/DeskLayout';
 import type { QueuedReport } from '@/types';
 
 const KIND = { post: 'Post', comment: 'Comment', user: 'Profile' } as const;
 
-function reasonLabel(key: string): string {
+export function reasonLabel(key: string): string {
     return REPORT_REASONS.find((reason) => reason.key === key)?.label ?? key;
+}
+
+export function caseHref(item: { target_type: string; target_id: number }): string {
+    return `/desk/proofs/${item.target_type}/${item.target_id}`;
 }
 
 /**
  * The Proof desk: open reports grouped by what they're about. Urgent reasons come first
  * (sexualising a minor, self-harm, violence), then whatever most fans reported, then whatever has
  * waited longest. Nothing here names a reporter.
+ *
+ * Keyboard: j and k (or the arrows, once a case has focus) move between cases, Enter or o opens
+ * the one with focus.
  */
 export default function Index({ queue, waiting, limit }: { queue: QueuedReport[]; waiting: number; limit: number }) {
+    const list = useRef<HTMLOListElement>(null);
+
+    function move(step: number) {
+        const links = Array.from(list.current?.querySelectorAll<HTMLAnchorElement>('.k-case__open') ?? []);
+        const at = links.indexOf(document.activeElement as HTMLAnchorElement);
+        focusInView(links[at === -1 ? 0 : Math.min(Math.max(at + step, 0), links.length - 1)]);
+    }
+    const onCase = () => document.activeElement?.classList.contains('k-case__open') ?? false;
+
+    useShortcuts({
+        j: () => move(1),
+        k: () => move(-1),
+        ArrowDown: () => onCase() && (move(1), true),
+        ArrowUp: () => onCase() && (move(-1), true),
+        o: () => {
+            const active = document.activeElement;
+            if (active instanceof HTMLAnchorElement && active.classList.contains('k-case__open')) {
+                router.visit(active.href);
+            }
+        },
+    });
+
     return (
         <DeskLayout
             title="Proof desk"
@@ -29,11 +60,21 @@ export default function Index({ queue, waiting, limit }: { queue: QueuedReport[]
                 </DeskEmpty>
             ) : (
                 <div className="grid max-w-[860px] gap-3">
-                    <p className="m-0 text-sm text-muted">
-                        <span className="k-num">{waiting}</span> {waiting === 1 ? 'thing waits' : 'things wait'}
-                        {waiting > limit ? `; the first ${limit} are shown` : ''}.
-                    </p>
-                    <ol className="m-0 grid list-none gap-3 p-0">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="m-0 text-sm text-muted">
+                            <span className="k-num">{waiting}</span> {waiting === 1 ? 'thing waits' : 'things wait'}
+                            {waiting > limit ? `; the first ${limit} are shown` : ''}.
+                        </p>
+                        <KeyHelp
+                            keys={[
+                                ['j', 'Next case'],
+                                ['k', 'Previous case'],
+                                ['Enter', 'Open the case'],
+                                ['?', 'Show or hide these keys'],
+                            ]}
+                        />
+                    </div>
+                    <ol ref={list} className="m-0 grid list-none gap-3 p-0">
                         {queue.map((item) => (
                             <li key={`${item.target_type}-${item.target_id}`}>
                                 <Item item={item} />
@@ -48,7 +89,7 @@ export default function Index({ queue, waiting, limit }: { queue: QueuedReport[]
 
 function Item({ item }: { item: QueuedReport }) {
     return (
-        <article className="k-card overflow-hidden" aria-label={`${KIND[item.target_type]} by @${item.handle}`}>
+        <article className="k-card k-case overflow-hidden" aria-label={`${KIND[item.target_type]} by @${item.handle}`}>
             <div className="grid gap-2 p-4">
                 <header className="flex flex-wrap items-center gap-2 text-sm">
                     {item.urgent ? (
@@ -58,10 +99,11 @@ function Item({ item }: { item: QueuedReport }) {
                         </span>
                     ) : null}
                     <span className="k-chip">{KIND[item.target_type]}</span>
-                    <Link href={`/desk/people/${item.target_user_id}`} className="font-semibold text-fg no-underline">
+                    <Link href={caseHref(item)} className="k-case__open">
                         {item.name}
                     </Link>
                     <span className="text-muted">@{item.handle}</span>
+                    {item.decidable ? null : <span className="k-chip">Above your rank</span>}
                     <span className="ml-auto text-xs text-muted">
                         <span className="k-num">{item.reports}</span> {item.reports === 1 ? 'report' : 'reports'} ·
                         since{' '}
@@ -88,7 +130,10 @@ function Item({ item }: { item: QueuedReport }) {
                     ))}
                 </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2 px-4 py-3 text-sm">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-surface-2 px-4 py-3 text-sm">
+                <Link href={caseHref(item)} className="font-medium text-fg no-underline" tabIndex={-1}>
+                    {item.decidable ? 'Decide' : 'Read the case'}
+                </Link>
                 {item.gone ? (
                     <span className="text-muted">
                         Deleted by its author since it was reported. The text above is what was reported.

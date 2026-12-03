@@ -183,6 +183,27 @@ impl DeskPolicy {
     pub async fn view_reports(user: &User) -> laravel::Result<Access> {
         DeskPolicy::holds(user, Permission::ContentModerate).await
     }
+
+    /// Deciding reports about `person`: staff who review content and outrank them, so nobody
+    /// decides about their peers, their seniors or themselves. Suspending and banning also need
+    /// `moderate`.
+    pub async fn decide_report(user: &User, person: &User) -> laravel::Result<Access> {
+        let held = DeskPolicy::holds(user, Permission::ContentModerate).await?;
+
+        if !held.allowed() {
+            return Ok(held);
+        }
+        if user.id == person.id {
+            return Ok(Access::deny("This is about you, so someone else decides it."));
+        }
+
+        Ok(
+            match permission::rank(user.id).await? > permission::rank(person.id).await? {
+                true => Access::allow(),
+                false => Access::deny(format!("@{} holds a role at or above yours.", person.handle)),
+            },
+        )
+    }
     // End of track B.
 }
 

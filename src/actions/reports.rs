@@ -6,8 +6,8 @@
 //!   block, a ban or a removal gives the same 404 as something that doesn't exist. Nobody can use
 //!   the report form to find out whether a hidden post is there.
 //! - **One open report per fan per thing.** Reporting again says so instead of adding a row.
-//! - **The reporter never learns who decides.** "Your reports" shows the reason and whether it's
-//!   still open; the outcome comes from the Proof desk without a staff name.
+//! - **The reporter never learns who decides.** "Your reports" shows the reason, whether it's
+//!   still open and, once decided, the outcome in three words, without a staff name.
 //!
 //! See docs/16-blocking-and-reports.md.
 
@@ -17,6 +17,7 @@ use serde::Serialize;
 
 use crate::actions::blocks;
 use crate::actions::comments;
+use crate::actions::decisions;
 use crate::actions::posts::{self, Reader};
 use crate::models::{Standing, User};
 
@@ -208,6 +209,11 @@ pub struct MyReport {
     pub status: String,
     /// UTC, ISO 8601.
     pub filed: String,
+    /// Once decided: "removed", "action" (a warning, suspension or ban, not said which) or
+    /// "no_action". Never who decided.
+    pub outcome: Option<String>,
+    /// UTC, ISO 8601, once decided.
+    pub decided: Option<String>,
 }
 
 /// How many of their own reports a fan sees at a time.
@@ -224,8 +230,11 @@ pub async fn mine(reporter: i64, before: Option<i64>) -> laravel::Result<MyRepor
     let (before, limit) = (before.unwrap_or(i64::MAX), MINE_PAGE + 1);
     let mut reports = db::query!(
         "SELECT r.id, r.target_type, r.reason, u.handle AS about, r.status, \
-                to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS filed \
-         FROM reports r LEFT JOIN users u ON u.id = r.target_user_id \
+                to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS filed, \
+                CASE WHEN d.id IS NULL THEN NULL WHEN d.outcome = 'dismissed' THEN 'no_action' \
+                     WHEN d.outcome = 'removed' THEN 'removed' ELSE 'action' END AS outcome, \
+                to_char(r.closed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS decided \
+         FROM reports r LEFT JOIN users u ON u.id = r.target_user_id LEFT JOIN decisions d ON d.id = r.decision_id \
          WHERE r.reporter_id = {reporter} AND r.id < {before} ORDER BY r.id DESC LIMIT {limit}"
     )
     .select_as::<MyReport>()
@@ -261,6 +270,8 @@ pub struct Queued {
     pub gone: bool,
     /// UTC, ISO 8601; the page shows it in the reader's time zone.
     pub first_reported: String,
+    /// Whether the viewer outranks the fan it's about, and so may decide it.
+    pub decidable: bool,
 }
 
 /// How many things the queue shows at once.
@@ -269,7 +280,7 @@ pub const QUEUE_LIMIT: i64 = 100;
 /// Open reports grouped by what they're about: urgent reasons first, then the most reported,
 /// then the longest waiting. Grouping and that order rule out a keyset cursor, so the queue is
 /// capped instead and the page says how many more wait; working through it brings them up.
-pub async fn queue() -> laravel::Result<Vec<Queued>> {
+pub async fn queue(viewer: &User) -> laravel::Result<Vec<Queued>> {
     #[derive(db::FromRow)]
     struct Row {
         target_type: String,
@@ -314,6 +325,8 @@ pub async fn queue() -> laravel::Result<Vec<Queued>> {
     )
     .select_as::<Row>()
     .await?;
+    let ranks = decisions::staff_ranks().await?;
+    let rank = |id: i64| ranks.get(&id).copied().unwrap_or(0);
 
     Ok(rows
         .into_iter()
@@ -337,6 +350,7 @@ pub async fn queue() -> laravel::Result<Vec<Queued>> {
                 link,
                 gone: row.gone,
                 first_reported: row.first_reported,
+                decidable: row.target_user_id != viewer.id && rank(viewer.id) > rank(row.target_user_id),
             }
         })
         .collect())
