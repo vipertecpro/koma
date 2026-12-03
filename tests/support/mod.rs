@@ -5,7 +5,7 @@ use app::models::{Character, Episode, Series, User};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::time::{Timestamp, ToSpan};
-use totp_rs::{Algorithm, Secret, TOTP};
+use totp_rs::{Algorithm, Builder, Secret};
 
 /// Gives `user` a staff role by its slug, such as "moderator".
 pub async fn grant(user: &User, role: &str) {
@@ -34,19 +34,17 @@ pub async fn enable_two_factor(user: &mut User, recovery: &[&str]) -> String {
 
 /// The code an authenticator app shows right now.
 pub fn code_now(secret: &str, account: &str) -> String {
-    let bytes = Secret::Encoded(secret.to_owned()).to_bytes().unwrap();
-    TOTP::new(
-        Algorithm::SHA1,
-        6,
-        1,
-        30,
-        bytes,
-        Some("Koma".into()),
-        account.to_owned(),
-    )
-    .unwrap()
-    .generate_current()
-    .unwrap()
+    Builder::new()
+        .with_algorithm(Algorithm::SHA1)
+        .with_digits(6)
+        .with_step_duration(30)
+        .with_secret(Secret::try_from_base32(secret).unwrap())
+        .with_issuer(Some("Koma"))
+        .with_account_name(account)
+        .build()
+        .unwrap()
+        .generate_current()
+        .to_string()
 }
 
 /// A finished series whose episodes all aired `days_ago` days ago (`None`: not aired yet).

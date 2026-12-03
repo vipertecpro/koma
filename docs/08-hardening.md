@@ -50,7 +50,9 @@ again for the rest of its 30 seconds.
   ```
 
 - **Constant-time comparison** of each candidate code, so response timing says nothing about how
-  many digits were right.
+  many digits were right. Since totp-rs 6, `Totp::check` does this itself: it tries the current
+  step and one either side and compares each with `constant_time_eq`, so Koma no longer carries
+  its own comparison.
 
 ## A limit on every write
 

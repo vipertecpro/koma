@@ -4,7 +4,7 @@
 use laravel::db;
 use laravel::rate_limit::Limit;
 use laravel::str;
-use totp_rs::{Algorithm, Secret, TOTP};
+use totp_rs::{Algorithm, Builder, Secret, Totp};
 
 use crate::models::User;
 
@@ -22,7 +22,7 @@ pub fn limit_key(user_id: i64) -> String {
 
 /// A fresh base32 secret to show once, as a QR code and as text.
 pub fn new_secret() -> String {
-    Secret::generate_secret().to_encoded().to_string()
+    Secret::generate().to_base32()
 }
 
 /// Whether `code` is the current code for `secret`, allowing one 30-second step of clock drift.
@@ -57,17 +57,9 @@ fn step_of(secret: &str, account: &str, code: &str, now: u64) -> Option<u64> {
     if code.len() != 6 {
         return None;
     }
-    let totp = totp(secret, account).ok()?;
-    let step = now / 30;
 
-    [step.saturating_sub(1), step, step + 1]
-        .into_iter()
-        .find(|candidate| same(&totp.generate(candidate * 30), &code))
-}
-
-/// Compares two codes in constant time, so the response time says nothing about how close a guess was.
-fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |diff, (x, y)| diff | (x ^ y)) == 0
+    // totp-rs compares in constant time, so the response time says nothing about how close a guess was.
+    totp(secret, account).ok()?.check(&code, now)
 }
 
 fn now() -> u64 {
@@ -76,7 +68,7 @@ fn now() -> u64 {
 
 /// The `otpauth://` URL an authenticator app reads from the QR code.
 pub fn setup_url(secret: &str, account: &str) -> laravel::Result<String> {
-    Ok(totp(secret, account)?.get_url())
+    Ok(totp(secret, account)?.to_url()?)
 }
 
 /// The setup URL drawn as an inline SVG QR code, so no image leaves the server.
@@ -98,16 +90,14 @@ pub fn recovery_codes() -> Vec<String> {
         .collect()
 }
 
-fn totp(secret: &str, account: &str) -> laravel::Result<TOTP> {
-    let bytes = Secret::Encoded(secret.to_owned()).to_bytes()?;
-
-    Ok(TOTP::new(
-        Algorithm::SHA1,
-        6,
-        1,
-        30,
-        bytes,
-        Some("Koma".into()),
-        account.to_owned(),
-    )?)
+fn totp(secret: &str, account: &str) -> laravel::Result<Totp> {
+    Ok(Builder::new()
+        .with_algorithm(Algorithm::SHA1)
+        .with_digits(6)
+        .with_skew(1)
+        .with_step_duration(30)
+        .with_secret(Secret::try_from_base32(secret)?)
+        .with_issuer(Some("Koma"))
+        .with_account_name(account)
+        .build()?)
 }
