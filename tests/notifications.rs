@@ -226,7 +226,7 @@ async fn only_the_fan_reads_their_notifications(app: Application) {
         .assert_ok()
         .assert_inertia()
         .component("Settings/Notifications")
-        .has_count("settings", 8);
+        .has_count("settings", 11);
 }
 
 #[laravel::test]

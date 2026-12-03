@@ -69,7 +69,10 @@ export const KIND_ICON: Record<NotificationKind, IconName> = {
 const thing = (item: AppNotification) => (item.comment_id !== null ? 'comment' : 'post');
 
 /** Kinds with an actor. 推し birthdays and club, page and event news have none and read `summary`. */
-const VERB: Record<Exclude<NotificationKind, 'oshi_birthday' | 'club' | 'page' | 'event'>, (item: AppNotification) => string> = {
+const VERB: Record<
+    Exclude<NotificationKind, 'oshi_birthday' | 'club' | 'page' | 'event'>,
+    (item: AppNotification) => string
+> = {
     follow: () => 'followed you',
     reaction: (item) => `reacted to your ${thing(item)}`,
     comment: () => 'commented on your post',
