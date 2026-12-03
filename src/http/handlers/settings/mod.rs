@@ -9,3 +9,6 @@ pub mod recovery_codes;
 pub mod security;
 pub mod two_factor;
 pub mod two_factor_confirmations;
+
+// Track B (safety).
+pub mod safety;

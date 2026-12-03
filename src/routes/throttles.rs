@@ -63,3 +63,11 @@ pub fn account_changes() -> Throttle {
         .and(Limit::per_hour(30))
         .bucket("account-changes")
 }
+
+// Track B (safety).
+
+/// Blocking, unblocking, muting and unmuting share one bucket: someone tidying who they see is a
+/// few taps, not a script toggling thousands of rows.
+pub fn blocks() -> Throttle {
+    Throttle::per_minute(30).and(Limit::per_day(500)).bucket("blocks")
+}

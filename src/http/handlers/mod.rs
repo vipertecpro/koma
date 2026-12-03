@@ -24,3 +24,7 @@ pub mod settings;
 pub mod watched_episodes;
 pub mod watchlist_entries;
 pub mod watchlists;
+
+// Track B (safety).
+pub mod blocks;
+pub mod mutes;

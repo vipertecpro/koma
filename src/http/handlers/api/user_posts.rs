@@ -1,6 +1,7 @@
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
 
+use crate::actions::blocks;
 use crate::actions::posts::{self, Feed, Reader};
 use crate::models::{Standing, User};
 
@@ -16,6 +17,18 @@ pub async fn index(
 ) -> laravel::Result<Json<Feed>> {
     if user.standing() == Standing::Banned {
         return Err(laravel::abort(404));
+    }
+    if viewer.id != user.id {
+        let relation = blocks::relation(viewer.id, user.id).await?;
+        if relation.blocked_by {
+            return Err(laravel::abort(404));
+        }
+        if relation.blocking {
+            return Ok(Json(Feed {
+                posts: Vec::new(),
+                next: None,
+            }));
+        }
     }
 
     Ok(Json(

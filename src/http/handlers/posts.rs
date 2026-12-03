@@ -56,7 +56,7 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<PostForm>,
 ) -> laravel::Result<Redirect> {
-    let id = posts::publish(&user, draft(form).await?).await?;
+    let id = posts::publish(&user, draft(&user, form).await?).await?;
 
     Ok(Redirect::to(format!("/p/{id}")).with("status", "Posted."))
 }

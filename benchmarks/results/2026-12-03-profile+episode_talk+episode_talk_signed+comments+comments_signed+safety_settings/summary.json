@@ -1,0 +1,366 @@
+{
+  "date": "2026-12-03T15:49:06+0530",
+  "scenario_set": "profile+episode_talk+episode_talk_signed+comments+comments_signed+safety_settings",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "AC Power",
+    "load_average": "21.37 25.23 17.80",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.5",
+    "oha": "oha 1.16.0",
+    "git_commit": "8c515c7",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T15:45:43"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "built"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 22784
+  },
+  "scenarios": [
+    {
+      "name": "profile",
+      "method": "GET",
+      "path": "/@demo",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 7079.52201197108,
+        "p50_ms": 4.915042,
+        "p95_ms": 7.856083,
+        "p99_ms": 83.120125
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 87216,
+      "runs": [
+        {
+          "rps": 9923.751088627223,
+          "p50_ms": 4.876,
+          "p95_ms": 6.110375,
+          "p99_ms": 7.181709,
+          "statuses": {
+            "200": 99295
+          },
+          "errors": 0
+        },
+        {
+          "rps": 7079.52201197108,
+          "p50_ms": 4.915042,
+          "p95_ms": 7.856083,
+          "p99_ms": 83.120125,
+          "statuses": {
+            "200": 71203
+          },
+          "errors": 0
+        },
+        {
+          "rps": 579.9381167048888,
+          "p50_ms": 83.75954200000001,
+          "p95_ms": 197.25604099999998,
+          "p99_ms": 253.460875,
+          "statuses": {
+            "200": 5835
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/profile-run1.json",
+        "raw/profile-run2.json",
+        "raw/profile-run3.json"
+      ]
+    },
+    {
+      "name": "episode_talk",
+      "method": "GET",
+      "path": "/series/pok-mon-concierge/ep/4",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 7047.550189691912,
+        "p50_ms": 5.789917,
+        "p95_ms": 11.312833,
+        "p99_ms": 29.407292
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 77248,
+      "runs": [
+        {
+          "rps": 970.1790737162653,
+          "p50_ms": 10.001041,
+          "p95_ms": 206.657,
+          "p99_ms": 415.348667,
+          "statuses": {
+            "200": 9711
+          },
+          "errors": 0
+        },
+        {
+          "rps": 7047.550189691912,
+          "p50_ms": 5.789917,
+          "p95_ms": 11.312833,
+          "p99_ms": 29.407292,
+          "statuses": {
+            "200": 70521
+          },
+          "errors": 0
+        },
+        {
+          "rps": 8938.111823550566,
+          "p50_ms": 5.26225,
+          "p95_ms": 7.830625,
+          "p99_ms": 11.97375,
+          "statuses": {
+            "200": 89461
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/episode_talk-run1.json",
+        "raw/episode_talk-run2.json",
+        "raw/episode_talk-run3.json"
+      ]
+    },
+    {
+      "name": "comments",
+      "method": "GET",
+      "path": "/p/5988 (only discussion)",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 11578.929813960158,
+        "p50_ms": 4.135334,
+        "p95_ms": 5.399916,
+        "p99_ms": 6.522959
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 72160,
+      "runs": [
+        {
+          "rps": 11233.412989505186,
+          "p50_ms": 4.310625,
+          "p95_ms": 5.6129999999999995,
+          "p99_ms": 6.522959,
+          "statuses": {
+            "200": 112393
+          },
+          "errors": 0
+        },
+        {
+          "rps": 11578.929813960158,
+          "p50_ms": 4.135334,
+          "p95_ms": 5.399916,
+          "p99_ms": 6.793583,
+          "statuses": {
+            "200": 115830
+          },
+          "errors": 0
+        },
+        {
+          "rps": 12035.221811009033,
+          "p50_ms": 4.012542,
+          "p95_ms": 5.14825,
+          "p99_ms": 6.049417,
+          "statuses": {
+            "200": 120413
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/comments-run1.json",
+        "raw/comments-run2.json",
+        "raw/comments-run3.json"
+      ]
+    },
+    {
+      "name": "episode_talk_signed",
+      "method": "GET",
+      "path": "/series/pok-mon-concierge/ep/4 as demo@koma.test",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 5248.521883276181,
+        "p50_ms": 8.481375,
+        "p95_ms": 13.149792,
+        "p99_ms": 19.473875000000003
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 73264,
+      "runs": [
+        {
+          "rps": 7210.673217009007,
+          "p50_ms": 6.410209,
+          "p95_ms": 9.637291,
+          "p99_ms": 16.640041,
+          "statuses": {
+            "200": 72151
+          },
+          "errors": 0
+        },
+        {
+          "rps": 5248.521883276181,
+          "p50_ms": 8.481375,
+          "p95_ms": 16.992,
+          "p99_ms": 30.372125,
+          "statuses": {
+            "200": 52532
+          },
+          "errors": 0
+        },
+        {
+          "rps": 5112.013168840071,
+          "p50_ms": 8.824167000000001,
+          "p95_ms": 13.149792,
+          "p99_ms": 19.473875000000003,
+          "statuses": {
+            "200": 51164
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/episode_talk_signed-run1.json",
+        "raw/episode_talk_signed-run2.json",
+        "raw/episode_talk_signed-run3.json"
+      ]
+    },
+    {
+      "name": "comments_signed",
+      "method": "GET",
+      "path": "/p/5988 (only discussion) as demo@koma.test",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 5057.555954546298,
+        "p50_ms": 7.669874999999999,
+        "p95_ms": 17.538999999999998,
+        "p99_ms": 31.61025
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 59392,
+      "runs": [
+        {
+          "rps": 2319.4791465171184,
+          "p50_ms": 7.669874999999999,
+          "p95_ms": 94.084958,
+          "p99_ms": 315.037375,
+          "statuses": {
+            "200": 23210
+          },
+          "errors": 0
+        },
+        {
+          "rps": 5057.555954546298,
+          "p50_ms": 8.498999999999999,
+          "p95_ms": 17.538999999999998,
+          "p99_ms": 31.61025,
+          "statuses": {
+            "200": 50613
+          },
+          "errors": 0
+        },
+        {
+          "rps": 6409.71587080163,
+          "p50_ms": 7.20325,
+          "p95_ms": 10.5585,
+          "p99_ms": 20.176333,
+          "statuses": {
+            "200": 64139
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/comments_signed-run1.json",
+        "raw/comments_signed-run2.json",
+        "raw/comments_signed-run3.json"
+      ]
+    },
+    {
+      "name": "safety_settings",
+      "method": "GET",
+      "path": "/settings/safety as demo@koma.test",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 6728.798733995123,
+        "p50_ms": 3.500792,
+        "p95_ms": 7.837625000000001,
+        "p99_ms": 81.560625
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 54528,
+      "runs": [
+        {
+          "rps": 6539.255287652094,
+          "p50_ms": 4.867875,
+          "p95_ms": 11.656042,
+          "p99_ms": 81.560625,
+          "statuses": {
+            "200": 65435
+          },
+          "errors": 0
+        },
+        {
+          "rps": 13295.036625484841,
+          "p50_ms": 3.3358749999999997,
+          "p95_ms": 5.825375,
+          "p99_ms": 10.437999999999999,
+          "statuses": {
+            "200": 133032
+          },
+          "errors": 0
+        },
+        {
+          "rps": 6728.798733995123,
+          "p50_ms": 3.500792,
+          "p95_ms": 7.837625000000001,
+          "p99_ms": 94.735083,
+          "statuses": {
+            "200": 67359
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/safety_settings-run1.json",
+        "raw/safety_settings-run2.json",
+        "raw/safety_settings-run3.json"
+      ]
+    }
+  ]
+}

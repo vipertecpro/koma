@@ -7,6 +7,8 @@ use crate::http::handlers::api::{
     follows, health, me, meta, oshi, place_stamps, post_comments, posts, profiles, series, tokens, upcoming,
     user_posts, watched_episodes, watchlist_entries,
 };
+// Track B (safety).
+use crate::http::handlers::api::{blocks, mutes};
 use crate::routes::throttles;
 use crate::services::api_tokens::ApiTokens;
 
@@ -34,6 +36,22 @@ pub fn routes(route: &mut Router) {
                 route
                     .delete("/users/{user:handle}/follow", follows::destroy)
                     .middleware(throttles::follows());
+                // Track B (safety): blocking and muting.
+                route.get("/me/blocks", blocks::index);
+                route.get("/me/mutes", mutes::index);
+                route
+                    .post("/users/{user:handle}/block", blocks::store)
+                    .middleware(throttles::blocks());
+                route
+                    .delete("/users/{user:handle}/block", blocks::destroy)
+                    .middleware(throttles::blocks());
+                route
+                    .post("/users/{user:handle}/mute", mutes::store)
+                    .middleware(throttles::blocks());
+                route
+                    .delete("/users/{user:handle}/mute", mutes::destroy)
+                    .middleware(throttles::blocks());
+                // End of track B.
                 route.get("/users/{user:handle}/followers", followers::index);
                 route.get("/users/{user:handle}/following", following::index);
                 route.get("/users/{user:handle}/posts", user_posts::index);

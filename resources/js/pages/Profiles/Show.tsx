@@ -2,9 +2,10 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Avatar, Button, Hanko, Icon, Portrait, buttonClass, formatCount, seriesTheme } from '@koma/ui';
 
 import { NoPosts, PostList } from '@/components/Post';
+import { BlockedNotice, MutedNotice, ProfileSafetyMenu } from '@/components/ProfileSafety';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import AppLayout from '@/layouts/AppLayout';
-import type { CharacterSpotlight, Post, Profile, SharedProps } from '@/types';
+import type { CharacterSpotlight, Post, Profile, Relation, SharedProps } from '@/types';
 
 /**
  * A fan's profile: cover, name, the people around them, the character they hold dearest, and
@@ -14,6 +15,7 @@ export default function Show({
     profile,
     following,
     is_self,
+    relation,
     oshi,
     stamps,
     posts,
@@ -22,6 +24,7 @@ export default function Show({
     profile: Profile;
     following: boolean;
     is_self: boolean;
+    relation: Relation;
     oshi: CharacterSpotlight | null;
     stamps: number;
     posts: Post[];
@@ -71,7 +74,7 @@ export default function Show({
                                 <Icon name="edit" size={16} />
                                 Edit profile
                             </Link>
-                        ) : auth.user ? (
+                        ) : relation.blocking ? null : auth.user ? (
                             <Button
                                 variant={following ? 'secondary' : 'primary'}
                                 onClick={() =>
@@ -94,99 +97,140 @@ export default function Show({
                                 Join to follow
                             </Link>
                         )}
-                    </div>
-                </div>
-
-                <div className="mt-5 grid gap-4 px-1 sm:px-6">
-                    {profile.bio ? <p className="m-0 max-w-[60ch] text-[17px] text-pretty">{profile.bio}</p> : null}
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
-                        <Link href={`/@${profile.handle}/followers`} className="text-muted no-underline hover:text-fg">
-                            <b className="k-num font-semibold text-fg">{formatCount(profile.followers_count)}</b>{' '}
-                            followers
-                        </Link>
-                        <Link href={`/@${profile.handle}/following`} className="text-muted no-underline hover:text-fg">
-                            <b className="k-num font-semibold text-fg">{formatCount(profile.following_count)}</b>{' '}
-                            following
-                        </Link>
-                        {stamps > 0 ? (
-                            <span className="inline-flex items-center gap-1.5">
-                                <Icon name="mapPin" size={15} />
-                                <b className="k-num font-semibold text-fg">{formatCount(stamps)}</b>{' '}
-                                {stamps === 1 ? 'pilgrimage' : 'pilgrimages'}
-                            </span>
+                        {auth.user && !is_self ? (
+                            <ProfileSafetyMenu handle={profile.handle} relation={relation} />
                         ) : null}
-                        <span className="inline-flex items-center gap-1.5">
-                            <Icon name="calendar" size={15} />
-                            Joined {profile.joined}
-                        </span>
-                        {profile.links.map((link) => (
-                            <a
-                                key={link.url}
-                                href={link.url}
-                                rel="me nofollow noopener"
-                                target="_blank"
-                                className="inline-flex items-center gap-1.5 text-muted no-underline hover:text-fg"
-                            >
-                                <Icon name="globe" size={15} />
-                                {link.label}
-                            </a>
-                        ))}
                     </div>
-                    {oshi ? <Oshi oshi={oshi} name={profile.name.split(' ')[0]} /> : null}
-                    {profile.favourite_genres.length ? (
-                        <div className="flex flex-wrap gap-1.5">
-                            {profile.favourite_genres.map((genre) => (
-                                <Link
-                                    key={genre}
-                                    href={`/series?genre=${encodeURIComponent(genre)}`}
-                                    className="k-chip no-underline"
-                                >
-                                    {genre}
-                                </Link>
-                            ))}
-                        </div>
-                    ) : null}
                 </div>
 
-                <nav className="k-tabs mt-8" aria-label="Profile">
-                    <Link href={`/@${profile.handle}`} className="k-tab" aria-current="page">
-                        Posts
-                    </Link>
-                    <Link href={`/@${profile.handle}/watchlist`} className="k-tab">
-                        Watchlist
-                    </Link>
-                </nav>
-                <div className="mt-6 max-w-[760px]">
-                    <PostList
+                {relation.blocking ? (
+                    <div className="mt-6 px-1 sm:px-6">
+                        <BlockedNotice handle={profile.handle} name={profile.name} />
+                    </div>
+                ) : (
+                    <ProfileBody
+                        profile={profile}
+                        is_self={is_self}
+                        relation={relation}
+                        oshi={oshi}
+                        stamps={stamps}
                         posts={posts}
                         older={older}
-                        empty={
-                            <NoPosts
-                                title="No posts yet"
-                                action={
-                                    is_self ? (
-                                        <Link href="/create" className={buttonClass('primary', '', 'sm')}>
-                                            Write your first post
-                                        </Link>
-                                    ) : (
-                                        <Link
-                                            href={`/@${profile.handle}/watchlist`}
-                                            className={buttonClass('secondary', '', 'sm')}
-                                        >
-                                            See what {profile.name.split(' ')[0]} is watching
-                                        </Link>
-                                    )
-                                }
-                            >
-                                {is_self
-                                    ? 'Reactions, theories and fan art you post show up here.'
-                                    : `When ${profile.name.split(' ')[0]} posts, it shows up here.`}
-                            </NoPosts>
-                        }
                     />
-                </div>
+                )}
             </div>
         </AppLayout>
+    );
+}
+
+/** Everything under a profile's header: bio, numbers, 推し, genres and posts. */
+function ProfileBody({
+    profile,
+    is_self,
+    relation,
+    oshi,
+    stamps,
+    posts,
+    older,
+}: {
+    profile: Profile;
+    is_self: boolean;
+    relation: Relation;
+    oshi: CharacterSpotlight | null;
+    stamps: number;
+    posts: Post[];
+    older: number | null;
+}) {
+    return (
+        <>
+            <div className="mt-5 grid gap-4 px-1 sm:px-6">
+                {relation.muting ? <MutedNotice handle={profile.handle} /> : null}
+                {profile.bio ? <p className="m-0 max-w-[60ch] text-[17px] text-pretty">{profile.bio}</p> : null}
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
+                    <Link href={`/@${profile.handle}/followers`} className="text-muted no-underline hover:text-fg">
+                        <b className="k-num font-semibold text-fg">{formatCount(profile.followers_count)}</b> followers
+                    </Link>
+                    <Link href={`/@${profile.handle}/following`} className="text-muted no-underline hover:text-fg">
+                        <b className="k-num font-semibold text-fg">{formatCount(profile.following_count)}</b> following
+                    </Link>
+                    {stamps > 0 ? (
+                        <span className="inline-flex items-center gap-1.5">
+                            <Icon name="mapPin" size={15} />
+                            <b className="k-num font-semibold text-fg">{formatCount(stamps)}</b>{' '}
+                            {stamps === 1 ? 'pilgrimage' : 'pilgrimages'}
+                        </span>
+                    ) : null}
+                    <span className="inline-flex items-center gap-1.5">
+                        <Icon name="calendar" size={15} />
+                        Joined {profile.joined}
+                    </span>
+                    {profile.links.map((link) => (
+                        <a
+                            key={link.url}
+                            href={link.url}
+                            rel="me nofollow noopener"
+                            target="_blank"
+                            className="inline-flex items-center gap-1.5 text-muted no-underline hover:text-fg"
+                        >
+                            <Icon name="globe" size={15} />
+                            {link.label}
+                        </a>
+                    ))}
+                </div>
+                {oshi ? <Oshi oshi={oshi} name={profile.name.split(' ')[0]} /> : null}
+                {profile.favourite_genres.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                        {profile.favourite_genres.map((genre) => (
+                            <Link
+                                key={genre}
+                                href={`/series?genre=${encodeURIComponent(genre)}`}
+                                className="k-chip no-underline"
+                            >
+                                {genre}
+                            </Link>
+                        ))}
+                    </div>
+                ) : null}
+            </div>
+
+            <nav className="k-tabs mt-8" aria-label="Profile">
+                <Link href={`/@${profile.handle}`} className="k-tab" aria-current="page">
+                    Posts
+                </Link>
+                <Link href={`/@${profile.handle}/watchlist`} className="k-tab">
+                    Watchlist
+                </Link>
+            </nav>
+            <div className="mt-6 max-w-[760px]">
+                <PostList
+                    posts={posts}
+                    older={older}
+                    empty={
+                        <NoPosts
+                            title="No posts yet"
+                            action={
+                                is_self ? (
+                                    <Link href="/create" className={buttonClass('primary', '', 'sm')}>
+                                        Write your first post
+                                    </Link>
+                                ) : (
+                                    <Link
+                                        href={`/@${profile.handle}/watchlist`}
+                                        className={buttonClass('secondary', '', 'sm')}
+                                    >
+                                        See what {profile.name.split(' ')[0]} is watching
+                                    </Link>
+                                )
+                            }
+                        >
+                            {is_self
+                                ? 'Reactions, theories and fan art you post show up here.'
+                                : `When ${profile.name.split(' ')[0]} posts, it shows up here.`}
+                        </NoPosts>
+                    }
+                />
+            </div>
+        </>
     );
 }
 

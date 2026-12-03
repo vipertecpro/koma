@@ -13,6 +13,8 @@ use crate::http::handlers::{
     home, landing, onboarding, oshi, post_comments, posts, profiles, series, series_lookup, watched_episodes,
     watchlist_entries, watchlists,
 };
+// Track B (safety).
+use crate::http::handlers::{blocks, mutes};
 use crate::http::middleware::{desk_access, onboarded};
 use crate::routes::throttles;
 
@@ -103,6 +105,22 @@ pub fn routes(route: &mut Router) {
         route
             .delete("/@{user:handle}/follow", follows::destroy)
             .middleware(throttles::follows());
+
+        // Track B (safety): blocking and muting, managed in Settings → Safety.
+        route
+            .post("/@{user:handle}/block", blocks::store)
+            .middleware(throttles::blocks());
+        route
+            .delete("/@{user:handle}/block", blocks::destroy)
+            .middleware(throttles::blocks());
+        route
+            .post("/@{user:handle}/mute", mutes::store)
+            .middleware(throttles::blocks());
+        route
+            .delete("/@{user:handle}/mute", mutes::destroy)
+            .middleware(throttles::blocks());
+        route.get("/settings/safety", settings::safety::show);
+        // End of track B.
 
         route.prefix("/settings").group(|route| {
             route.get("/profile", settings::profile::edit);

@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Card, Icon } from '@koma/ui';
+import { Card, Icon, revealCurrent } from '@koma/ui';
 import type { IconName } from '@koma/ui';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
@@ -11,6 +11,8 @@ const tabs: { href: string; label: string; icon: IconName }[] = [
     { href: '/settings/account', label: 'Account', icon: 'mail' },
     { href: '/settings/security', label: 'Security', icon: 'shield' },
     { href: '/settings/appearance', label: 'Appearance', icon: 'sun' },
+    // Track B (safety).
+    { href: '/settings/safety', label: 'Safety', icon: 'block' },
 ];
 
 /**
@@ -33,7 +35,8 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
 
                 <div className="grid gap-6 md:grid-cols-[184px_minmax(0,1fr)] md:gap-12">
                     <nav aria-label="Settings" className="min-w-0">
-                        <div className="k-tabs md:hidden">
+                        {/* Track B (safety): five tabs overflow a phone, so scroll the current one into view. */}
+                        <div className="k-tabs md:hidden" ref={revealCurrent}>
                             {tabs.map((tab) => (
                                 <Link key={tab.href} href={tab.href} className="k-tab" aria-current={current(tab.href)}>
                                     {tab.label}

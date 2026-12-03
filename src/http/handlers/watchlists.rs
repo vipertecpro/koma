@@ -1,7 +1,9 @@
+use laravel::auth::Auth;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
 use serde::Serialize;
 
+use crate::actions::blocks;
 use crate::http::resources::{Profile, SeriesCard};
 use crate::models::{Series, Standing, User};
 
@@ -14,10 +16,11 @@ struct Line {
 }
 
 /// `/@handle/watchlist`, grouped by status in the page.
-pub async fn show(user: User) -> laravel::Result<Page> {
+pub async fn show(auth: Auth<User>, user: User) -> laravel::Result<Page> {
     if user.standing() == Standing::Banned {
         return Err(laravel::abort(404));
     }
+    blocks::refuse_if_hidden(auth.user().await?.as_ref(), &user).await?;
 
     let user_id = user.id;
     let rows = db::query!(

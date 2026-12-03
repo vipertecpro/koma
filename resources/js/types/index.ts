@@ -245,3 +245,20 @@ export interface Replies {
     replies: Comment[];
     next: number | null;
 }
+
+// Track B (safety).
+
+/** How the reader stands with someone whose profile they're on. */
+export interface Relation {
+    blocking: boolean;
+    muting: boolean;
+}
+
+/** Someone on Settings → Safety's lists. */
+export interface ListedPerson {
+    id: number;
+    name: string;
+    handle: string;
+    avatar_url: string | null;
+    since: string;
+}

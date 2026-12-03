@@ -12,7 +12,10 @@
 # A fifth column, "Component:prop", measures the request a page makes afterwards for a
 # deferred prop (an Inertia partial reload) instead of the page itself.
 #
-# name      method  path            expected status  [partial reload]
+# "as=EMAIL" anywhere after the status signs in as that seeded account first (password
+# "password") and sends its session cookie with every request.
+#
+# name      method  path            expected status  [partial reload]  [as=email]
 up          GET     /up             200
 meta        GET     /api/v1/meta    200
 landing     GET     /               200
@@ -47,3 +50,10 @@ series_type      GET  /series?format=movie                         200
 series_donghua   GET  /series?origin=cn                            200
 series_az        GET  /series?letter=m                             200
 series_combined  GET  /series?genre=Action&format=tv&sort=newest   200
+# Track B (safety). B1: blocking and muting, signed in as the demo account, which has blocked two
+# fans and muted two. Every list leaves them out with one array parameter, so the signed-in
+# episode and comments should cost about what a guest's do. Settings → Safety lists both.
+episode_talk_signed  GET  /series/{busy_series}/ep/{busy_episode}  200  as=demo@koma.test
+comments_signed      GET  /p/{busy_post}                           200  Posts/Show:discussion  as=demo@koma.test
+safety_settings      GET  /settings/safety                         200  as=demo@koma.test
+# End of track B.

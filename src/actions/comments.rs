@@ -10,6 +10,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::actions::blocks::{self, Visibility};
 use crate::actions::posts::{self, Author, PostCard, Reader, Removal};
 use crate::models::{Comment, User};
 
@@ -103,6 +104,7 @@ pub async fn write(author: &User, post_id: i64, thread: Option<&Comment>, form: 
     if body.chars().count() > MAX_BODY {
         invalid!(body => "Keep it to 1,000 characters.");
     }
+    blocks::refuse_mentions(author.id, &body).await?;
 
     let (user_id, spoiler) = (author.id, form.spoiler);
     let parent_id = thread.map(|thread| thread.id);
@@ -300,10 +302,15 @@ async fn add_replies(thread: i64, by: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// One comment, if this reader may see it: its author isn't banned and staff haven't removed it.
+/// One comment, if this reader may see it: its author isn't banned, no block stands between them
+/// and staff haven't removed it.
 pub async fn find(id: i64, reader: Reader) -> laravel::Result<Option<CommentCard>> {
     let (viewer, staff) = reader_parts(reader);
-    Ok(hydrate(&[id], viewer, staff, None).await?.into_iter().next())
+    let visibility = Visibility::of(viewer).await?;
+    Ok(hydrate(&[id], viewer, staff, None, visibility.everywhere())
+        .await?
+        .into_iter()
+        .next())
 }
 
 /// A page of the post's comments, newest first, each with its first replies. Nothing while the
@@ -316,17 +323,21 @@ pub async fn on_post(post: &PostCard, viewer: Option<i64>, before: Option<i64>) 
         });
     }
 
+    // A thread is a list the reader didn't ask for by author: muted fans leave it as well as blocked.
+    let visibility = Visibility::of(viewer).await?;
+    let hidden = visibility.in_lists();
     let (post_id, before, limit) = (post.id, before.unwrap_or(i64::MAX), PAGE + 1);
     let mut ids = db::query!(
         "SELECT id FROM comments WHERE post_id = {post_id} AND parent_id IS NULL AND removed_at IS NULL \
-         AND id < {before} ORDER BY id DESC LIMIT {limit}"
+         AND id < {before} AND user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
+         ORDER BY id DESC LIMIT {limit}"
     )
     .select_as::<i64>()
     .await?;
     let next = (ids.len() as i64 > PAGE).then(|| ids[PAGE as usize - 1]);
     ids.truncate(PAGE as usize);
 
-    let comments = with_replies(&ids, post, viewer).await?;
+    let comments = with_replies(&ids, post, viewer, hidden).await?;
 
     Ok(Comments { comments, next })
 }
@@ -346,10 +357,12 @@ pub async fn in_thread(
         });
     }
 
+    let visibility = Visibility::of(viewer).await?;
+    let hidden = visibility.in_lists();
     let (thread_id, after, limit) = (thread.id, after.unwrap_or(0), THREAD_PAGE + 1);
     let mut ids = db::query!(
         "SELECT id FROM comments WHERE parent_id = {thread_id} AND removed_at IS NULL AND id > {after} \
-         ORDER BY id LIMIT {limit}"
+         AND user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) ORDER BY id LIMIT {limit}"
     )
     .select_as::<i64>()
     .await?;
@@ -358,7 +371,7 @@ pub async fn in_thread(
 
     Ok(Replies {
         thread: thread.id,
-        replies: hydrate(&ids, viewer, false, Some(post)).await?,
+        replies: hydrate(&ids, viewer, false, Some(post), hidden).await?,
         next,
     })
 }
@@ -402,13 +415,19 @@ pub async fn for_desk(removed: bool, author_id: Option<i64>, before: Option<i64>
     ids.truncate(PAGE as usize);
 
     Ok(Comments {
-        comments: hydrate(&ids, None, true, None).await?,
+        comments: hydrate(&ids, None, true, None, "").await?,
         next,
     })
 }
 
-/// The comments, each with its first replies, in the order given.
-async fn with_replies(ids: &[i64], post: &PostCard, viewer: Option<i64>) -> laravel::Result<Vec<CommentCard>> {
+/// The comments, each with its first replies, in the order given. Replies by fans in `hidden`
+/// are skipped, so a thread's preview still shows two replies when there are two to show.
+async fn with_replies(
+    ids: &[i64],
+    post: &PostCard,
+    viewer: Option<i64>,
+    hidden: &str,
+) -> laravel::Result<Vec<CommentCard>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -424,6 +443,7 @@ async fn with_replies(ids: &[i64], post: &PostCard, viewer: Option<i64>) -> lara
     let previews = db::query!(
         "SELECT t.id AS parent_id, r.id FROM unnest(string_to_array({list}, ',')::bigint[]) AS t(id) \
          CROSS JOIN LATERAL (SELECT c.id FROM comments c WHERE c.parent_id = t.id AND c.removed_at IS NULL \
+                             AND c.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
                              ORDER BY c.id LIMIT {per_thread}) AS r \
          LIMIT {limit}"
     )
@@ -432,7 +452,7 @@ async fn with_replies(ids: &[i64], post: &PostCard, viewer: Option<i64>) -> lara
 
     let mut all = ids.to_vec();
     all.extend(previews.iter().map(|preview| preview.id));
-    let mut cards = hydrate(&all, viewer, false, Some(post)).await?;
+    let mut cards = hydrate(&all, viewer, false, Some(post), hidden).await?;
     let replies = cards.split_off(cards.iter().take_while(|card| card.parent_id.is_none()).count());
 
     for card in &mut cards {
@@ -472,12 +492,14 @@ struct Row {
 }
 
 /// Loads comments by id, in the order given. With `post`, spoilers follow that post's shield for
-/// this reader; without one (The Desk) nothing is covered.
+/// this reader; without one (The Desk) nothing is covered. Fans never get comments by the fans
+/// in `hidden` (see `blocks::Visibility`).
 async fn hydrate(
     ids: &[i64],
     viewer: Option<i64>,
     staff: bool,
     post: Option<&PostCard>,
+    hidden: &str,
 ) -> laravel::Result<Vec<CommentCard>> {
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -494,6 +516,7 @@ async fn hydrate(
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified \
                  FROM comments c JOIN users u ON u.id = c.user_id \
                  WHERE c.id = ANY(string_to_array({list}, ',')::bigint[]) AND u.banned_at IS NULL \
+                   AND c.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
                  LIMIT {limit}"
             )
             .select_as::<Row>()

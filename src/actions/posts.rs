@@ -12,6 +12,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::actions::blocks::{self, Visibility};
 use crate::actions::spoilers::{self, Progress};
 use crate::actions::{avatars, post_pictures};
 use crate::models::{Episode, Post, Series, User};
@@ -289,11 +290,29 @@ pub enum Reader {
     Staff,
 }
 
-/// One post, if this reader may see it. `reveal` uncovers a spoiler the reader chose to see.
-pub async fn find(id: i64, reader: Reader, reveal: bool) -> laravel::Result<Option<PostCard>> {
-    Ok(hydrate(&[id], reader, reveal).await?.into_iter().next())
+impl Reader {
+    /// The signed-in fan reading, if any. Staff read The Desk as nobody in particular.
+    pub fn viewer(self) -> Option<i64> {
+        match self {
+            Reader::Fan(viewer) => viewer,
+            Reader::Staff => None,
+        }
+    }
 }
 
+/// One post, if this reader may see it. `reveal` uncovers a spoiler the reader chose to see.
+/// Asked for by name, so a mute doesn't hide it; a block does.
+pub async fn find(id: i64, reader: Reader, reveal: bool) -> laravel::Result<Option<PostCard>> {
+    let visibility = Visibility::of(reader.viewer()).await?;
+
+    Ok(hydrate(&[id], reader, reveal, visibility.everywhere())
+        .await?
+        .into_iter()
+        .next())
+}
+
+/// A profile's posts. The profile itself answers 404 across a block, so only a block is left out
+/// here too: someone who goes to a muted fan's profile sees what they post.
 pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
     let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
     let ids = db::query!(
@@ -302,20 +321,26 @@ pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> l
     )
     .select_as::<i64>()
     .await?;
+    let visibility = Visibility::of(reader.viewer()).await?;
 
-    feed(ids, reader).await
+    feed(ids, reader, visibility.everywhere()).await
 }
 
+/// An episode's talk: a list the reader didn't ask for by author, so muted fans are left out as
+/// well as blocked ones, before the page is cut, so a page is still twenty posts.
 pub async fn about_episode(series_id: i64, episode: i32, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
     let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
+    let visibility = Visibility::of(reader.viewer()).await?;
+    let hidden = visibility.in_lists();
     let ids = db::query!(
         "SELECT id FROM posts WHERE series_id = {series_id} AND episode_number = {episode} \
-         AND removed_at IS NULL AND id < {before} ORDER BY id DESC LIMIT {limit}"
+         AND removed_at IS NULL AND id < {before} \
+         AND user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) ORDER BY id DESC LIMIT {limit}"
     )
     .select_as::<i64>()
     .await?;
 
-    feed(ids, reader).await
+    feed(ids, reader, hidden).await
 }
 
 /// The Desk's list: live or removed posts, optionally by one author. Banned authors' posts are
@@ -353,15 +378,15 @@ pub async fn for_desk(removed: bool, author_id: Option<i64>, before: Option<i64>
         }
     };
 
-    feed(ids, Reader::Staff).await
+    feed(ids, Reader::Staff, "").await
 }
 
-async fn feed(mut ids: Vec<i64>, reader: Reader) -> laravel::Result<Feed> {
+async fn feed(mut ids: Vec<i64>, reader: Reader, hidden: &str) -> laravel::Result<Feed> {
     let next = (ids.len() as i64 > PAGE).then(|| ids[PAGE as usize - 1]);
     ids.truncate(PAGE as usize);
 
     Ok(Feed {
-        posts: hydrate(&ids, reader, false).await?,
+        posts: hydrate(&ids, reader, false, hidden).await?,
         next,
     })
 }
@@ -404,8 +429,9 @@ struct PictureRow {
 }
 
 /// Loads posts by id, in the order given, with what the shield needs: the episode's air date
-/// and the reader's own progress through the series, in the same query.
-async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<Vec<PostCard>> {
+/// and the reader's own progress through the series, in the same query. Posts by the fans in
+/// `hidden` (see `blocks::Visibility`) are left out for fans; staff see everything.
+async fn hydrate(ids: &[i64], reader: Reader, reveal: bool, hidden: &str) -> laravel::Result<Vec<PostCard>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -437,6 +463,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
              LEFT JOIN episodes e ON e.series_id = p.series_id AND e.number = p.episode_number \
              LEFT JOIN watchlist_entries w ON w.series_id = p.series_id AND w.user_id = {reader_id} \
              WHERE p.id = ANY(string_to_array({list}, ',')::bigint[]) AND u.banned_at IS NULL \
+               AND p.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
              LIMIT {limit}"
             )
             .select_as::<Row>()
@@ -590,7 +617,7 @@ pub struct PostForm {
 }
 
 /// Checks the form against the catalogue and turns its pictures into ones safe to keep.
-pub async fn draft(form: PostForm) -> laravel::Result<Draft> {
+pub async fn draft(author: &User, form: PostForm) -> laravel::Result<Draft> {
     let body = clean(form.body.as_deref().unwrap_or_default());
     if body.chars().count() > MAX_BODY {
         invalid!(body => "Keep it to 2,000 characters.");
@@ -598,6 +625,7 @@ pub async fn draft(form: PostForm) -> laravel::Result<Draft> {
     if body.is_empty() && form.photos.is_empty() {
         invalid!(body => "Write something or add a picture.");
     }
+    blocks::refuse_mentions(author.id, &body).await?;
 
     let slug = form.series.as_deref().map(str::trim).filter(|slug| !slug.is_empty());
     let series = match slug {

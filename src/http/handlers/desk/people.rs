@@ -149,6 +149,8 @@ pub async fn show(Authenticated(viewer): Authenticated<User>, user: User) -> lar
         .scalar::<i64>()
         .await?
         .unwrap_or(0);
+    // Track B (safety): how many fans have blocked or muted this person. Never who.
+    let (blocked_by, muted_by) = crate::actions::blocks::counts_against(user_id).await?;
     let all_roles: Vec<RoleChip> = Role::query()
         .order_by(Role::id.asc())
         .get()
@@ -180,6 +182,8 @@ pub async fn show(Authenticated(viewer): Authenticated<User>, user: User) -> lar
                 "following_count": user.following_count,
                 "joined": user.created_at.strftime("%-d %B %Y").to_string(),
                 "last_seen": user.last_seen_at.map(|at| at.strftime("%-d %b %Y, %H:%M UTC").to_string()),
+                "blocked_by": blocked_by,
+                "muted_by": muted_by,
             }),
             roles,
             all_roles,

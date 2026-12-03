@@ -22,3 +22,7 @@ pub mod upcoming;
 pub mod user_posts;
 pub mod watched_episodes;
 pub mod watchlist_entries;
+
+// Track B (safety).
+pub mod blocks;
+pub mod mutes;

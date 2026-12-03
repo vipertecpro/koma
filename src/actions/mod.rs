@@ -19,3 +19,6 @@ pub mod tokens;
 pub mod two_factor;
 pub mod verification;
 pub mod watchlist;
+
+// Track B (safety): blocking and muting, reports, the proof desk, rules and appeals.
+pub mod blocks;

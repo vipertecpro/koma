@@ -9,3 +9,6 @@ pub mod comments;
 pub mod fans;
 mod names;
 pub mod posts;
+
+// Track B (safety): blocks and mutes, then reports, decisions, rules and appeals.
+pub mod safety;

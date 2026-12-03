@@ -97,6 +97,18 @@
         "series_combined": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "episode_talk_signed": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "comments_signed": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "safety_settings": {
+            "p95_ms": 60,
+            "min_rps": 1000
         }
     }
 }

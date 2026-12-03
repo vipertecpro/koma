@@ -104,14 +104,21 @@ resolve_path() {
     echo "${path//\{busy_episode\}/${busy##* }}"
 }
 
-# Prints "name method path expected [partial]" for each selected scenario, in file order.
+# Prints "name method path expected [partial] [as=email]" for each selected scenario, in file order.
 selected_scenarios() {
-    local name method path expect partial
-    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect partial; do
+    local name method path expect extra
+    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect extra; do
         if [ -z "$ONLY" ] || [[ ",$ONLY," == *",$name,"* ]]; then
-            echo "$name $method $(resolve_path "$path") $expect $partial"
+            echo "$name $method $(resolve_path "$path") $expect $extra"
         fi
     done
+}
+
+# A signed-in scenario signs in once per run; later scenarios as the same fan reuse the cookie.
+session_cookie() {
+    local file="$WORK/session-${1//[^a-zA-Z0-9]/_}"
+    [ -s "$file" ] || sign_in "$1" >"$file"
+    cat "$file"
 }
 
 check_only() {
@@ -197,13 +204,32 @@ measured_json() {
 }
 
 measure_scenario() {
-    local name="$1" method="$2" path="$3" expect="$4" partial="${5:-}" status i raw runs="$WORK/$1.runs"
-    local shown="$path" line
-    local -a headers=()
+    local name="$1" method="$2" path="$3" expect="$4" status i raw runs="$WORK/$1.runs"
+    local shown="$path" line word partial="" email="" cookie
+    local -a headers=() session=()
+    shift 4
+    for word in "$@"; do
+        case "$word" in
+            as=*) email="${word#as=}" ;;
+            *:*) partial="$word" ;;
+        esac
+    done
+    if [ -n "$email" ]; then
+        cookie="$(session_cookie "$email")"
+        if [ -z "$cookie" ]; then
+            echo "==> $name: $method $path as $email"
+            echo "    skipped: couldn't sign in as $email"
+            skipped_json "$name" "$method" "$path as $email" "$expect" "couldn't sign in as $email" >>"$WORK/scenarios.jsonl"
+            return
+        fi
+        session=(-H "Cookie: $cookie")
+        headers+=("${session[@]}")
+    fi
     if [ -n "$partial" ]; then
         shown="$path (only ${partial#*:})"
-        while IFS= read -r line; do headers+=("$line"); done < <(inertia_headers "$path" "$partial")
+        while IFS= read -r line; do headers+=("$line"); done < <(inertia_headers "$path" "$partial" ${session[@]+"${session[@]}"})
     fi
+    if [ -n "$email" ]; then shown="$shown as $email"; fi
     echo "==> $name: $method $shown"
 
     status="$(http_status "$path" "$method" ${headers[@]+"${headers[@]}"})"
@@ -315,9 +341,11 @@ main() {
     IDLE_RSS_KB="$(rss_kb "$SERVER_PID")"
     echo "==> Server up on $(base_url), idle RSS $((IDLE_RSS_KB / 1024)) MB"
 
-    local name method path expect partial
-    while read -r name method path expect partial; do
-        measure_scenario "$name" "$method" "$path" "$expect" "$partial" </dev/null
+    local name method path expect extra
+    while read -r name method path expect extra; do
+        # Word splitting is intended: extra holds the optional partial and as=email words.
+        # shellcheck disable=SC2086
+        measure_scenario "$name" "$method" "$path" "$expect" $extra </dev/null
     done < <(selected_scenarios)
     stop_server
 
