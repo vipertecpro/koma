@@ -867,3 +867,22 @@ async fn nobody_else_runs_an_event(app: Application) {
         );
     }
 }
+
+#[laravel::test]
+async fn answering_again_keeps_reminders_off(app: Application) {
+    let host = User::factory().create().await.unwrap();
+    let fan = User::factory().create().await.unwrap();
+    let event = put_up(&app, &host, &[]).await;
+    app.put(format!("/events/{}/rsvp", event.id))
+        .acting_as(&fan)
+        .form([("status", "going"), ("remind", "0")])
+        .await
+        .assert_redirect();
+    answer(&app, &event, &fan, "interested").await.assert_redirect();
+    let (event_id, user_id) = (event.id, fan.id);
+    let remind = db::query!("SELECT remind FROM event_rsvps WHERE event_id = {event_id} AND user_id = {user_id}")
+        .scalar::<bool>()
+        .await
+        .unwrap();
+    assert_eq!(remind, Some(false));
+}

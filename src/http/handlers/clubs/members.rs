@@ -34,7 +34,7 @@ pub async fn destroy(
     Params((_, fan_id)): Params<(String, i64)>,
 ) -> laravel::Result<Redirect> {
     let standing = moderating(&club, &user).await?;
-    match clubs::expel(&club, &standing, fan_id).await? {
+    match clubs::expel(&club, &standing, user.id, fan_id).await? {
         true => Ok(Redirect::back().with("status", "Removed from the club.")),
         false => Err(laravel::abort(404)),
     }

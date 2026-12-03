@@ -280,8 +280,11 @@ async fn a_private_clubs_posts_stay_inside_through_every_path(app: Application) 
         .delete()
         .await
         .unwrap();
-    // The author keeps their own post; another former member wouldn't.
-    app.get(format!("/p/{}", post.id)).acting_as(&insider).await.assert_ok();
+    // A former member loses the club's posts, their own included.
+    app.get(format!("/p/{}", post.id))
+        .acting_as(&insider)
+        .await
+        .assert_not_found();
 }
 
 #[laravel::test]
@@ -486,12 +489,14 @@ async fn turning_a_club_private_takes_its_pictures_off_the_public_disk(app: Appl
     public.assert_missing(&path).await;
     private.assert_exists(&path).await;
 
+    // A private club stays private, so its pictures stay where they are.
     app.put(format!("/clubs/{}", club.slug))
         .acting_as(&owner)
         .form([("name", "Fan art fridays"), ("visibility", "public")])
         .await
-        .assert_redirect();
-    public.assert_exists(&path).await;
+        .assert_invalid(&["visibility"]);
+    public.assert_missing(&path).await;
+    private.assert_exists(&path).await;
 }
 
 #[laravel::test]
@@ -805,4 +810,151 @@ async fn guests_and_suspended_fans_cannot_touch_a_club(app: Application) {
     .unwrap();
     assert_eq!((requests, notices), (1, 1));
     // track B: a blocked fan's attempts belong here once blocking exists.
+}
+
+#[laravel::test]
+async fn a_removed_member_loses_the_thread_under_their_own_post(app: Application) {
+    let owner = User::factory().create().await.unwrap();
+    let author = User::factory().create().await.unwrap();
+    let club = start(&app, &owner, "Late night watch", "private").await;
+    member(&club, &author, "member").await;
+    app.post("/posts")
+        .acting_as(&author)
+        .form([("body", "Episode nine thoughts"), ("club", club.slug.as_str())])
+        .await
+        .assert_redirect();
+    let post = latest_post().await;
+
+    let (club_id, author_id) = (club.id, author.id);
+    db::query!("DELETE FROM club_members WHERE club_id = {club_id} AND user_id = {author_id}")
+        .statement()
+        .await
+        .unwrap();
+
+    // Out of the club means out of its threads, their own post's included.
+    app.get(format!("/p/{}", post.id))
+        .acting_as(&author)
+        .await
+        .assert_not_found();
+    app.post(format!("/p/{}/comments", post.id))
+        .acting_as(&author)
+        .form([("body", "Still here")])
+        .await
+        .assert_not_found();
+    // They can still take their own post down.
+    app.delete(format!("/p/{}", post.id))
+        .acting_as(&author)
+        .await
+        .assert_redirect();
+    assert!(Post::find(post.id).await.unwrap().is_none());
+}
+
+#[laravel::test]
+async fn moderators_take_down_posts_in_their_club_and_nowhere_else(app: Application) {
+    let owner = User::factory().create().await.unwrap();
+    let moderator = User::factory().create().await.unwrap();
+    let writer = User::factory().create().await.unwrap();
+    let club = start(&app, &owner, "Isekai nights", "public").await;
+    let other = start(&app, &moderator, "Slice of life", "public").await;
+    member(&club, &moderator, "moderator").await;
+    member(&club, &writer, "member").await;
+    member(&other, &writer, "member").await;
+
+    app.post("/posts")
+        .acting_as(&writer)
+        .form([("body", "Off topic"), ("club", other.slug.as_str())])
+        .await
+        .assert_redirect();
+    let elsewhere = latest_post().await;
+    app.post("/posts")
+        .acting_as(&writer)
+        .form([("body", "Spam link"), ("club", club.slug.as_str())])
+        .await
+        .assert_redirect();
+    let here = latest_post().await;
+
+    // A plain member can't, and another club's owner can't reach into this one.
+    let (club_id, writer_id) = (club.id, writer.id);
+    db::query!("UPDATE club_members SET role = 'member' WHERE club_id = {club_id} AND user_id = {writer_id}")
+        .update()
+        .await
+        .unwrap();
+    let bystander = User::factory().create().await.unwrap();
+    member(&club, &bystander, "member").await;
+    app.delete(format!("/p/{}", here.id))
+        .acting_as(&bystander)
+        .await
+        .assert_not_found();
+    app.delete(format!("/p/{}", elsewhere.id))
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+
+    app.delete(format!("/p/{}", here.id))
+        .acting_as(&moderator)
+        .await
+        .assert_redirect();
+    assert!(Post::find(here.id).await.unwrap().is_none());
+    assert!(Post::find(elsewhere.id).await.unwrap().is_some());
+}
+
+#[laravel::test]
+async fn staff_cannot_act_on_a_club_run_by_someone_at_or_above_them(app: Application) {
+    storage::fake("public").unwrap();
+    storage::fake("local").unwrap();
+    let admin = User::factory().create().await.unwrap();
+    let moderator = User::factory().create().await.unwrap();
+    support::grant(&admin, "admin").await;
+    support::grant(&moderator, "moderator").await;
+    let theirs = start(&app, &admin, "Admin's corner", "public").await;
+    let mine = start(&app, &moderator, "Moderator's den", "public").await;
+
+    app.post(format!("/desk/clubs/{}/suspension", theirs.id))
+        .acting_as(&moderator)
+        .form([("reason", "Testing rank")])
+        .await
+        .assert_forbidden();
+    // Nor one they run themselves.
+    app.post(format!("/desk/clubs/{}/suspension", mine.id))
+        .acting_as(&moderator)
+        .form([("reason", "Testing rank")])
+        .await
+        .assert_forbidden();
+
+    // An admin's suspension is the admin's to lift.
+    app.post(format!("/desk/clubs/{}/suspension", mine.id))
+        .acting_as(&admin)
+        .form([("reason", "Spam")])
+        .await
+        .assert_redirect();
+    let other_moderator = User::factory().create().await.unwrap();
+    support::grant(&other_moderator, "moderator").await;
+    app.delete(format!("/desk/clubs/{}/suspension", mine.id))
+        .acting_as(&other_moderator)
+        .await
+        .assert_forbidden();
+}
+
+#[laravel::test]
+async fn a_removed_member_stays_out_for_a_while(app: Application) {
+    let owner = User::factory().create().await.unwrap();
+    let troll = User::factory().create().await.unwrap();
+    let club = start(&app, &owner, "Calm corner", "public").await;
+    let page = format!("/clubs/{}", club.slug);
+    app.post(format!("{page}/membership"))
+        .acting_as(&troll)
+        .await
+        .assert_redirect();
+    assert_eq!(role_of(&club, &troll).await.as_deref(), Some("member"));
+
+    app.delete(format!("{page}/members/{}", troll.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+    assert_eq!(role_of(&club, &troll).await, None);
+    app.post(format!("{page}/membership"))
+        .acting_as(&troll)
+        .await
+        .assert_invalid(&["membership"]);
+    assert_eq!(role_of(&club, &troll).await, None);
 }

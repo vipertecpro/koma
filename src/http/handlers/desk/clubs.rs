@@ -11,7 +11,7 @@ use laravel::validation::ValidRequest;
 
 use crate::actions::clubs;
 use crate::actions::posts::{self, Reader};
-use crate::models::{Club, DeskPolicy, User};
+use crate::models::{Club, DeskPolicy, Hosted, User};
 
 #[laravel::query]
 pub struct Filters {
@@ -94,6 +94,9 @@ pub async fn suspend(
 ) -> laravel::Result<Redirect> {
     staff.authorize(DeskPolicy::view_posts, ()).await?;
     let club = Club::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    staff
+        .authorize(DeskPolicy::act_on_hosted, &Hosted::club(id, staff.id, false).await?)
+        .await?;
     clubs::suspend(&staff, &club, request.reason.trim(), request.request()).await?;
 
     Ok(Redirect::back().with("status", "Club suspended."))
@@ -106,6 +109,9 @@ pub async fn unsuspend(
 ) -> laravel::Result<Redirect> {
     staff.authorize(DeskPolicy::view_posts, ()).await?;
     let club = Club::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    staff
+        .authorize(DeskPolicy::act_on_hosted, &Hosted::club(id, staff.id, true).await?)
+        .await?;
     clubs::unsuspend(&staff, &club, &request).await?;
 
     Ok(Redirect::back().with("status", "Club restored."))
@@ -128,12 +134,18 @@ pub async fn transfer(
 ) -> laravel::Result<Redirect> {
     staff.authorize(DeskPolicy::moderate_people, ()).await?;
     let club = Club::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    staff
+        .authorize(DeskPolicy::act_on_hosted, &Hosted::club(id, staff.id, false).await?)
+        .await?;
     let handle = request.handle.trim().trim_start_matches('@').to_lowercase();
     let member = User::query().filter(User::handle.eq(&handle)).first().await?;
     let Some(member) = member else {
         laravel::validation::invalid!(handle => "Nobody has that handle.");
     };
     let to = member.id;
+    if to == staff.id {
+        laravel::validation::invalid!(handle => "Another staff member has to hand a club to you.");
+    }
     let in_club = db::query!("SELECT count(*) FROM club_members WHERE club_id = {id} AND user_id = {to}")
         .scalar::<i64>()
         .await?

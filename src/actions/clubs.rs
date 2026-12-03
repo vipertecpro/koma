@@ -344,10 +344,14 @@ pub async fn start(owner: &User, settings: Settings) -> laravel::Result<Club> {
     invalid!(name => "That name is taken many times over. Try another.")
 }
 
-/// Saves new settings. When the club turns private its posts' pictures leave the public disk;
-/// when it turns public they come back.
+/// Saves new settings. When the club turns private its posts' pictures leave the public disk.
+/// A private club stays private: its members wrote for each other, so turning it public would
+/// publish everything they said there (owner decision, default applied).
 pub async fn update(club: &Club, settings: Settings) -> laravel::Result<()> {
     let id = club.id;
+    if club.visibility == "private" && settings.visibility != "private" {
+        invalid!(visibility => "A private club stays private, so what members wrote for each other stays between them.");
+    }
     let (name, description, visibility, series_id) = (
         settings.name.as_str(),
         settings.description.as_str(),
@@ -361,7 +365,9 @@ pub async fn update(club: &Club, settings: Settings) -> laravel::Result<()> {
     .update()
     .await?;
 
-    if settings.visibility != club.visibility {
+    // Every save of a private club moves its pictures again, so a move that failed part-way
+    // last time is finished now.
+    if settings.visibility == "private" || settings.visibility != club.visibility {
         refresh_pictures(id).await?;
     }
 
@@ -379,6 +385,9 @@ pub enum Joined {
 /// Joins a public club, or asks to join a private one.
 pub async fn join(club: &Club, fan: &User, message: &str) -> laravel::Result<Joined> {
     let (club_id, user_id) = (club.id, fan.id);
+    if banned(club_id, user_id).await? {
+        invalid!(membership => format!("A moderator removed you from this club. You can come back {BAN_DAYS} days after."));
+    }
     if club.is_private() {
         if standing(club_id, Some(user_id)).await?.is_member() {
             return Ok(Joined::Already);
@@ -466,7 +475,7 @@ pub async fn set_role(club: &Club, by: &Standing, user_id: i64, role: Role) -> l
 }
 
 /// Removes a member. Moderators may remove members; the owner may remove anyone but themselves.
-pub async fn expel(club: &Club, by: &Standing, user_id: i64) -> laravel::Result<bool> {
+pub async fn expel(club: &Club, by: &Standing, by_id: i64, user_id: i64) -> laravel::Result<bool> {
     let club_id = club.id;
     let Some(target) = standing(club_id, Some(user_id)).await?.role else {
         return Ok(false);
@@ -481,7 +490,36 @@ pub async fn expel(club: &Club, by: &Standing, user_id: i64) -> laravel::Result<
         return Err(laravel::abort(403));
     }
 
-    db::transaction(async |_| remove_member(club_id, user_id).await).await
+    // A removal comes with a ban, so the fan can't walk straight back in (see `BAN_DAYS`).
+    let now = laravel::now().timestamp();
+    db::transaction(async |_| {
+        let removed = remove_member(club_id, user_id).await?;
+        if removed {
+            db::query!(
+                "INSERT INTO club_bans (club_id, user_id, banned_by, created_at) \
+                 VALUES ({club_id}, {user_id}, {by_id}, {now}) \
+                 ON CONFLICT (club_id, user_id) DO UPDATE SET banned_by = EXCLUDED.banned_by, created_at = EXCLUDED.created_at"
+            )
+            .statement()
+            .await?;
+        }
+        Ok(removed)
+    })
+    .await
+}
+
+/// How long a fan a moderator removed stays out: no joining and no asking to.
+pub const BAN_DAYS: i64 = 30;
+
+/// Whether a moderator removed the fan from the club in the last `BAN_DAYS` days.
+async fn banned(club_id: i64, user_id: i64) -> laravel::Result<bool> {
+    let since = laravel::now().timestamp() - laravel::time::SignedDuration::from_hours(24 * BAN_DAYS);
+    Ok(db::query!(
+        "SELECT EXISTS (SELECT 1 FROM club_bans WHERE club_id = {club_id} AND user_id = {user_id} AND created_at > {since})"
+    )
+    .scalar::<bool>()
+    .await?
+    .unwrap_or(false))
 }
 
 /// Hands the club to another member. The old owner stays on as a moderator. `staff` is set
@@ -499,6 +537,13 @@ pub async fn transfer(club: &Club, to_user_id: i64, staff: Option<(&User, &str, 
             None => return Ok(false),
             Some("owner") => return Ok(true),
             Some(_) => {}
+        }
+        let owned = db::query!("SELECT count(*) FROM club_members WHERE user_id = {to_user_id} AND role = 'owner'")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+        if owned >= MAX_OWNED {
+            invalid!(user => format!("They already run {MAX_OWNED} clubs, so they can't take on another."));
         }
         let previous = db::query!(
             "UPDATE club_members SET role = 'moderator' WHERE club_id = {club_id} AND role = 'owner' RETURNING user_id"
@@ -609,7 +654,7 @@ pub async fn members(club_id: i64, before: Option<&str>) -> laravel::Result<(Vec
     let mut rows = db::query!(
         "SELECT m.user_id, m.role, extract(epoch FROM m.created_at)::float8 AS joined \
          FROM club_members m JOIN users u ON u.id = m.user_id AND u.banned_at IS NULL \
-         WHERE m.club_id = {club_id} AND (m.created_at, m.user_id) < (to_timestamp({at}), {id}) \
+         WHERE m.club_id = {club_id} AND (m.created_at, m.user_id) < (to_timestamp({at}) AT TIME ZONE 'UTC', {id}) \
          ORDER BY m.created_at DESC, m.user_id DESC LIMIT {limit}"
     )
     .select_as::<Row>()
@@ -908,6 +953,23 @@ async fn remove_member(club_id: i64, user_id: i64) -> laravel::Result<bool> {
         db::query!("UPDATE clubs SET members_count = greatest(members_count - 1, 0) WHERE id = {club_id}")
             .update()
             .await?;
+        // A private club's events are for members, so a fan who leaves or is removed gives up
+        // their answers to the ones still ahead: they couldn't take them back from outside, and
+        // a "going" would keep holding a place. The counts come down with them.
+        let now = laravel::now().timestamp();
+        db::query!(
+            "WITH gone AS ( \
+                 DELETE FROM event_rsvps r USING events e, clubs c \
+                 WHERE r.event_id = e.id AND e.club_id = c.id AND c.id = {club_id} AND c.visibility = 'private' \
+                   AND r.user_id = {user_id} AND e.ends_at > {now} \
+                 RETURNING r.event_id, r.status) \
+             UPDATE events e SET \
+                 going_count = greatest(going_count - (SELECT count(*) FROM gone g WHERE g.event_id = e.id AND g.status = 'going')::int, 0), \
+                 interested_count = greatest(interested_count - (SELECT count(*) FROM gone g WHERE g.event_id = e.id AND g.status = 'interested')::int, 0) \
+             WHERE e.id IN (SELECT event_id FROM gone)"
+        )
+        .update()
+        .await?;
     }
     Ok(removed == 1)
 }

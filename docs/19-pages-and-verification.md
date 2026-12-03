@@ -129,6 +129,9 @@ the badge would vouch for a name nobody checked. So saving the details
 - takes the badge off a verified page, and
 - withdraws a request that's still waiting, so staff can't approve a name they never saw.
 
+Handing the page to another manager ([`pages::transfer`](../src/actions/pages.rs)) does the same,
+so a verified name can't be sold on; the new owner must own fewer than five pages.
+
 The lock matters: without it, staff approving at the same moment as a rename could put the badge on
 the new name. The about text and website change freely. The slug never changes on a rename, so
 links keep working.
@@ -170,6 +173,9 @@ and **Suspended**. Either permission opens it: verifiers come for the queue, mod
 rest. Each page shows its managers (staff may see who runs a page), the evidence for every request,
 and its latest posts even while suspended. Buttons appear only for what the viewer's role allows,
 and the server checks again. Removing a badge needs a reason and writes `page.unverified`.
+Every Desk action checks rank too: staff must outrank the page's owner, and nobody reviews, suspends
+or lifts a page they manage. Lifting a suspension takes someone at or above whoever placed it.
+A page's owner can also delete any post written as the page, a former manager's included.
 
 ## Edge cases and fallbacks
 

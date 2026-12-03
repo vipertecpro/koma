@@ -10,7 +10,7 @@ use laravel::validation::ValidRequest;
 
 use crate::actions::events;
 use crate::actions::posts::Reader;
-use crate::models::{DeskPolicy, Event, User};
+use crate::models::{DeskPolicy, Event, Hosted, User};
 
 #[laravel::query]
 pub struct Filters {
@@ -100,6 +100,9 @@ pub async fn suspend(
 ) -> laravel::Result<Redirect> {
     staff.authorize(DeskPolicy::view_posts, ()).await?;
     let event = Event::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    staff
+        .authorize(DeskPolicy::act_on_hosted, &Hosted::event(id, staff.id, false).await?)
+        .await?;
     events::suspend(&staff, &event, request.reason.trim(), request.request()).await?;
 
     Ok(Redirect::back().with("status", "Event suspended."))
@@ -112,6 +115,9 @@ pub async fn unsuspend(
 ) -> laravel::Result<Redirect> {
     staff.authorize(DeskPolicy::view_posts, ()).await?;
     let event = Event::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    staff
+        .authorize(DeskPolicy::act_on_hosted, &Hosted::event(id, staff.id, true).await?)
+        .await?;
     events::unsuspend(&staff, &event, &request).await?;
 
     Ok(Redirect::back().with("status", "Event restored."))

@@ -10,7 +10,7 @@ use laravel::validation::ValidRequest;
 
 use crate::actions::pages;
 use crate::actions::posts::{self, Reader};
-use crate::models::{DeskPolicy, Page, User};
+use crate::models::{DeskPolicy, Hosted, Page, User};
 
 #[laravel::query]
 pub struct Filters {
@@ -114,6 +114,9 @@ pub async fn review(
 ) -> laravel::Result<Redirect> {
     staff.authorize(DeskPolicy::verify_people, ()).await?;
     let page = Page::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    staff
+        .authorize(DeskPolicy::act_on_hosted, &Hosted::page(id, staff.id, false).await?)
+        .await?;
     let approve = request.decision == "approve";
     let note = request.note.clone().unwrap_or_default();
     if !pages::review(&staff, &page, approve, &note, request.request()).await? {
@@ -137,6 +140,9 @@ pub async fn unverify(
 ) -> laravel::Result<Redirect> {
     staff.authorize(DeskPolicy::verify_people, ()).await?;
     let page = Page::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    staff
+        .authorize(DeskPolicy::act_on_hosted, &Hosted::page(id, staff.id, false).await?)
+        .await?;
     pages::unverify(&staff, &page, request.reason.trim(), request.request()).await?;
 
     Ok(Redirect::back().with("status", "Badge removed."))
@@ -149,6 +155,9 @@ pub async fn suspend(
 ) -> laravel::Result<Redirect> {
     staff.authorize(DeskPolicy::view_posts, ()).await?;
     let page = Page::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    staff
+        .authorize(DeskPolicy::act_on_hosted, &Hosted::page(id, staff.id, false).await?)
+        .await?;
     pages::suspend(&staff, &page, request.reason.trim(), request.request()).await?;
 
     Ok(Redirect::back().with("status", "Page suspended."))
@@ -161,6 +170,9 @@ pub async fn unsuspend(
 ) -> laravel::Result<Redirect> {
     staff.authorize(DeskPolicy::view_posts, ()).await?;
     let page = Page::find(id).await?.ok_or_else(|| laravel::abort(404))?;
+    staff
+        .authorize(DeskPolicy::act_on_hosted, &Hosted::page(id, staff.id, true).await?)
+        .await?;
     pages::unsuspend(&staff, &page, &request).await?;
 
     Ok(Redirect::back().with("status", "Page restored."))

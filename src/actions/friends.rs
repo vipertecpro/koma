@@ -34,7 +34,7 @@ pub async fn page(user_id: i64, before: Option<&str>, size: i64) -> laravel::Res
              JOIN follows b ON b.follower_id = f.followee_id AND b.followee_id = f.follower_id \
              JOIN users u ON u.id = f.followee_id AND u.banned_at IS NULL \
              WHERE f.follower_id = $1 \
-               AND (greatest(f.created_at, b.created_at), f.followee_id) < (to_timestamp($2), $3) \
+               AND (greatest(f.created_at, b.created_at), f.followee_id) < (to_timestamp($2) AT TIME ZONE 'UTC', $3) \
              ORDER BY greatest(f.created_at, b.created_at) DESC, f.followee_id DESC LIMIT $4",
         )
         .bind(user_id)

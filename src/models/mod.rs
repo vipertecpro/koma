@@ -21,6 +21,8 @@ pub use episode::Episode;
 pub use place::Place;
 pub use post::{Post, PostFactory, PostPolicy};
 pub use role::{DeskPolicy, Role};
+// track C: who runs a club, page or event, for Desk rank checks
+pub use role::Hosted;
 pub use series::{Series, SeriesFactory};
 pub use user::{Link, Standing, User, UserFactory, handle_from};
 // Track C (community)

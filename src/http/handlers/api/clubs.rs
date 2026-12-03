@@ -185,7 +185,7 @@ pub async fn expel(
     Params((_, fan_id)): Params<(String, i64)>,
 ) -> laravel::Result<Json<Value>> {
     let standing = moderating(&club, &user).await?;
-    found(clubs::expel(&club, &standing, fan_id).await?)
+    found(clubs::expel(&club, &standing, user.id, fan_id).await?)
 }
 
 pub async fn post_notice(

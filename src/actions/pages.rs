@@ -469,7 +469,9 @@ pub async fn remove_manager(page: &Page, by: &User, by_standing: &Standing, user
     )
 }
 
-/// Hands the page to another manager. The old owner stays on as a manager.
+/// Hands the page to another manager. The old owner stays on as a manager. A verified page
+/// loses its badge, and a pending request is withdrawn, so a verified name can't be traded
+/// without staff seeing it again.
 pub async fn transfer(page: &Page, to_user_id: i64) -> laravel::Result<bool> {
     let page_id = page.id;
     db::transaction(async |_| {
@@ -484,6 +486,22 @@ pub async fn transfer(page: &Page, to_user_id: i64) -> laravel::Result<bool> {
             Some("owner") => return Ok(true),
             Some(_) => {}
         }
+        let owned = db::query!("SELECT count(*) FROM page_managers WHERE user_id = {to_user_id} AND role = 'owner'")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+        if owned >= MAX_OWNED {
+            invalid!(user => format!("They already own {MAX_OWNED} pages, so they can't take on another."));
+        }
+        db::query!(
+            "UPDATE pages SET verified_at = NULL, verified_by = NULL, updated_at = now() \
+             WHERE id = {page_id} AND verified_at IS NOT NULL"
+        )
+        .update()
+        .await?;
+        db::query!("DELETE FROM page_verifications WHERE page_id = {page_id} AND status = 'pending'")
+            .delete()
+            .await?;
         db::query!("UPDATE page_managers SET role = 'manager' WHERE page_id = {page_id} AND role = 'owner'")
             .update()
             .await?;

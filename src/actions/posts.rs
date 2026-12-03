@@ -574,15 +574,17 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
             continue;
         }
         // A post in a club follows the club (track C): a private club's posts exist only for its
-        // members, a suspended club's for nobody but staff. The author always keeps their own.
+        // members, a suspended club's for nobody but staff. That includes the author: a former
+        // member can't keep reading, or writing into, the club through their own post's thread.
+        // They can still delete it, since deleting reads the post by its id, not through here.
         let club_private = row.club_private.unwrap_or(false);
         let club_suspended = row.club_suspended.unwrap_or(false);
-        if row.club_slug.is_some() && !staff && !is_own && (club_suspended || (club_private && !row.club_member)) {
+        if row.club_slug.is_some() && !staff && (club_suspended || (club_private && !row.club_member)) {
             continue;
         }
         // A suspended page's posts are gone for fans, like the page (track C).
         let page_suspended = row.page_suspended.unwrap_or(false);
-        if page_suspended && !staff && !is_own {
+        if page_suspended && !staff {
             continue;
         }
         let shields_spoilers = !reveal && !staff && covers_spoilers(row, now);

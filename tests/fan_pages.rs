@@ -834,3 +834,26 @@ async fn guests_and_suspended_fans_cannot_touch_a_page(app: Application) {
     .unwrap();
     assert_eq!((posts, requests), (0, 0));
 }
+
+#[laravel::test]
+async fn handing_over_a_verified_page_takes_the_badge_off(app: Application) {
+    let owner = User::factory().create().await.unwrap();
+    let buyer = User::factory().create().await.unwrap();
+    let page = make(&app, &owner, "Trusted Studio", "studio").await;
+    let page_id = page.id;
+    db::query!("UPDATE pages SET verified_at = now() WHERE id = {page_id}")
+        .update()
+        .await
+        .unwrap();
+    add_manager(&app, &page, &owner, &buyer).await;
+    app.post(format!("/pages/{}/owner", page.slug))
+        .acting_as(&owner)
+        .form([("user", buyer.id.to_string().as_str())])
+        .await
+        .assert_redirect();
+    let verified = db::query!("SELECT verified_at IS NOT NULL FROM pages WHERE id = {page_id}")
+        .scalar::<bool>()
+        .await
+        .unwrap();
+    assert_eq!(verified, Some(false));
+}

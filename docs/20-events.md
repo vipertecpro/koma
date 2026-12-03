@@ -31,7 +31,8 @@ ends after it starts and lasts a week at most. That last rule also helps the upc
 that started more than a week ago can still be running, so the list's index scan has a floor.
 
 `event_rsvps` has `(event_id, user_id)` as its primary key, so a fan has one answer per event, and
-`status` is `going` or `interested`. `remind` says whether the app should remind them.
+`status` is `going` or `interested`. `remind` says whether the app should remind them; left out,
+it keeps what the fan chose before (on by default for a first answer).
 
 ## Who may do what
 
@@ -212,7 +213,8 @@ who run them, which opens the form with the host already picked.
 suspended, and a title search on a trigram index. An event's Desk page shows everything: both
 times (UTC and the host's clock), the private venue, address and link, who made it, and who's
 going. Both pages need `content.moderate`; support staff get 403, and fans don't learn the Desk
-exists. Reporting events is track B's work.
+exists. Reporting events is track B's work. Suspending and lifting check rank as clubs and pages
+do: staff must outrank the event's author and can't act on their own event.
 
 ## Edge cases and fallbacks
 

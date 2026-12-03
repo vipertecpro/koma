@@ -745,16 +745,17 @@ pub async fn answer(event: &Event, fan: &User, status: &str, remind: Option<bool
                 invalid!(status => "It's full. Mark yourself interested and keep an eye on it.");
             }
         }
-        let remind = remind.unwrap_or(true);
-        db::query!(
+        // Answering again without `remind` keeps what the fan chose before.
+        let remind = db::query!(
             "INSERT INTO event_rsvps (event_id, user_id, status, remind, created_at, updated_at) \
-             VALUES ({event_id}, {user_id}, {status}, {remind}, {now}, {now}) \
-             ON CONFLICT (event_id, user_id) DO UPDATE SET status = EXCLUDED.status, remind = EXCLUDED.remind, \
-                 updated_at = {now}"
+             VALUES ({event_id}, {user_id}, {status}, coalesce({remind}, true), {now}, {now}) \
+             ON CONFLICT (event_id, user_id) DO UPDATE SET status = EXCLUDED.status, \
+                 remind = coalesce({remind}, event_rsvps.remind), updated_at = {now} \
+             RETURNING remind"
         )
-        .statement()
+        .scalar::<bool>()
         .await?;
-        counts(event_id, Some(status.to_owned()), Some(remind)).await
+        counts(event_id, Some(status.to_owned()), remind).await
     })
     .await
     // track D: realtime goes here (push the new counts to people viewing the event)

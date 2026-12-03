@@ -56,9 +56,11 @@ export function ClubVisibility({ value = 'public', error }: { value?: string; er
         {
             value: 'private',
             label: 'Private',
-            hint: 'Anyone can find it. Only members read it, and moderators let people in.',
+            hint: 'Anyone can find it. Only members read it, and moderators let people in. A private club stays private.',
         },
     ];
+    // A private club stays private, so its settings offer nothing else.
+    const locked = value === 'private';
 
     return (
         <fieldset className="m-0 grid gap-2 border-0 p-0">
@@ -75,6 +77,7 @@ export function ClubVisibility({ value = 'public', error }: { value?: string; er
                                 name="visibility"
                                 value={option.value}
                                 defaultChecked={option.value === value}
+                                disabled={locked && option.value !== 'private'}
                                 className="k-check"
                             />
                             {option.label}

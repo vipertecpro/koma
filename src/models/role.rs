@@ -185,6 +185,25 @@ impl DeskPolicy {
             false => Access::deny(format!("Your role doesn't include \"{}\".", needed.label())),
         })
     }
+    /// Acting on a club, page or event from The Desk (track C): staff must outrank whoever runs
+    /// it and can't act on one they help run, and lifting a suspension takes someone at or above
+    /// whoever placed it, as restoring a post does.
+    pub async fn act_on_hosted(user: &User, hosted: &Hosted) -> laravel::Result<Access> {
+        if hosted.on_team {
+            return Ok(Access::deny(
+                "You help run this, so another staff member has to act on it.",
+            ));
+        }
+        if let Some(owner) = hosted.owner
+            && permission::rank(user.id).await? <= permission::rank(owner).await?
+        {
+            return Ok(Access::deny("Whoever runs this holds a role at or above yours."));
+        }
+        match hosted.lifting {
+            true => at_or_above_remover(user, hosted.suspended_by).await,
+            false => Ok(Access::allow()),
+        }
+    }
 }
 
 async fn at_or_above_remover(user: &User, removed_by: Option<i64>) -> laravel::Result<Access> {
@@ -198,4 +217,59 @@ async fn at_or_above_remover(user: &User, removed_by: Option<i64>) -> laravel::R
             false => Access::deny("Someone above your role removed this, so it's theirs to restore."),
         },
     )
+}
+
+/// Who runs a club, page or event, as `DeskPolicy::act_on_hosted` weighs it (track C).
+pub struct Hosted {
+    pub owner: Option<i64>,
+    pub on_team: bool,
+    pub suspended_by: Option<i64>,
+    pub lifting: bool,
+}
+
+impl Hosted {
+    /// A club: its owner, and whether `staff_id` is its owner or a moderator.
+    pub async fn club(id: i64, staff_id: i64, lifting: bool) -> laravel::Result<Self> {
+        let row = laravel::db::query!(
+            "SELECT (SELECT user_id FROM club_members WHERE club_id = c.id AND role = 'owner'), \
+                    EXISTS (SELECT 1 FROM club_members WHERE club_id = c.id AND user_id = {staff_id} \
+                            AND role IN ('owner', 'moderator')), \
+                    c.suspended_by \
+             FROM clubs c WHERE c.id = {id}"
+        )
+        .select_one_as::<(Option<i64>, bool, Option<i64>)>()
+        .await?;
+        Ok(Self::from(row, lifting))
+    }
+
+    /// A page: its owner, and whether `staff_id` is any of its managers.
+    pub async fn page(id: i64, staff_id: i64, lifting: bool) -> laravel::Result<Self> {
+        let row = laravel::db::query!(
+            "SELECT (SELECT user_id FROM page_managers WHERE page_id = p.id AND role = 'owner'), \
+                    EXISTS (SELECT 1 FROM page_managers WHERE page_id = p.id AND user_id = {staff_id}), \
+                    p.suspended_by \
+             FROM pages p WHERE p.id = {id}"
+        )
+        .select_one_as::<(Option<i64>, bool, Option<i64>)>()
+        .await?;
+        Ok(Self::from(row, lifting))
+    }
+
+    /// An event: the fan who made it.
+    pub async fn event(id: i64, staff_id: i64, lifting: bool) -> laravel::Result<Self> {
+        let row = laravel::db::query!("SELECT user_id, user_id = {staff_id}, suspended_by FROM events WHERE id = {id}")
+            .select_one_as::<(Option<i64>, bool, Option<i64>)>()
+            .await?;
+        Ok(Self::from(row, lifting))
+    }
+
+    fn from(row: Option<(Option<i64>, bool, Option<i64>)>, lifting: bool) -> Self {
+        let (owner, on_team, suspended_by) = row.unwrap_or((None, false, None));
+        Self {
+            owner,
+            on_team,
+            suspended_by,
+            lifting,
+        }
+    }
 }

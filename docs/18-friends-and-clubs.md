@@ -215,8 +215,9 @@ through `posts::find` first, so a hidden post's comments 404 with it.
 
 Two feeds go further and leave club posts out entirely, even public ones: a fan's profile and an
 episode's discussion (`AND club_id IS NULL`). A club post was written for the club, so it stays in
-the club. A member who later leaves a private club keeps seeing their own posts there, and nobody
-else's.
+the club. A member who leaves, or is removed from, a private club loses its posts, their own
+included: otherwise the thread under their own post would keep them reading and writing inside the
+club. They can still delete their own posts, since deleting looks the post up by its id.
 
 ### Pictures in a private club
 
@@ -263,6 +264,23 @@ until it's lifted. Staff who moderate people can also hand a club to another mem
 who has vanished or broken the rules. Both actions write the audit log inside the same transaction
 as the change (`club.suspended`, `club.unsuspended`, `club.owner_transferred`), so there's never a
 change without its record.
+
+Every one of these also checks rank (`DeskPolicy::act_on_hosted`): staff must outrank the club's
+owner, can't act on a club they own or moderate, and can't hand a club to themselves. Lifting a
+suspension takes someone at or above whoever placed it, as restoring a post does.
+
+### Keeping a club in order
+
+- **Taking posts down.** A club's owner and moderators can delete any post in their club, through
+  the same `DELETE /p/{id}` the author uses (`PostPolicy::delete`). Nobody else's club, and never a
+  post staff removed.
+- **Removing someone.** A removal comes with a 30-day ban (`club_bans`, written in the same
+  transaction): no joining a public club and no asking to join a private one until it runs out.
+  A removed fan also gives up their answers to the club's upcoming events if the club is private.
+- **Private stays private.** A private club can't turn public: its members wrote for each other,
+  and turning it public would publish all of it. Every save of a private club moves its pictures
+  to the private disk again, so a move that failed part-way is finished on the next save.
+- **Handing over.** The new owner must be a member and own fewer than ten clubs.
 
 ### Edge cases and fallbacks
 
