@@ -41,6 +41,12 @@ who then runs the Fable merge gate.
 | E | The app rebuilt as native SuperNative screens, with the shared brand | every app screen | | koma-mobile |
 | F | The API for every website feature the app lacks: sign up, verify, reset, onboarding, a fan's watchlist, edit profile, email and password, two-step, browsers and devices, others' fan cards | | | 24 |
 
+**Merge notes.** Tracks B, C and D each made one koma-mobile commit of React screens (block and
+mute, friends, realtime in the web view) before the switch to a native app reached them. Those
+commits are not merged: track E's native app replaces the React one, and native screens for those
+areas follow once their server side is on main. On koma, F and A merge first, then B, C and D one at
+a time, because all three change the same shared files.
+
 ## Still to build
 
 | Wave | Area | Pages | Waits on |
