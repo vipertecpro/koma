@@ -413,3 +413,61 @@ async fn marking_read_more_than_sixty_times_a_minute_is_refused(app: Application
     app.travel(1.minutes());
     app.post("/notifications/read").acting_as(&fan).await.assert_ok();
 }
+
+#[laravel::test]
+async fn a_notification_about_a_post_the_fan_cannot_open_drops_out(app: Application) {
+    let aiko = User::factory().create().await.unwrap();
+    let ren = User::factory().create().await.unwrap();
+    let mio = User::factory().create().await.unwrap();
+    let mut kai = User::factory().create().await.unwrap();
+    let post = publish(&app, &aiko, "Episode 3 thoughts").await;
+    let rens = comment(&app, &ren, &post, "Loved it").await;
+    app.post(format!("/@{}/block", ren.handle))
+        .acting_as(&aiko)
+        .await
+        .assert_redirect();
+
+    // Mio mentions Ren under Aiko's post, and replies to Ren's older comment there. Both are
+    // stored, but Aiko's post is a 404 for Ren, so neither is listed or counted (Fable N4).
+    comment(&app, &mio, &post, &format!("@{} look", ren.handle)).await;
+    app.post(format!("/comments/{}/replies", rens.id))
+        .acting_as(&mio)
+        .form([("body", "Same here")])
+        .await
+        .assert_redirect();
+    assert_eq!(stored(&ren).await, 2);
+    app.get(format!("/p/{}", post.id))
+        .acting_as(&ren)
+        .await
+        .assert_not_found();
+    let token = tokens::issue(&ren, "phone").await.unwrap();
+    app.get("/api/v1/notifications/unread")
+        .token(&token)
+        .await
+        .assert_json_path("unread", 0);
+    app.get("/api/v1/notifications")
+        .token(&token)
+        .await
+        .assert_json_count_at("notifications", 0);
+
+    // Under a post whose author is later banned, the same.
+    let kais = publish(&app, &kai, "Kai's take").await;
+    comment(&app, &mio, &kais, &format!("@{} this one", ren.handle)).await;
+    app.get("/api/v1/notifications/unread")
+        .token(&token)
+        .await
+        .assert_json_path("unread", 1);
+    update!(kai {
+        banned_at: laravel::now()
+    })
+    .await
+    .unwrap();
+    app.get("/api/v1/notifications/unread")
+        .token(&token)
+        .await
+        .assert_json_path("unread", 0);
+    app.get("/api/v1/notifications")
+        .token(&token)
+        .await
+        .assert_json_count_at("notifications", 0);
+}

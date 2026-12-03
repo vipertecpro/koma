@@ -126,6 +126,8 @@ Koma doesn't, because both can be undone: a moderator restores a post, an appeal
 rows stay, and the list and the count apply the rules **when they are read**:
 
 - a group whose post or comment staff removed is skipped (and comes back with a restore);
+- so is a group about a post the fan couldn't open: its author, or the comment's or its thread's,
+  is banned, or a block stands between them and the fan, either way;
 - a fan who is banned disappears from the group: from the name shown, from "and N others", and a
   group with nobody left is skipped (birthdays have no fan, so they are kept);
 - the filters sit **before** the `LIMIT`, so a page of twenty is twenty visible lines, the same
