@@ -18,6 +18,7 @@ Read them in order, or jump to what you need. Each chapter points at the exact f
 | [11 Browse](11-browse.md) | One page with seven ways in, generated columns for A to Z, a statement per list instead of `OR`, a disclosure menu and a filter sheet built on `<dialog>` |
 | [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
 | [Security](../security/README.md) | What each scanner checks, and the latest reports |
-| [Mobile](https://github.com/vipertecpro/koma-mobile#readme) | The NativePHP app and how it shares the design system |
+| [The website, the API and the app](parity.md) | Two products joined by `/api/v1`, and the table that keeps every feature in step |
+| [Mobile](https://github.com/vipertecpro/koma-mobile#readme) | The NativePHP app, built from native screens that talk to the API |
 
 New chapters arrive with each milestone.
