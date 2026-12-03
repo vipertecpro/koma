@@ -24,7 +24,7 @@ use laravel::db;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::actions::follows;
+use crate::actions::{follows, mentions};
 use crate::models::User;
 
 /// Whose things one reader never sees, worked out once per request.
@@ -261,7 +261,8 @@ pub async fn counts_against(user_id: i64) -> laravel::Result<(i64, i64)> {
 /// Refuses text that mentions (`@handle`) someone a block stands between the writer and. The
 /// message names the handle the writer typed, which they already know.
 pub async fn refuse_mentions(author: i64, text: &str) -> laravel::Result<()> {
-    let handles = mentioned_handles(text);
+    // The same reading as the notifications, so `＠handle` is refused as `@handle` is.
+    let handles = mentions::parse(text);
     if handles.is_empty() {
         return Ok(());
     }
@@ -280,33 +281,6 @@ pub async fn refuse_mentions(author: i64, text: &str) -> laravel::Result<()> {
         Some(handle) => invalid!(body => format!("You can't mention @{handle}.")),
         None => Ok(()),
     }
-}
-
-/// The handles a text mentions, lower-cased and without repeats: `@` then 3 to 30 of the
-/// characters a handle allows, not preceded by a word character (so emails don't count).
-pub fn mentioned_handles(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut handles: Vec<String> = Vec::new();
-    let mut index = 0;
-    while index < chars.len() {
-        let follows_word = index > 0 && (chars[index - 1].is_alphanumeric() || chars[index - 1] == '_');
-        if chars[index] == '@' && !follows_word {
-            let handle: String = chars[index + 1..]
-                .iter()
-                .take_while(|c| c.is_ascii_alphanumeric() || **c == '_' || **c == '.')
-                .collect::<String>()
-                .trim_end_matches('.')
-                .to_ascii_lowercase();
-            index += handle.chars().count();
-            if (3..=30).contains(&handle.len()) && !handles.contains(&handle) {
-                handles.push(handle);
-            }
-        }
-        index += 1;
-    }
-    handles.truncate(20);
-
-    handles
 }
 
 fn join<'a>(ids: impl Iterator<Item = &'a i64>) -> String {

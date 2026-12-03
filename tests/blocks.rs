@@ -239,6 +239,12 @@ async fn blocked_posts_and_comments_vanish_from_every_path(app: Application) {
         .form([("body", format!("hey @{}", ayu.handle.to_uppercase()).as_str())])
         .await
         .assert_invalid(&["body"]);
+    // A full-width ＠, as a Japanese keyboard types it, is a mention too (Fable N11).
+    app.post("/posts")
+        .acting_as(&ben)
+        .form([("body", format!("＠{}さん、見て", ayu.handle).as_str())])
+        .await
+        .assert_invalid(&["body"]);
 
     // And the other way round: the block works both ways.
     app.get(format!("/p/{}", chos.id)).acting_as(&ayu).await.assert_ok();
@@ -380,14 +386,6 @@ async fn nobody_can_undo_someone_elses_block(app: Application) {
         .await
         .assert_redirect();
     assert!(!blocks::between(ayu.id, ayu.id).await.unwrap());
-}
-
-#[test]
-fn mentions_are_read_the_way_handles_are_written() {
-    assert_eq!(
-        blocks::mentioned_handles("hi @Ayu.Chan, and @ben_2! mail me at x@example.com @ab @ayu.chan"),
-        vec!["ayu.chan", "ben_2"]
-    );
 }
 
 #[laravel::test]
