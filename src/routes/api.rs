@@ -7,8 +7,12 @@ use crate::http::handlers::api::{
     follows, health, me, meta, oshi, place_stamps, post_comments, posts, profiles, series, tokens, upcoming,
     user_posts, watched_episodes, watchlist_entries,
 };
+// track F: API parity
+use crate::http::handlers::api::{
+    accounts, email_verification, onboarding, password_reset_links, password_resets, setup, verification_codes,
+};
 use crate::routes::throttles;
-use crate::services::api_tokens::ApiTokens;
+use crate::services::api_tokens::{ApiTokens, SetupTokens};
 
 pub fn routes(route: &mut Router) {
     route.prefix("/v1").group(|route| {
@@ -17,6 +21,36 @@ pub fn routes(route: &mut Router) {
         route
             .post("/tokens", tokens::store)
             .middleware(Throttle::per_minute(10).bucket("api-tokens"));
+
+        // track F: API parity. Joining and resetting a password need no token. The setup group
+        // takes any live token, `setup` included, and holds only what an account needs before
+        // it's set up; everything else stays behind the full-token group below.
+        route.post("/accounts", accounts::store).middleware(throttles::join());
+        route
+            .post("/password-reset-links", password_reset_links::store)
+            .middleware(throttles::forgot());
+        route
+            .post("/password-resets", password_resets::store)
+            .middleware(throttles::password_resets());
+        route
+            .middleware(Authenticate::via::<SetupTokens>())
+            .middleware(throttles::api())
+            .group(|route| {
+                route.get("/me/setup", setup::show);
+                route
+                    .post("/me/verification", email_verification::store)
+                    .middleware(throttles::verify());
+                route
+                    .post("/me/verification/resend", verification_codes::store)
+                    .middleware(throttles::verify_resend());
+                route
+                    .post("/me/onboarding/profile", onboarding::profile::store)
+                    .middleware(throttles::profile_changes())
+                    .middleware(LimitUploads::megabytes(20));
+                route
+                    .put("/me/onboarding/interests", onboarding::interests::update)
+                    .middleware(throttles::profile_changes());
+            });
 
         // The throttle comes after the guard, so it counts per fan rather than per address.
         route

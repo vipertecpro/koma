@@ -22,9 +22,7 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/join", registration::create);
-        route
-            .post("/join", registration::store)
-            .middleware(Throttle::per_minute(10).bucket("join"));
+        route.post("/join", registration::store).middleware(throttles::join());
         route.get("/login", sessions::create);
         route.post("/login", sessions::store);
         route.get("/login/two-step", two_factor_challenge::create);
@@ -34,9 +32,11 @@ pub fn routes(route: &mut Router) {
         route.get("/forgot", password_reset_links::create);
         route
             .post("/forgot", password_reset_links::store)
-            .middleware(Throttle::per_minute(4).bucket("forgot"));
+            .middleware(throttles::forgot());
         route.get("/reset/{token}", password_resets::create);
-        route.post("/reset", password_resets::store);
+        route
+            .post("/reset", password_resets::store)
+            .middleware(throttles::password_resets());
     });
 
     route.middleware(Authenticate).group(|route| {
@@ -44,15 +44,18 @@ pub fn routes(route: &mut Router) {
         route.get("/verify", email_verification::show);
         route
             .post("/verify", email_verification::store)
-            .middleware(Throttle::per_minute(6).bucket("verify"));
+            .middleware(throttles::verify());
         route
             .post("/verify/resend", verification_codes::store)
-            .middleware(Throttle::per_minute(3).bucket("verify-resend"));
+            .middleware(throttles::verify_resend());
         route.get("/welcome", onboarding::show);
         route
             .post("/welcome/profile", onboarding::profile::store)
+            .middleware(throttles::profile_changes())
             .middleware(LimitUploads::megabytes(20));
-        route.post("/welcome/interests", onboarding::interests::store);
+        route
+            .post("/welcome/interests", onboarding::interests::store)
+            .middleware(throttles::profile_changes());
     });
 
     route.middleware(Authenticate).middleware(onboarded).group(|route| {
@@ -108,6 +111,7 @@ pub fn routes(route: &mut Router) {
             route.get("/profile", settings::profile::edit);
             route
                 .post("/profile", settings::profile::update)
+                .middleware(throttles::profile_changes())
                 .middleware(LimitUploads::megabytes(20));
             route.get("/account", settings::account::edit);
             route
@@ -129,8 +133,12 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/recovery-codes", settings::recovery_codes::store)
                 .middleware(throttles::account_changes());
-            route.delete("/other-sessions", settings::other_sessions::destroy);
-            route.delete("/devices/{id}", settings::devices::destroy);
+            route
+                .delete("/other-sessions", settings::other_sessions::destroy)
+                .middleware(throttles::account_changes());
+            route
+                .delete("/devices/{id}", settings::devices::destroy)
+                .middleware(throttles::account_changes());
             route.get("/appearance", settings::appearance::show);
         });
 

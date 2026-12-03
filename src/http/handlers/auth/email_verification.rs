@@ -11,7 +11,7 @@ use crate::models::User;
 #[validate(authenticated)]
 pub struct Code {
     #[validate(required, min_length(6), max_length(12))]
-    code: String,
+    pub code: String,
 }
 
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {

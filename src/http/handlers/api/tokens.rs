@@ -8,6 +8,7 @@ use serde_json::json;
 
 use crate::actions::sign_in::refuse_if_blocked;
 use crate::actions::{tokens, two_factor};
+use crate::http::handlers::api::setup::Setup;
 use crate::http::resources::Me;
 use crate::models::User;
 use crate::support::permission;
@@ -39,10 +40,6 @@ pub async fn store(form: ValidRequest<SignIn>) -> laravel::Result<Json<serde_jso
     };
 
     refuse_if_blocked(&user)?;
-    // Verifying an email is what makes an account cost something, so the app can't skip it.
-    if !user.is_set_up() {
-        invalid!(email => "Finish setting up your account on the website first: verify your email and pick your interests.");
-    }
 
     if user.has_two_factor() {
         let (account_key, account_limit) = (two_factor::limit_key(user.id), two_factor::limit());
@@ -63,10 +60,17 @@ pub async fn store(form: ValidRequest<SignIn>) -> laravel::Result<Json<serde_jso
     }
 
     rate_limit::clear(&key).await?;
+    // Verifying an email is what makes an account cost something, so the app can't skip it: an
+    // account that isn't set up gets a `setup` token, which opens only the verify and welcome
+    // endpoints (`actions::tokens`).
     let token = tokens::issue(&user, &form.device_name).await?;
     let is_staff = !permission::of(user.id).await?.is_empty();
 
-    Ok(Json(json!({ "token": token, "user": Me::new(&user, is_staff) })))
+    Ok(Json(json!({
+        "token": token,
+        "user": Me::new(&user, is_staff),
+        "setup": Setup::from(&user),
+    })))
 }
 
 /// Signs this device out by revoking the token it used.

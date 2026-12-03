@@ -22,3 +22,12 @@ pub mod upcoming;
 pub mod user_posts;
 pub mod watched_episodes;
 pub mod watchlist_entries;
+
+// track F: API parity
+pub mod accounts;
+pub mod email_verification;
+pub mod onboarding;
+pub mod password_reset_links;
+pub mod password_resets;
+pub mod setup;
+pub mod verification_codes;

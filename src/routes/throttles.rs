@@ -63,3 +63,40 @@ pub fn account_changes() -> Throttle {
         .and(Limit::per_hour(30))
         .bucket("account-changes")
 }
+
+// track F: API parity. The website's guest and joining limits, named here so the API shares the
+// same buckets: a guess or a resend counts once, whichever side it came from.
+
+/// Joining, per address, since nobody is signed in yet.
+pub fn join() -> Throttle {
+    Throttle::per_minute(10).bucket("join")
+}
+
+/// Typing the emailed code. The code itself also dies after five wrong guesses
+/// (`actions::verification`).
+pub fn verify() -> Throttle {
+    Throttle::per_minute(6).bucket("verify")
+}
+
+/// Asking for a new code: each one is an email, so a script can't flood an inbox.
+pub fn verify_resend() -> Throttle {
+    Throttle::per_minute(3).bucket("verify-resend")
+}
+
+/// Asking for a reset link, per address. The framework also skips a second link to one email
+/// within a minute.
+pub fn forgot() -> Throttle {
+    Throttle::per_minute(4).bucket("forgot")
+}
+
+/// Setting a new password with a reset token.
+pub fn password_resets() -> Throttle {
+    Throttle::per_minute(6).bucket("password-resets")
+}
+
+/// Saving a profile or the welcome steps: each save may store two freshly redrawn pictures.
+pub fn profile_changes() -> Throttle {
+    Throttle::per_minute(10)
+        .and(Limit::per_hour(60))
+        .bucket("profile-changes")
+}
