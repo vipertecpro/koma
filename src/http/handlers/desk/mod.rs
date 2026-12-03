@@ -18,3 +18,6 @@ pub mod two_factor_resets;
 pub mod verified_badges;
 // track D: messages
 pub mod conversations;
+// Track A: hashtags.
+pub mod tag_hidings;
+pub mod tags;

@@ -1,0 +1,145 @@
+{
+  "date": "2026-12-03T19:32:36+0530",
+  "scenario_set": "notifications+unread+home_busy",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "Battery Power",
+    "load_average": "9.12 9.28 15.23",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.5",
+    "oha": "oha 1.16.0",
+    "git_commit": "cf955b1",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T19:28:46"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "KOMA_READS_PER_MINUTE": "100000000",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "built"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "5s",
+    "connections": 50,
+    "runs": 1,
+    "warmup": "2s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 22992
+  },
+  "scenarios": [
+    {
+      "name": "home_busy",
+      "method": "GET",
+      "path": "/home",
+      "expected_status": 200,
+      "as": "karim.kapoor.132@fans.koma.test",
+      "status": "measured",
+      "median": {
+        "rps": 3226.541764589033,
+        "p50_ms": 14.956208,
+        "p95_ms": 18.599625000000003,
+        "p99_ms": 22.456625000000003
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 101104,
+      "runs": [
+        {
+          "rps": 3226.541764589033,
+          "p50_ms": 14.956208,
+          "p95_ms": 18.599625000000003,
+          "p99_ms": 22.456625000000003,
+          "statuses": {
+            "200": 16186
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/home_busy-run1.json"
+      ]
+    },
+    {
+      "name": "notifications",
+      "method": "GET",
+      "path": "/notifications",
+      "expected_status": 200,
+      "as": "minjun.garcia.1gr@fans.koma.test",
+      "status": "measured",
+      "median": {
+        "rps": 7122.257496449647,
+        "p50_ms": 4.9120420000000005,
+        "p95_ms": 11.560834000000002,
+        "p99_ms": 45.674042
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 101312,
+      "runs": [
+        {
+          "rps": 7122.257496449647,
+          "p50_ms": 4.9120420000000005,
+          "p95_ms": 11.560834000000002,
+          "p99_ms": 45.674042,
+          "statuses": {
+            "200": 36850
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/notifications-run1.json"
+      ]
+    },
+    {
+      "name": "unread",
+      "method": "GET",
+      "path": "/notifications/unread",
+      "expected_status": 200,
+      "as": "demo@koma.test",
+      "status": "measured",
+      "median": {
+        "rps": 5493.3826632493565,
+        "p50_ms": 3.137833,
+        "p95_ms": 7.0422080000000005,
+        "p99_ms": 206.27616600000002
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 70048,
+      "runs": [
+        {
+          "rps": 5493.3826632493565,
+          "p50_ms": 3.137833,
+          "p95_ms": 7.0422080000000005,
+          "p99_ms": 206.27616600000002,
+          "statuses": {
+            "200": 32502
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/unread-run1.json"
+      ]
+    }
+  ]
+}

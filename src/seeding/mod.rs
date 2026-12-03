@@ -11,3 +11,6 @@ pub mod fans;
 pub mod messages;
 mod names;
 pub mod posts;
+// Track A: hashtags, reactions, saved posts and notifications.
+pub mod notifications;
+pub mod social;

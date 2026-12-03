@@ -1,0 +1,211 @@
+{
+  "date": "2026-12-03T15:57:33+0530",
+  "scenario_set": "home+home_older+home_busy",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "AC Power",
+    "load_average": "14.95 24.44 21.84",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.5",
+    "oha": "oha 1.16.0",
+    "git_commit": "8c515c7",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T15:54:02"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "KOMA_READS_PER_MINUTE": "100000000",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "built"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 22672
+  },
+  "scenarios": [
+    {
+      "name": "home",
+      "method": "GET",
+      "path": "/home",
+      "expected_status": 200,
+      "as": "demo@koma.test",
+      "status": "measured",
+      "median": {
+        "rps": 2127.4638588708913,
+        "p50_ms": 1.900459,
+        "p95_ms": 149.080541,
+        "p99_ms": 422.59075
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 69296,
+      "runs": [
+        {
+          "rps": 2414.727476627649,
+          "p50_ms": 1.543209,
+          "p95_ms": 131.311958,
+          "p99_ms": 395.496583,
+          "statuses": {
+            "200": 24647
+          },
+          "errors": 0
+        },
+        {
+          "rps": 2127.4638588708913,
+          "p50_ms": 1.900459,
+          "p95_ms": 149.080541,
+          "p99_ms": 422.59075,
+          "statuses": {
+            "200": 21591
+          },
+          "errors": 0
+        },
+        {
+          "rps": 1733.3691056704688,
+          "p50_ms": 2.260208,
+          "p95_ms": 178.972375,
+          "p99_ms": 490.305833,
+          "statuses": {
+            "200": 17581
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/home-run1.json",
+        "raw/home-run2.json",
+        "raw/home-run3.json"
+      ]
+    },
+    {
+      "name": "home_older",
+      "method": "GET",
+      "path": "/home?before=466 (only feed)",
+      "expected_status": 200,
+      "as": "demo@koma.test",
+      "status": "measured",
+      "median": {
+        "rps": 3748.0567449830337,
+        "p50_ms": 0.768542,
+        "p95_ms": 58.899625,
+        "p99_ms": 334.15475
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 62160,
+      "runs": [
+        {
+          "rps": 3748.0567449830337,
+          "p50_ms": 0.7616670000000001,
+          "p95_ms": 58.899625,
+          "p99_ms": 333.034042,
+          "statuses": {
+            "200": 38104
+          },
+          "errors": 0
+        },
+        {
+          "rps": 3783.8371731637685,
+          "p50_ms": 0.768542,
+          "p95_ms": 51.938832999999995,
+          "p99_ms": 334.15475,
+          "statuses": {
+            "200": 38450
+          },
+          "errors": 0
+        },
+        {
+          "rps": 3092.854768329339,
+          "p50_ms": 0.985875,
+          "p95_ms": 87.192875,
+          "p99_ms": 358.07725,
+          "statuses": {
+            "200": 31415
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/home_older-run1.json",
+        "raw/home_older-run2.json",
+        "raw/home_older-run3.json"
+      ]
+    },
+    {
+      "name": "home_busy",
+      "method": "GET",
+      "path": "/home",
+      "expected_status": 200,
+      "as": "karim.kapoor.132@fans.koma.test",
+      "status": "measured",
+      "median": {
+        "rps": 2370.542757266223,
+        "p50_ms": 1.807542,
+        "p95_ms": 133.22324999999998,
+        "p99_ms": 407.907375
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 54608,
+      "runs": [
+        {
+          "rps": 2494.790511833467,
+          "p50_ms": 1.315791,
+          "p95_ms": 119.74799999999999,
+          "p99_ms": 407.907375,
+          "statuses": {
+            "200": 25451
+          },
+          "errors": 0
+        },
+        {
+          "rps": 2370.542757266223,
+          "p50_ms": 1.807542,
+          "p95_ms": 133.22324999999998,
+          "p99_ms": 391.049459,
+          "statuses": {
+            "200": 24023
+          },
+          "errors": 0
+        },
+        {
+          "rps": 399.89665361200485,
+          "p50_ms": 2.414875,
+          "p95_ms": 286.96375,
+          "p99_ms": 3511.010584,
+          "statuses": {
+            "200": 4777
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/home_busy-run1.json",
+        "raw/home_busy-run2.json",
+        "raw/home_busy-run3.json"
+      ]
+    }
+  ]
+}

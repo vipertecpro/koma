@@ -153,9 +153,30 @@ pub async fn seed(
     ));
     vacuum("conversations, conversation_members, messages").await?;
 
+
+    // Track A: tags read from the posts, reactions and saves.
+    let started = Instant::now();
+    let social = crate::seeding::social::seed(total, seed).await?;
+    console.success(format!(
+        "{} hashtags on {} posts, {} reactions and {} saved posts in {:.2}s.",
+        social.tags,
+        social.tagged,
+        social.reactions,
+        social.saves,
+        started.elapsed().as_secs_f64()
+    ));
+    let started = Instant::now();
+    let notified = crate::seeding::notifications::seed().await?;
+    console.success(format!(
+        "{} notification groups, {} unread, in {:.2}s.",
+        notified.groups,
+        notified.unread,
+        started.elapsed().as_secs_f64()
+    ));
     vacuum(
         "series, episodes, characters, character_series, watchlist_entries, places, place_stamps, users, posts, \
-         comments",
+         comments, hashtags, post_hashtags, post_reactions, post_reaction_counts, comment_reactions, \
+         comment_reaction_counts, saved_posts, notifications, notification_actors",
     )
     .await?;
 

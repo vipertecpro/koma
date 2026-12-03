@@ -1,0 +1,373 @@
+{
+  "date": "2026-12-03T19:58:51+0530",
+  "scenario_set": "search+search_kind+quick+quick_typo+explore+preview",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "Battery Power",
+    "load_average": "13.93 11.57 9.85",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.5",
+    "oha": "oha 1.16.0",
+    "git_commit": "42a69e7",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T19:55:25"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "KOMA_READS_PER_MINUTE": "100000000",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "built"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 22784
+  },
+  "scenarios": [
+    {
+      "name": "search",
+      "method": "GET",
+      "path": "/search?q=spirited",
+      "expected_status": 200,
+      "as": null,
+      "status": "measured",
+      "median": {
+        "rps": 1688.9100208463092,
+        "p50_ms": 3.9977499999999995,
+        "p95_ms": 173.960083,
+        "p99_ms": 543.815416
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 53040,
+      "runs": [
+        {
+          "rps": 1818.767168121245,
+          "p50_ms": 3.819875,
+          "p95_ms": 151.407083,
+          "p99_ms": 543.815416,
+          "statuses": {
+            "200": 18383
+          },
+          "errors": 0
+        },
+        {
+          "rps": 1642.2932847982054,
+          "p50_ms": 4.114209,
+          "p95_ms": 179.41725,
+          "p99_ms": 549.6045419999999,
+          "statuses": {
+            "200": 16587
+          },
+          "errors": 0
+        },
+        {
+          "rps": 1688.9100208463092,
+          "p50_ms": 3.9977499999999995,
+          "p95_ms": 173.960083,
+          "p99_ms": 543.387792,
+          "statuses": {
+            "200": 17087
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/search-run1.json",
+        "raw/search-run2.json",
+        "raw/search-run3.json"
+      ]
+    },
+    {
+      "name": "search_kind",
+      "method": "GET",
+      "path": "/search?q=spirited&kind=series",
+      "expected_status": 200,
+      "as": null,
+      "status": "measured",
+      "median": {
+        "rps": 1597.5565853318035,
+        "p50_ms": 3.50825,
+        "p95_ms": 193.161958,
+        "p99_ms": 550.2637080000001
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 56864,
+      "runs": [
+        {
+          "rps": 1660.7388066618257,
+          "p50_ms": 3.50825,
+          "p95_ms": 189.374417,
+          "p99_ms": 539.970542,
+          "statuses": {
+            "200": 16805
+          },
+          "errors": 0
+        },
+        {
+          "rps": 1404.7697383003501,
+          "p50_ms": 3.7816669999999997,
+          "p95_ms": 229.878,
+          "p99_ms": 559.674334,
+          "statuses": {
+            "200": 14240
+          },
+          "errors": 0
+        },
+        {
+          "rps": 1597.5565853318035,
+          "p50_ms": 3.362667,
+          "p95_ms": 193.161958,
+          "p99_ms": 550.2637080000001,
+          "statuses": {
+            "200": 16341
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/search_kind-run1.json",
+        "raw/search_kind-run2.json",
+        "raw/search_kind-run3.json"
+      ]
+    },
+    {
+      "name": "quick",
+      "method": "GET",
+      "path": "/search/quick?q=spirited",
+      "expected_status": 200,
+      "as": "demo@koma.test",
+      "status": "measured",
+      "median": {
+        "rps": 1702.817000022775,
+        "p50_ms": 4.304084,
+        "p95_ms": 171.018458,
+        "p99_ms": 558.300167
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 54816,
+      "runs": [
+        {
+          "rps": 1702.817000022775,
+          "p50_ms": 4.304084,
+          "p95_ms": 169.67725000000002,
+          "p99_ms": 560.8669590000001,
+          "statuses": {
+            "200": 17285
+          },
+          "errors": 0
+        },
+        {
+          "rps": 1719.5355024603086,
+          "p50_ms": 4.298875,
+          "p95_ms": 173.99345799999998,
+          "p99_ms": 529.803417,
+          "statuses": {
+            "200": 17413
+          },
+          "errors": 0
+        },
+        {
+          "rps": 1667.891979466785,
+          "p50_ms": 4.60225,
+          "p95_ms": 171.018458,
+          "p99_ms": 558.300167,
+          "statuses": {
+            "200": 16902
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/quick-run1.json",
+        "raw/quick-run2.json",
+        "raw/quick-run3.json"
+      ]
+    },
+    {
+      "name": "quick_typo",
+      "method": "GET",
+      "path": "/search/quick?q=sirited",
+      "expected_status": 200,
+      "as": "demo@koma.test",
+      "status": "measured",
+      "median": {
+        "rps": 2658.2558955413388,
+        "p50_ms": 1.774958,
+        "p95_ms": 99.69475,
+        "p99_ms": 427.57879199999996
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 51152,
+      "runs": [
+        {
+          "rps": 2658.2558955413388,
+          "p50_ms": 1.774958,
+          "p95_ms": 97.05533299999999,
+          "p99_ms": 427.57879199999996,
+          "statuses": {
+            "200": 26938
+          },
+          "errors": 0
+        },
+        {
+          "rps": 2689.524797110164,
+          "p50_ms": 1.763917,
+          "p95_ms": 99.69475,
+          "p99_ms": 409.556667,
+          "statuses": {
+            "200": 27295
+          },
+          "errors": 0
+        },
+        {
+          "rps": 2117.691269932345,
+          "p50_ms": 2.008541,
+          "p95_ms": 143.899292,
+          "p99_ms": 487.79779099999996,
+          "statuses": {
+            "200": 21514
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/quick_typo-run1.json",
+        "raw/quick_typo-run2.json",
+        "raw/quick_typo-run3.json"
+      ]
+    },
+    {
+      "name": "explore",
+      "method": "GET",
+      "path": "/explore",
+      "expected_status": 200,
+      "as": null,
+      "status": "measured",
+      "median": {
+        "rps": 17446.336089086544,
+        "p50_ms": 2.765375,
+        "p95_ms": 3.823334,
+        "p99_ms": 4.757875
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 53136,
+      "runs": [
+        {
+          "rps": 17446.336089086544,
+          "p50_ms": 2.765375,
+          "p95_ms": 3.823334,
+          "p99_ms": 4.757875,
+          "statuses": {
+            "200": 174541
+          },
+          "errors": 0
+        },
+        {
+          "rps": 17586.631688721674,
+          "p50_ms": 2.747,
+          "p95_ms": 3.739833,
+          "p99_ms": 4.782083,
+          "statuses": {
+            "200": 175935
+          },
+          "errors": 0
+        },
+        {
+          "rps": 17347.668865649604,
+          "p50_ms": 2.768334,
+          "p95_ms": 3.9153749999999996,
+          "p99_ms": 4.6431249999999995,
+          "statuses": {
+            "200": 173554
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/explore-run1.json",
+        "raw/explore-run2.json",
+        "raw/explore-run3.json"
+      ]
+    },
+    {
+      "name": "preview",
+      "method": "GET",
+      "path": "/previews/series/spirited-away",
+      "expected_status": 200,
+      "as": "demo@koma.test",
+      "status": "measured",
+      "median": {
+        "rps": 2328.9541110414643,
+        "p50_ms": 0.918417,
+        "p95_ms": 122.780417,
+        "p99_ms": 461.215959
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 53088,
+      "runs": [
+        {
+          "rps": 2679.3372982002843,
+          "p50_ms": 0.918417,
+          "p95_ms": 114.2045,
+          "p99_ms": 394.226334,
+          "statuses": {
+            "200": 27137
+          },
+          "errors": 0
+        },
+        {
+          "rps": 2328.9541110414643,
+          "p50_ms": 0.727209,
+          "p95_ms": 122.780417,
+          "p99_ms": 461.215959,
+          "statuses": {
+            "200": 23711
+          },
+          "errors": 0
+        },
+        {
+          "rps": 1026.131257825621,
+          "p50_ms": 2.0845,
+          "p95_ms": 307.800208,
+          "p99_ms": 691.147875,
+          "statuses": {
+            "200": 10446
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/preview-run1.json",
+        "raw/preview-run2.json",
+        "raw/preview-run3.json"
+      ]
+    }
+  ]
+}

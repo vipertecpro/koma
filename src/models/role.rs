@@ -75,6 +75,11 @@ impl DeskPolicy {
         DeskPolicy::holds(user, Permission::ContentModerate).await
     }
 
+    // Track A: hiding and showing hashtags is content moderation.
+    pub async fn moderate_tags(user: &User) -> laravel::Result<Access> {
+        DeskPolicy::holds(user, Permission::ContentModerate).await
+    }
+
     /// Removing a post. Like moderating its author, only someone who outranks them may, so a
     /// moderator can't take down an admin's post or their own.
     pub async fn remove_post(user: &User, post: &Post) -> laravel::Result<Access> {

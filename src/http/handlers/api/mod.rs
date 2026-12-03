@@ -5,6 +5,8 @@ pub mod comments;
 pub mod discover;
 pub mod episode_posts;
 pub mod fan_cards;
+pub mod feed; // track A
+pub mod feed_new; // track A
 pub mod followers;
 pub mod following;
 pub mod follows;
@@ -38,3 +40,15 @@ pub mod watchlists;
 // track D: realtime and messages
 pub mod conversations;
 pub mod realtime;
+// Track A: reactions, saved posts, hashtags, notifications, search, explore and previews.
+pub mod comment_reactions;
+pub mod explore;
+pub mod notification_reads;
+pub mod notification_settings;
+pub mod notifications;
+pub mod post_reactions;
+pub mod previews;
+pub mod saved_posts;
+pub mod search;
+pub mod tags;
+pub mod unread_notifications;

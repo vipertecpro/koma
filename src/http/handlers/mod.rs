@@ -26,3 +26,10 @@ pub mod watchlist_entries;
 pub mod watchlists;
 // track D: messages
 pub mod messages;
+// Track A: saved posts, hashtags, notifications, search, explore and previews.
+pub mod explore;
+pub mod notifications;
+pub mod previews;
+pub mod saved_posts;
+pub mod search;
+pub mod tags;

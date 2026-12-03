@@ -62,3 +62,449 @@
         text-wrap: pretty;
     }
 }
+
+/* Track A: the home feed adds posts as you scroll; they appear in place, without the entry
+   animation a single post gets, so a page of twenty doesn't ripple in. */
+.k-home-feed .k-post {
+    animation: none;
+}
+
+/* ---------- Track A: reactions, saving and hashtags ----------
+ * Transitions here fall under the global reduced-motion rule in @koma/ui, which honours both the
+ * system setting and Koma's own switch. */
+
+.k-reactions {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+}
+.k-reactions__add {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 1px dashed var(--k-line-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--k-text-3);
+    cursor: pointer;
+    transition:
+        border-color var(--k-fast) var(--k-ease),
+        color var(--k-fast) var(--k-ease);
+}
+.k-reactions__add:hover,
+.k-reactions__add[aria-expanded='true'] {
+    border-style: solid;
+    color: var(--k-text);
+}
+.k-reactions__picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    width: 100%;
+    padding: 6px;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r);
+    background: var(--k-surface);
+    box-shadow: var(--k-shadow-pop);
+    transition:
+        opacity var(--k-fast) var(--k-ease),
+        transform var(--k-fast) var(--k-ease);
+    @starting-style {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+.k-reactions__choice {
+    min-width: 44px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--k-text-2);
+    font-family: var(--k-font-jp);
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+}
+.k-reactions__choice:hover {
+    background: var(--k-surface-2);
+    color: var(--k-text);
+}
+.k-reactions__choice[aria-pressed='true'] {
+    background: var(--k-accent-soft);
+    color: var(--k-accent);
+}
+.k-reactions__error {
+    width: 100%;
+    margin: 0;
+    color: var(--k-danger);
+    font-size: 13px;
+}
+.k-post__save {
+    margin-left: 0;
+}
+.k-post__save[aria-pressed='true'] {
+    color: var(--k-accent);
+}
+.k-post__save[aria-pressed='true'] svg {
+    fill: currentColor;
+}
+/* A tag reads as a link inside a post's text, not as more of the text. */
+.k-hashtag {
+    color: var(--k-accent);
+    overflow-wrap: anywhere;
+}
+.k-hashtag:hover {
+    text-decoration: underline;
+}
+
+/* ---------- Track A: notifications ----------
+   The bell's count sits on its corner; an unread group carries a soft accent wash and a dot.
+   Nothing here animates, so both motion switches have nothing to turn off. */
+.k-bell {
+    position: relative;
+}
+.k-bell__count {
+    position: absolute;
+    top: 2px;
+    right: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--k-accent-fill);
+    color: var(--k-on-accent);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--k-bg);
+}
+.k-notices {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r-lg);
+    background: var(--k-surface);
+    overflow: hidden;
+}
+.k-notice + .k-notice {
+    border-top: 1px solid var(--k-line);
+}
+.k-notice[data-unread] {
+    background: var(--k-accent-soft);
+}
+.k-notice__link {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+    padding: 14px 16px;
+    color: var(--k-text);
+    text-decoration: none;
+}
+.k-notice__link:hover {
+    background: var(--k-surface-2);
+}
+.k-notice__link:focus-visible {
+    outline: none;
+    box-shadow: inset var(--k-focus);
+}
+.k-notice__face {
+    position: relative;
+    width: 40px;
+    height: 40px;
+}
+.k-notice__portrait,
+.k-notice__glyph {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    object-fit: cover;
+    background: var(--k-surface-3);
+    color: var(--k-accent);
+}
+.k-notice__kind {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--k-accent-fill);
+    color: var(--k-on-accent);
+    box-shadow: 0 0 0 2px var(--k-surface);
+}
+.k-notice__body {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+.k-notice__text {
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.k-notice__excerpt {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: var(--k-text-2);
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.k-notice__time {
+    color: var(--k-text-3);
+    font-size: 12px;
+}
+.k-notice[data-unread] .k-notice__time::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 999px;
+    background: var(--k-accent);
+    vertical-align: 1px;
+}
+
+/* ---------- Track A: search, explore and previews ----------
+   The header's quick-search list and the small cards over series and character links (docs/15).
+   The card fades in; both motion switches turn the fade off (the global rule in the shared
+   components already shortens it, this makes it none). */
+.k-hits {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.k-hit {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 8px;
+    border-radius: var(--k-r);
+    color: var(--k-text);
+    text-decoration: none;
+}
+.k-hit:hover {
+    background: var(--k-surface-2);
+}
+.k-hit:focus-visible {
+    outline: none;
+    box-shadow: var(--k-focus);
+}
+.k-hit__picture {
+    width: 40px;
+    border-radius: var(--k-r-sm);
+}
+.k-hit__text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+.k-hit__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 14.5px;
+    font-weight: 500;
+}
+.k-hit__meta {
+    overflow: hidden;
+    color: var(--k-text-3);
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.k-quick {
+    position: relative;
+}
+.k-quick__panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 50;
+    width: min(400px, calc(100vw - 32px));
+    max-height: min(70vh, 560px);
+    padding: 6px;
+    border-radius: var(--k-r-lg);
+    background: var(--k-surface);
+    box-shadow: var(--k-shadow-pop);
+    overflow-y: auto;
+}
+.k-quick__panel[hidden] {
+    display: none;
+}
+.k-quick__list,
+.k-quick__items {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.k-quick__group {
+    display: block;
+    padding: 8px 10px 4px;
+    color: var(--k-text-3);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.k-quick__option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 6px 10px;
+    border-radius: var(--k-r-sm);
+    color: var(--k-text);
+    cursor: pointer;
+}
+.k-quick__option[data-all] {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 4px;
+    border-top: 1px solid var(--k-line);
+    border-radius: 0 0 var(--k-r-sm) var(--k-r-sm);
+    color: var(--k-accent);
+    font-weight: 500;
+}
+.k-quick__option[aria-selected='true'] {
+    background: var(--k-surface-3);
+}
+.k-quick__picture {
+    display: block;
+    width: 28px;
+    height: 40px;
+    border-radius: var(--k-r-xs);
+    background: var(--k-surface-3);
+    overflow: hidden;
+}
+.k-quick__picture[data-round] {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+}
+.k-quick__picture img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.k-quick__text {
+    display: grid;
+    min-width: 0;
+}
+.k-quick__label,
+.k-quick__meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.k-quick__label {
+    font-size: 14px;
+}
+.k-quick__meta {
+    color: var(--k-text-3);
+    font-size: 12px;
+}
+.k-quick__status {
+    margin: 0;
+    padding: 12px 10px;
+    color: var(--k-text-2);
+    font-size: 13.5px;
+}
+
+.k-preview {
+    position: fixed;
+    z-index: 60;
+    width: min(320px, calc(100vw - 16px));
+    padding: 12px;
+    border-radius: var(--k-r-lg);
+    background: var(--k-surface);
+    box-shadow: var(--k-shadow-pop);
+    animation: k-preview-in var(--k-fast) var(--k-ease-out);
+}
+@keyframes k-preview-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+.k-preview[data-above] {
+    animation-name: k-preview-in-above;
+}
+@keyframes k-preview-in-above {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .k-preview {
+        animation: none;
+    }
+}
+:root[data-reduced-motion] .k-preview {
+    animation: none;
+}
+.k-preview__body {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 12px;
+}
+.k-preview__text {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    min-width: 0;
+}
+.k-preview__title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+.k-preview__native {
+    color: var(--k-text-2);
+    font-size: 12.5px;
+}
+.k-preview__facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: var(--k-text-3);
+    font-size: 12.5px;
+}
+.k-preview__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+}
+.k-preview__tags .k-chip {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 11.5px;
+}
+.k-preview__mine {
+    margin-top: 4px;
+    color: var(--k-accent);
+    font-size: 12.5px;
+    font-weight: 500;
+}

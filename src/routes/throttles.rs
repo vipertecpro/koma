@@ -143,3 +143,61 @@ pub fn typing() -> Throttle {
 pub fn channel_grants() -> Throttle {
     Throttle::per_minute(30).bucket("channel-grants")
 }
+
+// Track A: reads that cost real work (feed, search). Benchmarks raise them through
+// KOMA_READS_PER_MINUTE, or one load-testing client would only measure the limiter.
+fn reads_per_minute(default: u32) -> u32 {
+    std::env::var("KOMA_READS_PER_MINUTE")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}
+
+/// Scrolling home: a page every half second for a minute is a fast reader; a script walking a
+/// feed in a loop is not.
+pub fn feed() -> Throttle {
+    Throttle::per_minute(reads_per_minute(120)).bucket("feed")
+}
+
+/// Reacting to posts and comments: a fan scrolling and reacting to everything they like stays
+/// well inside it; a script reacting to every post on the site does not.
+pub fn reactions() -> Throttle {
+    Throttle::per_minute(60).and(Limit::per_day(2000)).bucket("reactions")
+}
+
+/// Saving and unsaving posts.
+pub fn saves() -> Throttle {
+    Throttle::per_minute(30).and(Limit::per_day(500)).bucket("saves")
+}
+
+/// Opening notifications and asking how many are unread: the app polls the count, so this is
+/// sized for a poll every couple of seconds with room to spare.
+pub fn notifications() -> Throttle {
+    Throttle::per_minute(reads_per_minute(120)).bucket("notifications")
+}
+
+/// Marking notifications read, one or all.
+pub fn notification_reads() -> Throttle {
+    Throttle::per_minute(60)
+        .and(Limit::per_day(2000))
+        .bucket("notification-reads")
+}
+
+/// Searching, including the header's search-as-you-type. The website waits for a pause in typing
+/// before it asks, so a fast typist sends a request every second or so, not one per key.
+pub fn search() -> Throttle {
+    Throttle::per_minute(reads_per_minute(120)).bucket("search")
+}
+
+/// The cards that open over series and character links. The website keeps each card it fetched,
+/// so moving the pointer back and forth doesn't ask again.
+pub fn previews() -> Throttle {
+    Throttle::per_minute(reads_per_minute(120)).bucket("previews")
+}
+
+/// Switching kinds of notification on and off in Settings.
+pub fn notification_settings() -> Throttle {
+    Throttle::per_minute(30)
+        .and(Limit::per_day(300))
+        .bucket("notification-settings")
+}

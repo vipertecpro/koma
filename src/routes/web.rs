@@ -13,6 +13,8 @@ use crate::http::handlers::{
     home, landing, onboarding, oshi, post_comments, posts, profiles, series, series_lookup, watched_episodes,
     watchlist_entries, watchlists,
 };
+// Track A: saved posts, hashtags, and the JSON handlers the website shares with the app.
+use crate::http::handlers::{api, explore, notifications, previews, saved_posts, search, tags};
 use crate::http::middleware::{desk_access, onboarded, realtime_grants};
 use crate::routes::{channels, throttles};
 // track D: messages
@@ -78,7 +80,42 @@ pub fn routes(route: &mut Router) {
     });
 
     route.middleware(Authenticate).middleware(onboarded).group(|route| {
-        route.get("/home", home::show);
+        // Track A: the home feed reads up to 2,000 follows and 500 series, so it has a limit.
+        route.get("/home", home::show).middleware(throttles::feed());
+        // Track A: reactions and saves answer JSON from the same handlers as the app's.
+        route
+            .post("/p/{post}/reaction", api::post_reactions::store)
+            .middleware(throttles::reactions());
+        route
+            .delete("/p/{post}/reaction", api::post_reactions::destroy)
+            .middleware(throttles::reactions());
+        route
+            .post("/comments/{comment}/reaction", api::comment_reactions::store)
+            .middleware(throttles::reactions());
+        route
+            .delete("/comments/{comment}/reaction", api::comment_reactions::destroy)
+            .middleware(throttles::reactions());
+        route.get("/saved", saved_posts::index);
+        route
+            .post("/p/{post}/save", api::saved_posts::store)
+            .middleware(throttles::saves());
+        route
+            .delete("/p/{post}/save", api::saved_posts::destroy)
+            .middleware(throttles::saves());
+        // Track A: notifications. The count and the writes answer JSON from the app's handlers.
+        route
+            .get("/notifications", notifications::index)
+            .middleware(throttles::notifications());
+        route
+            .get("/notifications/unread", api::unread_notifications::show)
+            .middleware(throttles::notifications());
+        route
+            .post("/notifications/read", api::notification_reads::store)
+            .middleware(throttles::notification_reads());
+        route.get("/settings/notifications", settings::notifications::edit);
+        route
+            .put("/settings/notifications", api::notification_settings::update)
+            .middleware(throttles::notification_settings());
 
         route.get("/create", posts::create);
         route.get("/create/series", series_lookup::index);
@@ -206,6 +243,14 @@ pub fn routes(route: &mut Router) {
             route
                 .delete("/comments/{comment}/removal", desk::comment_removals::destroy)
                 .middleware(throttles::moderation());
+            // Track A: hashtags.
+            route.get("/tags", desk::tags::index);
+            route
+                .post("/tags/{id}/hiding", desk::tag_hidings::store)
+                .middleware(throttles::moderation());
+            route
+                .delete("/tags/{id}/hiding", desk::tag_hidings::destroy)
+                .middleware(throttles::moderation());
             route.get("/catalogue", desk::catalogue::index);
             route.get("/catalogue/new", desk::catalogue::create);
             route.post("/catalogue", desk::catalogue::store);
@@ -224,6 +269,20 @@ pub fn routes(route: &mut Router) {
     route.get("/series/{series:slug}/ep/{number}", episodes::show);
     route.get("/characters/{character:slug}", characters::show);
     route.get("/p/{post}", posts::show);
+    // Track A: a hashtag's posts.
+    route.get("/tags/{tag}", tags::show);
+    // Track A: search, explore, and the cards that open over series and character links.
+    route.get("/search", search::index).middleware(throttles::search());
+    route
+        .get("/search/quick", search::quick)
+        .middleware(throttles::search());
+    route.get("/explore", explore::show);
+    route
+        .get("/previews/series/{series:slug}", previews::series)
+        .middleware(throttles::previews());
+    route
+        .get("/previews/characters/{character:slug}", previews::character)
+        .middleware(throttles::previews());
 
     route.get("/@{user:handle}", profiles::show);
     route.get("/@{user:handle}/watchlist", watchlists::show);

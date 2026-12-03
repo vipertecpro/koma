@@ -13,6 +13,8 @@ const sections: { href: string; label: string; icon: IconName; exact?: boolean }
     { href: '/desk/comments', label: 'Comments', icon: 'list' },
     // track D: messages
     { href: '/desk/conversations', label: 'Conversations', icon: 'mail' },
+    // Track A: hashtags.
+    { href: '/desk/tags', label: 'Tags', icon: 'link' },
     { href: '/desk/catalogue', label: 'Catalogue', icon: 'tv' },
     { href: '/desk/roles', label: 'Roles', icon: 'shield' },
     { href: '/desk/audit', label: 'Audit log', icon: 'history' },

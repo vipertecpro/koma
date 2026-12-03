@@ -110,6 +110,88 @@ pub fn routes(route: &mut Router) {
                     .middleware(throttles::deletions());
                 route.get("/series/{series:slug}/episodes/{number}/posts", episode_posts::index);
                 route.get("/discover", discover::show);
+                // Track A: the home feed, and how much of it is new, for an app that asks.
+                route.get("/feed", crate::http::handlers::api::feed::index);
+                route.get("/feed/new", crate::http::handlers::api::feed_new::show);
+                // Track A: reactions, saved posts and hashtags.
+                route
+                    .post(
+                        "/posts/{post}/reaction",
+                        crate::http::handlers::api::post_reactions::store,
+                    )
+                    .middleware(throttles::reactions());
+                route
+                    .delete(
+                        "/posts/{post}/reaction",
+                        crate::http::handlers::api::post_reactions::destroy,
+                    )
+                    .middleware(throttles::reactions());
+                route
+                    .post(
+                        "/comments/{comment}/reaction",
+                        crate::http::handlers::api::comment_reactions::store,
+                    )
+                    .middleware(throttles::reactions());
+                route
+                    .delete(
+                        "/comments/{comment}/reaction",
+                        crate::http::handlers::api::comment_reactions::destroy,
+                    )
+                    .middleware(throttles::reactions());
+                route.get("/saved", crate::http::handlers::api::saved_posts::index);
+                route
+                    .post("/posts/{post}/save", crate::http::handlers::api::saved_posts::store)
+                    .middleware(throttles::saves());
+                route
+                    .delete("/posts/{post}/save", crate::http::handlers::api::saved_posts::destroy)
+                    .middleware(throttles::saves());
+                route.get("/tags/{tag}", crate::http::handlers::api::tags::show);
+                // Track A: notifications, with a cheap unread count for the app to poll.
+                route
+                    .get("/notifications", crate::http::handlers::api::notifications::index)
+                    .middleware(throttles::notifications());
+                route
+                    .get(
+                        "/notifications/unread",
+                        crate::http::handlers::api::unread_notifications::show,
+                    )
+                    .middleware(throttles::notifications());
+                route
+                    .post(
+                        "/notifications/read",
+                        crate::http::handlers::api::notification_reads::store,
+                    )
+                    .middleware(throttles::notification_reads());
+                route.get(
+                    "/notification-settings",
+                    crate::http::handlers::api::notification_settings::index,
+                );
+                route
+                    .put(
+                        "/notification-settings",
+                        crate::http::handlers::api::notification_settings::update,
+                    )
+                    .middleware(throttles::notification_settings());
+                // Track A: search, explore, and previews for a long press on a series or character.
+                route
+                    .get("/search", crate::http::handlers::api::search::index)
+                    .middleware(throttles::search());
+                route
+                    .get("/search/quick", crate::http::handlers::api::search::quick)
+                    .middleware(throttles::search());
+                route.get("/explore", crate::http::handlers::api::explore::show);
+                route
+                    .get(
+                        "/series/{series:slug}/preview",
+                        crate::http::handlers::api::previews::series,
+                    )
+                    .middleware(throttles::previews());
+                route
+                    .get(
+                        "/characters/{character:slug}/preview",
+                        crate::http::handlers::api::previews::character,
+                    )
+                    .middleware(throttles::previews());
                 route.get("/series", series::index);
                 route.get("/series/{series:slug}", series::show);
                 route.get("/characters/{character:slug}", characters::show);

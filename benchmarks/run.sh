@@ -80,7 +80,8 @@ parse_args() {
 # posted about most, and {busy_post} the open post with the most comments, so each
 # discussion is measured at its fullest.
 resolve_path() {
-    local path="$1" url series character post busy busy_post demo
+    local path="$1" url series character post busy busy_post demo mid_post busy_fan busy_tag busy_inbox
+    local series_word series_typo
     if [[ "$path" != *"{"* ]]; then
         echo "$path"
         return
@@ -103,6 +104,28 @@ resolve_path() {
         GROUP BY s.slug, p.episode_number ORDER BY count(*) DESC, s.slug LIMIT 1")"
     busy_post="$(psql "$url" -Atc "SELECT id FROM posts WHERE removed_at IS NULL AND NOT spoiler \
         ORDER BY comments_count DESC, id LIMIT 1")"
+    # Track A: {mid_post} is the median live post (a cursor halfway down a feed) and {busy_fan}
+    # the email of the fan whose feed reads the most rows (follows plus non-dropped series).
+    mid_post="$(psql "$url" -Atc "SELECT id FROM posts WHERE removed_at IS NULL ORDER BY id \
+        OFFSET (SELECT count(*) / 2 FROM posts WHERE removed_at IS NULL) LIMIT 1")"
+    busy_fan="$(psql "$url" -Atc "SELECT u.email FROM users u WHERE u.banned_at IS NULL ORDER BY u.following_count + \
+        (SELECT count(*) FROM watchlist_entries w WHERE w.user_id = u.id AND w.status <> 'dropped') DESC, u.id LIMIT 1")"
+    # Track A: {busy_tag} is the most used visible tag that needs no escaping in a URL.
+    busy_tag="$(psql "$url" -Atc "SELECT name FROM hashtags WHERE hidden_at IS NULL AND name ~ '^[a-z0-9_]+$' \
+        ORDER BY posts_count DESC, name LIMIT 1")"
+    # Track A: {busy_inbox} is the email of the fan with the most notification groups.
+    busy_inbox="$(psql "$url" -Atc "SELECT u.email FROM notifications n JOIN users u ON u.id = n.user_id \
+        WHERE u.banned_at IS NULL GROUP BY u.id, u.email ORDER BY count(*) DESC, u.id LIMIT 1")"
+    # Track A: {series_word} is the first word of the most-watched series' slug, and
+    # {series_typo} the same word with its second letter dropped, which only the trigram path finds.
+    series_word="${series%%-*}"
+    series_typo="${series_word:0:1}${series_word:2}"
+    path="${path//\{series_word\}/$series_word}"
+    path="${path//\{series_typo\}/$series_typo}"
+    path="${path//\{busy_inbox\}/${busy_inbox:-none}}"
+    path="${path//\{busy_tag\}/${busy_tag:-none}}"
+    path="${path//\{mid_post\}/${mid_post:-0}}"
+    path="${path//\{busy_fan\}/${busy_fan:-none}}"
     path="${path//\{series\}/$series}"
     path="${path//\{character\}/${character:-none}}"
     path="${path//\{post\}/${post:-0}}"
@@ -111,12 +134,13 @@ resolve_path() {
     echo "${path//\{busy_episode\}/${busy##* }}"
 }
 
-# Prints "name method path expected [partial]" for each selected scenario, in file order.
+# Prints "name method path expected partial as" for each selected scenario, in file order, with
+# "-" for an empty column so the ones after it keep their place.
 selected_scenarios() {
     local name method path expect partial
     grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect partial signed; do
         if [ -z "$ONLY" ] || [[ ",$ONLY," == *",$name,"* ]]; then
-            echo "$name $method $(resolve_path "$path") $expect ${partial:--} ${signed:-}"
+            echo "$name $method $(resolve_path "$path") $expect ${partial:--} $(resolve_path "${signed:--}")"
         fi
     done
 }
@@ -181,14 +205,16 @@ oha_run() {
 }
 
 skipped_json() {
-    jq -n -c --arg name "$1" --arg method "$2" --arg path "$3" --argjson expect "$4" --arg reason "$5" \
-        '{name: $name, method: $method, path: $path, expected_status: $expect, status: "skipped", reason: $reason}'
+    jq -n -c --arg name "$1" --arg method "$2" --arg path "$3" --argjson expect "$4" --arg reason "$5" --arg as "$6" \
+        '{name: $name, method: $method, path: $path, expected_status: $expect, as: (if $as == "" then null else $as end),
+          status: "skipped", reason: $reason}'
 }
 
 # Folds the runs of one scenario (one JSON object per line) into its summary entry.
 measured_json() {
     jq -s -c "$JQ_DEFS"'{
-        name: $name, method: $method, path: $path, expected_status: $expect, status: "measured",
+        name: $name, method: $method, path: $path, expected_status: $expect,
+        as: (if $as == "" then null else $as end), status: "measured",
         median: {
             rps: (map(.rps) | median),
             p50_ms: (map(.p50_ms) | median),
@@ -200,7 +226,7 @@ measured_json() {
         peak_rss_kb: $peak,
         runs: .,
         raw: [range(1; length + 1) | "raw/\($name)-run\(.).json"]
-    }' --arg name "$1" --arg method "$2" --arg path "$3" --argjson expect "$4" --argjson peak "$5" "$6"
+    }' --arg name "$1" --arg method "$2" --arg path "$3" --argjson expect "$4" --argjson peak "$5" --arg as "$7" "$6"
 }
 
 measure_scenario() {
@@ -208,8 +234,9 @@ measure_scenario() {
     local shown="$path" line
     local -a headers=()
     [ "$partial" = - ] && partial=""
-    # track D: signed-in scenarios send the session cookie of one sign-in; a POST's query string
-    # goes as its form body.
+    [ "$signed" = - ] && signed=""
+    # Signed-in scenarios send the session cookie of one sign-in; the sixth column is an email, or
+    # "as:email" (track D's form). A POST's query string goes as its form body.
     if [ -n "$signed" ]; then
         headers+=(-H "Cookie: $(sign_in "${signed#as:}")" -H "Sec-Fetch-Site: same-origin")
         shown="$shown (signed in)"
@@ -222,12 +249,12 @@ measure_scenario() {
         shown="$path (only ${partial#*:})"
         while IFS= read -r line; do headers+=("$line"); done < <(inertia_headers "$path" "$partial" ${headers[@]+"${headers[@]}"})
     fi
-    echo "==> $name: $method $shown"
+    echo "==> $name: $method $shown${as:+ as $as}"
 
     status="$(http_status "$path" "$method" ${headers[@]+"${headers[@]}"})"
     if [ "$status" != "$expect" ]; then
         echo "    skipped: answered $status, expected $expect"
-        skipped_json "$name" "$method" "$shown" "$expect" "answered $status, expected $expect" >>"$WORK/scenarios.jsonl"
+        skipped_json "$name" "$method" "$shown" "$expect" "answered $status, expected $expect" "$as" >>"$WORK/scenarios.jsonl"
         return
     fi
 
@@ -244,7 +271,7 @@ measure_scenario() {
     done
     stop_rss_sampler
 
-    measured_json "$name" "$method" "$shown" "$expect" "$(peak_rss_kb)" "$runs" | tee -a "$WORK/scenarios.jsonl" |
+    measured_json "$name" "$method" "$shown" "$expect" "$(peak_rss_kb)" "$runs" "$as" | tee -a "$WORK/scenarios.jsonl" |
         jq -r "$JQ_DEFS"'"    median: \(.median.rps | round) req/s, p50 \(.median.p50_ms | r2) ms, p95 \(.median.p95_ms | r2) ms, p99 \(.median.p99_ms | r2) ms, peak RSS \(.peak_rss_kb / 1024 | r1) MB"'
 }
 

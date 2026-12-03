@@ -1,12 +1,21 @@
 use laravel::db;
+use laravel::validation::invalid;
 
+use crate::actions::feed::MAX_FOLLOWS;
+use crate::actions::notifications::{self, About};
 use crate::models::User;
 
 /// Follows `followee` as `follower`. Following twice, or yourself, changes nothing. The counters
 /// move in the same transaction as the row, so they never drift from the truth.
+///
+/// A fan follows at most 2,000 others: the home feed reads that many, so a limit here means it
+/// never silently leaves anyone out.
 pub async fn follow(follower: &User, followee: &User) -> laravel::Result<bool> {
     if follower.id == followee.id {
         return Ok(false);
+    }
+    if follower.following_count >= MAX_FOLLOWS && !is_following(follower.id, followee.id).await? {
+        invalid!(follow => "You follow 2,000 fans, the most Koma allows. Unfollow someone to make room.");
     }
 
     let (follower_id, followee_id) = (follower.id, followee.id);
@@ -21,6 +30,8 @@ pub async fn follow(follower: &User, followee: &User) -> laravel::Result<bool> {
 
         if inserted.rows_affected() == 1 {
             adjust_counts(follower_id, followee_id, 1).await?;
+            // Track A: the fan followed hears about it (docs/14).
+            notifications::notify(followee_id, follower, About::Follow).await?;
         }
 
         Ok(inserted.rows_affected() == 1)

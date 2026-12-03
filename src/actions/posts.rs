@@ -12,15 +12,17 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::actions::notifications::About;
+use crate::actions::reactions::{self, On, Tally};
 use crate::actions::spoilers::{self, Progress};
-use crate::actions::{avatars, post_pictures};
+use crate::actions::{avatars, hashtags, mentions, post_pictures};
 use crate::models::{Episode, Post, Series, User};
 
 pub const MAX_BODY: usize = 2_000;
 pub const MAX_PICTURES: usize = 4;
 /// Fan art is often tall; 2,048 pixels keeps it sharp on a phone without storing a camera's 48 MP.
 const MAX_SIDE: u32 = 2_048;
-const PAGE: i64 = 20;
+pub(crate) const PAGE: i64 = 20;
 
 /// A picture ready to store. It has been decoded and encoded again, so camera metadata such as
 /// GPS location is gone, and anything that only claimed to be a picture has been refused.
@@ -109,6 +111,9 @@ pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
             .statement()
             .await?;
         }
+        hashtags::attach(id, &hashtags::parse(body)).await?;
+        // Track A: fans named in the post hear about it (docs/14).
+        mentions::notify(author, body, About::PostMention { post_id: id }).await?;
 
         Ok(id)
     })
@@ -128,7 +133,20 @@ pub async fn delete(post: &Post) -> laravel::Result<()> {
     let paths = db::query!("SELECT path FROM post_images WHERE post_id = {id}")
         .select_as::<String>()
         .await?;
-    db::query!("DELETE FROM posts WHERE id = {id}").delete().await?;
+    db::transaction(async |_| {
+        // A removed post's tags were already taken off their counts. Locked, so a removal
+        // landing at the same moment can't take them off twice.
+        let live = db::query!("SELECT removed_at IS NULL FROM posts WHERE id = {id} FOR UPDATE")
+            .scalar::<bool>()
+            .await?;
+        if live == Some(true) {
+            hashtags::adjust(id, -1).await?;
+        }
+        db::query!("DELETE FROM posts WHERE id = {id}").delete().await?;
+
+        Ok(())
+    })
+    .await?;
     post_pictures::delete(&paths).await;
 
     Ok(())
@@ -144,6 +162,9 @@ pub async fn remove(staff: &User, post: &Post, reason: &str) -> laravel::Result<
     )
     .update()
     .await?;
+    if changed == 1 {
+        hashtags::adjust(id, -1).await?;
+    }
 
     Ok(changed == 1)
 }
@@ -156,6 +177,9 @@ pub async fn restore(post: &Post) -> laravel::Result<bool> {
     )
     .update()
     .await?;
+    if changed == 1 {
+        hashtags::adjust(id, 1).await?;
+    }
 
     Ok(changed == 1)
 }
@@ -231,6 +255,10 @@ pub struct PostCard {
     pub pictures: Vec<PostPicture>,
     pub pictures_count: i16,
     pub comments_count: i32,
+    /// Track A: reactions, most used first, and this reader's own; whether this reader saved it.
+    pub reactions: Vec<Tally>,
+    pub my_reaction: Option<String>,
+    pub saved: bool,
     pub series: Option<PostSeries>,
     pub episode: Option<i32>,
     pub spoiler: bool,
@@ -289,9 +317,35 @@ pub enum Reader {
     Staff,
 }
 
+/// What the shield covers on a screen.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Cover {
+    /// Profiles, episode pages and the post page: what the author marked as a spoiler.
+    Marked,
+    /// The home feed, which brings posts to you unasked: marked spoilers, and any post about an
+    /// episode the shield covers for you, marked or not (docs/12).
+    UnseenEpisodes,
+    /// The reader chose to see it (`?show=1`).
+    Revealed,
+}
+
 /// One post, if this reader may see it. `reveal` uncovers a spoiler the reader chose to see.
 pub async fn find(id: i64, reader: Reader, reveal: bool) -> laravel::Result<Option<PostCard>> {
-    Ok(hydrate(&[id], reader, reveal).await?.into_iter().next())
+    let cover = match reveal {
+        true => Cover::Revealed,
+        false => Cover::Marked,
+    };
+    Ok(hydrate(&[id], reader, cover).await?.into_iter().next())
+}
+
+/// The post a fan wants to react to, save or comment on: one they can see that staff haven't
+/// taken down.
+pub async fn open(post_id: i64, fan: &User) -> laravel::Result<PostCard> {
+    match find(post_id, Reader::Fan(Some(fan.id)), true).await? {
+        Some(post) if post.removed.is_none() => Ok(post),
+        // track B: a fan the author blocked can't open it either.
+        _ => Err(laravel::abort(404)),
+    }
 }
 
 pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
@@ -303,7 +357,7 @@ pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> l
     .select_as::<i64>()
     .await?;
 
-    feed(ids, reader).await
+    feed(ids, reader, Cover::Marked).await
 }
 
 pub async fn about_episode(series_id: i64, episode: i32, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
@@ -315,7 +369,7 @@ pub async fn about_episode(series_id: i64, episode: i32, reader: Reader, before:
     .select_as::<i64>()
     .await?;
 
-    feed(ids, reader).await
+    feed(ids, reader, Cover::Marked).await
 }
 
 /// The Desk's list: live or removed posts, optionally by one author. Banned authors' posts are
@@ -353,15 +407,17 @@ pub async fn for_desk(removed: bool, author_id: Option<i64>, before: Option<i64>
         }
     };
 
-    feed(ids, Reader::Staff).await
+    feed(ids, Reader::Staff, Cover::Marked).await
 }
 
-async fn feed(mut ids: Vec<i64>, reader: Reader) -> laravel::Result<Feed> {
+/// Turns up to 21 ids, newest first, into a page of 20 and the cursor for the next: the 21st
+/// only says whether there is one.
+pub(crate) async fn feed(mut ids: Vec<i64>, reader: Reader, cover: Cover) -> laravel::Result<Feed> {
     let next = (ids.len() as i64 > PAGE).then(|| ids[PAGE as usize - 1]);
     ids.truncate(PAGE as usize);
 
     Ok(Feed {
-        posts: hydrate(&ids, reader, false).await?,
+        posts: hydrate(&ids, reader, cover).await?,
         next,
     })
 }
@@ -390,6 +446,8 @@ struct Row {
     aired_at: Option<Timestamp>,
     watched: Option<i32>,
     watch_status: Option<String>,
+    my_reaction: Option<String>,
+    saved: bool,
 }
 
 #[derive(db::FromRow)]
@@ -405,7 +463,7 @@ struct PictureRow {
 
 /// Loads posts by id, in the order given, with what the shield needs: the episode's air date
 /// and the reader's own progress through the series, in the same query.
-async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<Vec<PostCard>> {
+pub(crate) async fn hydrate(ids: &[i64], reader: Reader, cover: Cover) -> laravel::Result<Vec<PostCard>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -430,7 +488,9 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
                     false AS author_banned, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
-                    s.spoiler_window_days, e.aired_at, w.progress AS watched, w.status AS watch_status \
+                    s.spoiler_window_days, e.aired_at, w.progress AS watched, w.status AS watch_status, \
+                    (SELECT r.kind FROM post_reactions r WHERE r.post_id = p.id AND r.user_id = {reader_id}) AS my_reaction, \
+                    EXISTS (SELECT 1 FROM saved_posts sp WHERE sp.user_id = {reader_id} AND sp.post_id = p.id) AS saved \
              FROM posts p \
              JOIN users u ON u.id = p.user_id \
              LEFT JOIN series s ON s.id = p.series_id \
@@ -450,7 +510,8 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
                     (u.banned_at IS NOT NULL) AS author_banned, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
-                    s.spoiler_window_days, e.aired_at, NULL::int AS watched, NULL::text AS watch_status \
+                    s.spoiler_window_days, e.aired_at, NULL::int AS watched, NULL::text AS watch_status, \
+                    NULL::text AS my_reaction, false AS saved \
              FROM posts p \
              JOIN users u ON u.id = p.user_id \
              LEFT JOIN series s ON s.id = p.series_id \
@@ -469,6 +530,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
     )
     .select_as::<PictureRow>()
     .await?;
+    let mut tallies = reactions::tallies(On::Posts, ids).await?;
 
     let now = laravel::now().timestamp();
     let mut cards = Vec::with_capacity(rows.len());
@@ -481,8 +543,12 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
         if row.removed_at.is_some() && !is_own && !staff {
             continue;
         }
-        let shields_spoilers = !reveal && !staff && covers_spoilers(row, now);
-        let covered = row.spoiler && !is_own && shields_spoilers;
+        let shields_spoilers = cover != Cover::Revealed && !staff && covers_spoilers(row, now);
+        let claims = match cover {
+            Cover::UnseenEpisodes => row.spoiler || row.episode_number.is_some(),
+            Cover::Marked | Cover::Revealed => row.spoiler,
+        };
+        let covered = claims && !is_own && shields_spoilers;
         // A removed post's pictures, and a banned fan's, are off the public disk. Staff see them
         // through The Desk; the author of a removed post sees how many there were, not the pictures.
         let withheld = row.removed_at.is_some() || row.author_banned;
@@ -515,6 +581,9 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
             },
             pictures_count: row.images_count,
             comments_count: row.comments_count,
+            reactions: tallies.remove(&row.id).unwrap_or_default(),
+            my_reaction: row.my_reaction.clone(),
+            saved: row.saved,
             series: row
                 .series_slug
                 .clone()

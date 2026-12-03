@@ -113,6 +113,58 @@
         "messages_pulse": {
             "p95_ms": 25,
             "min_rps": 3000
+        },
+        "home": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "home_older": {
+            "p95_ms": 40,
+            "min_rps": 2000
+        },
+        "home_busy": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "saved": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "tag": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "notifications": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "unread": {
+            "p95_ms": 30,
+            "min_rps": 3000
+        },
+        "search": {
+            "p95_ms": 60,
+            "min_rps": 800
+        },
+        "search_kind": {
+            "p95_ms": 60,
+            "min_rps": 800
+        },
+        "quick": {
+            "p95_ms": 40,
+            "min_rps": 1000
+        },
+        "quick_typo": {
+            "p95_ms": 40,
+            "min_rps": 1000
+        },
+        "explore": {
+            "p95_ms": 40,
+            "min_rps": 2000
+        },
+        "preview": {
+            "p95_ms": 25,
+            "min_rps": 3000
         }
     }
 }

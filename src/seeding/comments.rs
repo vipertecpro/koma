@@ -64,7 +64,11 @@ const REMOVAL_REASONS: [&str; 2] = ["Spam.", "Harassing another fan."];
 pub async fn seed(users: u64, per_post: f64, seed: u64) -> laravel::Result<Report> {
     let connection = db::default_connection_for::<Postgres>()?;
     connection
-        .query("TRUNCATE comments RESTART IDENTITY")
+        // Track A: comment reactions hang off comments; social::seed fills them again afterwards.
+        .query(
+            "TRUNCATE comments, comment_reactions, comment_reaction_counts, notifications, notification_actors \
+             RESTART IDENTITY",
+        )
         .statement()
         .await?;
     connection

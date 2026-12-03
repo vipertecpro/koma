@@ -218,3 +218,175 @@ async fn bulk_loading_puts_back_every_index_and_key(_app: laravel::testing::prel
     assert_eq!(schema_of("users").await, users);
     assert_eq!(schema_of("follows").await, follows);
 }
+
+/// The demo fan's feed, as (id, marked, covered, body) for each post on its first page.
+async fn demo_feed() -> Vec<(i64, bool, bool, Option<String>)> {
+    let demo = app::models::User::find(1).await.unwrap().unwrap();
+
+    app::actions::feed::page(&demo, None)
+        .await
+        .unwrap()
+        .posts
+        .into_iter()
+        .map(|post| (post.id, post.spoiler, post.covered, post.body))
+        .collect()
+}
+
+/// What `koma:seed` does for the feed, small: fans, follows, the invented catalogue, watchlists
+/// and posts. (The command ends with a `VACUUM`, which can't run inside a test's transaction.)
+async fn seed_small() {
+    use app::seeding::{catalogue, fans, posts};
+
+    let password = laravel::hash::make(fans::PASSWORD).await.unwrap().into_string();
+    fans::clear().await.unwrap();
+    fans::seed_users(60, 1, 2026, &password).await.unwrap();
+    fans::seed_staff().await.unwrap();
+    fans::seed_follows(60, 20, 1, 2026).await.unwrap();
+    let seeded = catalogue::seed_series(300, 2026, None).await.unwrap();
+    catalogue::seed_watchlists(60, seeded.episodes_per_series, 6, 1, 2026)
+        .await
+        .unwrap();
+    posts::seed(60, 3.0, 2026).await.unwrap();
+}
+
+#[laravel::test]
+async fn the_demo_feed_is_the_same_every_time_and_shows_every_rule(_app: laravel::testing::prelude::Application) {
+    seed_small().await;
+    let first = demo_feed().await;
+    seed_small().await;
+    let second = demo_feed().await;
+
+    assert_eq!(first.len(), 20);
+    assert_eq!(first, second);
+    // A marked spoiler and an unmarked post about Starfall Academy's next episode, both covered...
+    assert!(first.iter().any(|(_, marked, covered, _)| *marked && *covered));
+    assert!(
+        first
+            .iter()
+            .any(|(_, marked, covered, body)| !marked && *covered && body.is_none())
+    );
+    // ...and a followed fan's post about the series the demo dropped, shown anyway.
+    assert!(
+        first
+            .iter()
+            .any(|(_, _, covered, body)| !covered && body.as_deref().is_some_and(|body| body.starts_with("Gave ")))
+    );
+}
+
+/// Track A: what the demo fan sees of tags, reactions and saves, as plain numbers.
+async fn social_summary() -> (i64, i64, i64, i64, Vec<i64>) {
+    let count = |sql: &'static str| async move {
+        laravel::db::default_connection_for::<laravel::db::sqlx::Postgres>()
+            .unwrap()
+            .query(sql)
+            .scalar::<i64>()
+            .await
+            .unwrap()
+            .unwrap_or(0)
+    };
+    let saved = app::actions::saved_posts::page(&app::models::User::find(1).await.unwrap().unwrap(), None)
+        .await
+        .unwrap()
+        .posts
+        .into_iter()
+        .map(|post| post.id)
+        .collect();
+
+    (
+        count("SELECT count(*) FROM hashtags").await,
+        count("SELECT count(*) FROM post_hashtags").await,
+        count("SELECT count(*) FROM post_reactions").await,
+        count("SELECT sum(count)::bigint FROM post_reaction_counts").await,
+        saved,
+    )
+}
+
+#[laravel::test]
+async fn tags_reactions_and_saves_are_the_same_every_time_and_counted_exactly(
+    _app: laravel::testing::prelude::Application,
+) {
+    use app::seeding::{comments, social};
+
+    seed_small().await;
+    comments::seed(60, 2.0, 2026).await.unwrap();
+    social::seed(60, 2026).await.unwrap();
+    let first = social_summary().await;
+    seed_small().await;
+    comments::seed(60, 2.0, 2026).await.unwrap();
+    social::seed(60, 2026).await.unwrap();
+    let second = social_summary().await;
+
+    assert_eq!(first, second);
+    let (tags, tagged, reactions, counted, saved) = first;
+    assert!(
+        tags > 3 && tagged > 0,
+        "templates carry tags: {tags} tags on {tagged} rows"
+    );
+    assert!(reactions > 0);
+    assert_eq!(reactions, counted, "the kept counts match the reactions");
+    assert!(!saved.is_empty() && saved.len() <= 6);
+
+    // Nothing for koma:recount to fix.
+    for statement in app::actions::reactions::RECOUNT {
+        let fixed = laravel::db::default_connection_for::<laravel::db::sqlx::Postgres>()
+            .unwrap()
+            .query(statement)
+            .scalar::<i64>()
+            .await
+            .unwrap();
+        assert_eq!(fixed, Some(0));
+    }
+    let tags_fixed = laravel::db::default_connection_for::<laravel::db::sqlx::Postgres>()
+        .unwrap()
+        .query(app::actions::hashtags::RECOUNT)
+        .update()
+        .await
+        .unwrap();
+    assert_eq!(tags_fixed, 0);
+}
+
+// Track A: notifications grouped from the seeded activity.
+#[laravel::test]
+async fn notifications_are_grouped_from_the_seeded_activity_the_same_every_time(
+    _app: laravel::testing::prelude::Application,
+) {
+    use app::seeding::{comments, social};
+
+    let count = |sql: &'static str| async move {
+        laravel::db::default_connection_for::<laravel::db::sqlx::Postgres>()
+            .unwrap()
+            .query(sql)
+            .scalar::<i64>()
+            .await
+            .unwrap()
+            .unwrap_or(0)
+    };
+    let summary = || async {
+        vec![
+            count("SELECT count(*) FROM notifications").await,
+            count("SELECT count(*) FROM notifications WHERE read_at IS NULL").await,
+            count("SELECT count(*) FROM notification_actors").await,
+            count(
+                "SELECT count(*) FROM (SELECT user_id, group_key FROM notifications WHERE read_at IS NULL \
+                 GROUP BY user_id, group_key HAVING count(*) > 1) twice",
+            )
+            .await,
+        ]
+    };
+
+    seed_small().await;
+    comments::seed(60, 2.0, 2026).await.unwrap();
+    social::seed(60, 2026).await.unwrap();
+    app::seeding::notifications::seed().await.unwrap();
+    let first = summary().await;
+    seed_small().await;
+    comments::seed(60, 2.0, 2026).await.unwrap();
+    social::seed(60, 2026).await.unwrap();
+    app::seeding::notifications::seed().await.unwrap();
+    let second = summary().await;
+
+    assert_eq!(first, second);
+    assert!(first[0] > 0 && first[1] > 0, "some groups, some unread: {first:?}");
+    assert!(first[2] >= first[0], "every group has someone in it");
+    assert_eq!(first[3], 0, "one open group per key, as notify keeps it");
+}

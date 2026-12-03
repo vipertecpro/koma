@@ -1,4 +1,4 @@
-import type { RealtimeConfig } from '@koma/ui';
+import type { ReactionKind, RealtimeConfig } from '@koma/ui';
 
 /** The signed-in person, as HandleInertiaRequests shares them with every page. */
 export interface Me {
@@ -26,6 +26,8 @@ export interface SharedProps {
     realtime?: RealtimeConfig | null;
     /** track D: what the signed-in fan has unread in messages, for the badge in the header. */
     messages_unread?: { inbox: number; requests: number } | null;
+    /** Track A: unread notifications, capped at 100; null for guests. */
+    unread?: number | null;
     [key: string]: unknown;
 }
 
@@ -205,6 +207,12 @@ export interface PostPicture {
 }
 
 /** A post as Koma sends it. Covered posts arrive without their text or pictures. */
+/** How many fans reacted one way (track A). */
+export interface ReactionTally {
+    kind: ReactionKind;
+    count: number;
+}
+
 export interface Post {
     id: number;
     author: { name: string; handle: string; avatar_url: string | null; verified: boolean };
@@ -212,6 +220,10 @@ export interface Post {
     pictures: PostPicture[];
     pictures_count: number;
     comments_count: number;
+    /** Track A: reactions, most used first, the reader's own, and whether the reader saved it. */
+    reactions: ReactionTally[];
+    my_reaction: ReactionKind | null;
+    saved: boolean;
     series: { slug: string; title: string; theme_colour: string | null } | null;
     episode: number | null;
     spoiler: boolean;
@@ -235,6 +247,8 @@ export interface Comment {
     can_delete: boolean;
     removed: { at: string; reason: string | null } | null;
     replies_count: number;
+    reactions: ReactionTally[];
+    my_reaction: ReactionKind | null;
     replies: Comment[];
     replies_next: number | null;
 }
@@ -250,4 +264,88 @@ export interface Replies {
     thread: number;
     replies: Comment[];
     next: number | null;
+}
+
+// Track A: notifications (docs/14).
+export type NotificationKind = 'follow' | 'reaction' | 'comment' | 'reply' | 'mention' | 'oshi_birthday';
+
+export interface AppNotification {
+    id: number;
+    kind: NotificationKind;
+    read: boolean;
+    at: string;
+    actor: Post['author'] | null;
+    others: number;
+    summary: string;
+    /** The fan's own words the group is about; never someone else's. */
+    excerpt: string | null;
+    post_id: number | null;
+    comment_id: number | null;
+    character: { slug: string; name: string; image_url: string | null } | null;
+    url: string;
+}
+
+export interface NotificationSetting {
+    kind: NotificationKind;
+    enabled: boolean;
+}
+
+// Track A: search, explore and previews (docs/15).
+export type SearchKind = 'all' | 'series' | 'characters' | 'fans' | 'tags';
+
+export interface SearchGroup<T> {
+    items: T[];
+    more: boolean;
+}
+
+export interface CharacterHit {
+    slug: string;
+    name: string;
+    name_native: string | null;
+    image_url: string | null;
+    /** The most-watched series they appear in. */
+    series: string | null;
+}
+
+export interface FanHit {
+    name: string;
+    handle: string;
+    avatar_url: string | null;
+    verified: boolean;
+    followers_count: number;
+}
+
+export interface TagHit {
+    name: string;
+    posts_count: number;
+}
+
+export interface SearchResults {
+    q: string;
+    kind: SearchKind;
+    page: number;
+    series: SearchGroup<SeriesCard>;
+    characters: SearchGroup<CharacterHit>;
+    fans: SearchGroup<FanHit>;
+    tags: SearchGroup<TagHit>;
+}
+
+export interface Explore {
+    trending: { name: string; posts: number }[];
+    active: { series: SeriesCard; posts: number; fans: number }[];
+    loved: { character: CharacterCard; fans: number }[];
+}
+
+export interface SeriesPreview {
+    series: SeriesCard;
+    tags: string[];
+    watchlist: string | null;
+}
+
+export interface CharacterPreview {
+    character: CharacterCard;
+    series: { slug: string; title: string } | null;
+    birthday: [number, number] | null;
+    fans: number;
+    mine: boolean;
 }
