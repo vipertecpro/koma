@@ -4,7 +4,7 @@
 mod support;
 
 use app::actions::{tokens, verification};
-use app::mail::VerificationCode;
+use app::mail::{EmailChanged, VerificationCode};
 use app::models::User;
 use laravel::auth::ResetPasswordEmail;
 use laravel::db;
@@ -258,6 +258,52 @@ async fn a_verification_code_dies_after_five_wrong_guesses(_app: Application) {
     verification::send_code(&fan).await.unwrap();
     let code = last_code(&mail);
     assert!(verification::confirm(&mut fan, &code).await.unwrap());
+}
+
+#[laravel::test]
+async fn changing_email_from_the_app_needs_the_password_and_a_new_code(app: Application) {
+    let mail = mail::fake();
+    let fan = create!(User::factory() { email: "old@example.test", password: PASSWORD })
+        .await
+        .unwrap();
+    let other = User::factory().create().await.unwrap();
+    let token = tokens::issue(&fan, "phone").await.unwrap();
+
+    app.put("/api/v1/me/email")
+        .token(&token)
+        .json(json!({ "email": "new@example.test", "password": "wrong" }))
+        .await
+        .assert_invalid(&["password"]);
+    let taken = app
+        .put("/api/v1/me/email")
+        .token(&token)
+        .json(json!({ "email": other.email, "password": PASSWORD }))
+        .await;
+    taken.assert_invalid(&["email"]);
+
+    app.put("/api/v1/me/email")
+        .token(&token)
+        .json(json!({ "email": "New@Example.test", "password": PASSWORD }))
+        .await
+        .assert_ok()
+        .assert_json_path("setup.step", "verify");
+    mail.assert_sent_where::<EmailChanged>(|sent| {
+        sent.has_to("old@example.test") && sent.mailable().masked == "n•••@example.test"
+    });
+
+    // Until the new address is proved, the phone reaches only the setup endpoints.
+    app.get("/api/v1/me").token(&token).await.assert_status(401);
+    app.post("/api/v1/me/verification")
+        .token(&token)
+        .json(json!({ "code": last_code(&mail) }))
+        .await
+        .assert_ok()
+        .assert_json_path("setup.step", "done");
+    app.get("/api/v1/me")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("me.email", "new@example.test");
 }
 
 #[laravel::test]

@@ -1,9 +1,14 @@
 //! Two-step sign-in with authenticator apps (TOTP, RFC 6238), the same codes Google
 //! Authenticator, 1Password and Authy show.
 
+use laravel::cache;
+use laravel::crypt;
 use laravel::db;
+use laravel::model::update;
+use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 use laravel::str;
+use laravel::time::Timestamp;
 use totp_rs::{Algorithm, Builder, Secret, Totp};
 
 use crate::models::User;
@@ -100,4 +105,107 @@ fn totp(secret: &str, account: &str) -> laravel::Result<Totp> {
         .with_issuer(Some("Koma"))
         .with_account_name(account)
         .build()?)
+}
+
+/// How long a new secret waits for its first code before setup has to start again.
+const SETUP_MINUTES: i64 = 15;
+
+/// Starts setup: a new secret waits, encrypted, until the person proves their authenticator app
+/// has it. It waits on the server rather than in a session, so the website and the app share the
+/// one flow. Does nothing (and returns None) when two-step sign-in is already on.
+pub async fn begin_setup(user: &User) -> laravel::Result<Option<String>> {
+    if user.has_two_factor() {
+        return Ok(None);
+    }
+
+    let secret = new_secret();
+    cache::put(
+        &setup_key(user.id),
+        crypt::encrypt_string(&secret)?,
+        SETUP_MINUTES.minutes(),
+    )
+    .await?;
+
+    Ok(Some(secret))
+}
+
+/// The secret waiting for its first code, if setup has started and not timed out.
+pub async fn pending_secret(user: &User) -> laravel::Result<Option<String>> {
+    if user.has_two_factor() {
+        return Ok(None);
+    }
+
+    Ok(match cache::get::<String>(&setup_key(user.id)).await? {
+        Some(sealed) => crypt::decrypt_string(&sealed).ok(),
+        None => None,
+    })
+}
+
+/// What confirming a code came to.
+pub enum Confirmation {
+    /// Two-step sign-in is on; these recovery codes are shown once and never again.
+    On(Vec<String>),
+    WrongCode,
+    NoSetup,
+}
+
+/// Turns two-step sign-in on once the app shows the right code for the waiting secret.
+pub async fn confirm_setup(user: &mut User, code: &str) -> laravel::Result<Confirmation> {
+    let Some(secret) = pending_secret(user).await? else {
+        return Ok(Confirmation::NoSetup);
+    };
+    if !verify(&secret, &user.email, code) {
+        return Ok(Confirmation::WrongCode);
+    }
+
+    let codes = recovery_codes();
+    update!(user {
+        two_factor_secret: &secret,
+        two_factor_recovery_codes: serde_json::to_string(&codes)?,
+        two_factor_confirmed_at: laravel::now(),
+    })
+    .await?;
+    cache::forget(&setup_key(user.id)).await?;
+
+    Ok(Confirmation::On(codes))
+}
+
+pub async fn turn_off(user: &mut User) -> laravel::Result<()> {
+    update!(user {
+        two_factor_secret: None::<String>,
+        two_factor_recovery_codes: None::<String>,
+        two_factor_confirmed_at: None::<Timestamp>,
+    })
+    .await?;
+    cache::forget(&setup_key(user.id)).await?;
+
+    Ok(())
+}
+
+/// Replaces every recovery code, so a printed list that went missing stops working. Returns the
+/// new codes to show once, or None when two-step sign-in is off.
+pub async fn replace_recovery_codes(user: &mut User) -> laravel::Result<Option<Vec<String>>> {
+    if !user.has_two_factor() {
+        return Ok(None);
+    }
+
+    let codes = recovery_codes();
+    update!(user {
+        two_factor_recovery_codes: serde_json::to_string(&codes)?
+    })
+    .await?;
+
+    Ok(Some(codes))
+}
+
+/// How many recovery codes are left unused: the count, never the codes.
+pub fn recovery_codes_left(user: &User) -> usize {
+    user.two_factor_recovery_codes
+        .as_ref()
+        .and_then(|stored| serde_json::from_str::<Vec<String>>(stored).ok())
+        .map_or(0, |codes| codes.len())
+}
+
+fn setup_key(user_id: i64) -> String {
+    format!("two-step-setup:{user_id}")
 }

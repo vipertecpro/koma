@@ -9,7 +9,8 @@ use crate::http::handlers::api::{
 };
 // track F: API parity
 use crate::http::handlers::api::{
-    accounts, email_verification, onboarding, password_reset_links, password_resets, setup, verification_codes,
+    accounts, email_verification, onboarding, password_reset_links, password_resets, settings, setup, user_cards,
+    verification_codes, watchlists,
 };
 use crate::routes::throttles;
 use crate::services::api_tokens::{ApiTokens, SetupTokens};
@@ -119,6 +120,39 @@ pub fn routes(route: &mut Router) {
                         watched_episodes::store,
                     )
                     .middleware(throttles::watched());
+
+                // track F: API parity
+                route.get("/users/{user:handle}/watchlist", watchlists::index);
+                route.get("/users/{user:handle}/card", user_cards::show);
+                route
+                    .post("/me/profile", settings::profile::update)
+                    .middleware(throttles::profile_changes())
+                    .middleware(LimitUploads::megabytes(20));
+                route
+                    .put("/me/email", settings::email::update)
+                    .middleware(throttles::account_changes());
+                route
+                    .put("/me/password", settings::password::update)
+                    .middleware(throttles::account_changes());
+                route.get("/me/security", settings::security::show);
+                route
+                    .post("/me/two-factor", settings::two_factor::store)
+                    .middleware(throttles::account_changes());
+                route
+                    .delete("/me/two-factor", settings::two_factor::destroy)
+                    .middleware(throttles::account_changes());
+                route
+                    .post("/me/two-factor/confirmation", settings::two_factor_confirmations::store)
+                    .middleware(throttles::account_changes());
+                route
+                    .post("/me/recovery-codes", settings::recovery_codes::store)
+                    .middleware(throttles::account_changes());
+                route
+                    .delete("/me/devices/{id}", settings::devices::destroy)
+                    .middleware(throttles::account_changes());
+                route
+                    .delete("/me/browser-sessions", settings::browser_sessions::destroy)
+                    .middleware(throttles::account_changes());
             });
     });
 }

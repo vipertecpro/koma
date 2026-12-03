@@ -1,16 +1,9 @@
 use laravel::auth::Auth;
 use laravel::db;
-use laravel::hash::Password;
 use laravel::prelude::*;
 
+use crate::actions::accounts::ConfirmPassword;
 use crate::models::User;
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct ConfirmPassword {
-    #[validate(required, current_password)]
-    password: Password,
-}
 
 /// Signs out every other browser. Re-storing the password changes the fingerprint other
 /// sessions carry, and deleting their rows makes the change immediate.

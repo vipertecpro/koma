@@ -29,5 +29,8 @@ pub mod email_verification;
 pub mod onboarding;
 pub mod password_reset_links;
 pub mod password_resets;
+pub mod settings;
 pub mod setup;
+pub mod user_cards;
 pub mod verification_codes;
+pub mod watchlists;
