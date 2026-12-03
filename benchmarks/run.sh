@@ -80,12 +80,19 @@ parse_args() {
 # posted about most, and {busy_post} the open post with the most comments, so each
 # discussion is measured at its fullest.
 resolve_path() {
-    local path="$1" url series character post busy busy_post
+    local path="$1" url series character post busy busy_post demo
     if [[ "$path" != *"{"* ]]; then
         echo "$path"
         return
     fi
     url="$(sed -nE 's/^DATABASE_URL="?([^"]*)"?$/\1/p' "$ROOT/.env")"
+    # track D: {demo_id} is demo@koma.test's id and {demo_conversation} the conversation they
+    # have the most messages in, for signed-in scenarios.
+    demo="$(psql "$url" -Atc "SELECT id FROM users WHERE email = 'demo@koma.test'")"
+    path="${path//\{demo_id\}/${demo:-0}}"
+    path="${path//\{demo_conversation\}/$(psql "$url" -Atc "SELECT c.id FROM conversation_members m \
+        JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ${demo:-0} AND m.status = 'active' \
+        ORDER BY c.messages_count DESC, c.id LIMIT 1" 2>/dev/null || true)}"
     series="$(psql "$url" -Atc "SELECT slug FROM series ORDER BY watchers_count DESC, id LIMIT 1")"
     character="$(psql "$url" -Atc "SELECT c.slug FROM character_series cs \
         JOIN characters c ON c.id = cs.character_id WHERE cs.series_id = \
@@ -107,9 +114,9 @@ resolve_path() {
 # Prints "name method path expected [partial]" for each selected scenario, in file order.
 selected_scenarios() {
     local name method path expect partial
-    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect partial; do
+    grep -vE '^[[:space:]]*(#|$)' "$HERE/scenarios.txt" | while read -r name method path expect partial signed; do
         if [ -z "$ONLY" ] || [[ ",$ONLY," == *",$name,"* ]]; then
-            echo "$name $method $(resolve_path "$path") $expect $partial"
+            echo "$name $method $(resolve_path "$path") $expect ${partial:--} ${signed:-}"
         fi
     done
 }
@@ -197,12 +204,23 @@ measured_json() {
 }
 
 measure_scenario() {
-    local name="$1" method="$2" path="$3" expect="$4" partial="${5:-}" status i raw runs="$WORK/$1.runs"
+    local name="$1" method="$2" path="$3" expect="$4" partial="${5:-}" signed="${6:-}" status i raw runs="$WORK/$1.runs"
     local shown="$path" line
     local -a headers=()
+    [ "$partial" = - ] && partial=""
+    # track D: signed-in scenarios send the session cookie of one sign-in; a POST's query string
+    # goes as its form body.
+    if [ -n "$signed" ]; then
+        headers+=(-H "Cookie: $(sign_in "${signed#as:}")" -H "Sec-Fetch-Site: same-origin")
+        shown="$shown (signed in)"
+    fi
+    if [ "$method" = POST ] && [[ "$path" == *"?"* ]]; then
+        headers+=(-d "${path#*\?}" -H "Content-Type: application/x-www-form-urlencoded")
+        path="${path%%\?*}"
+    fi
     if [ -n "$partial" ]; then
         shown="$path (only ${partial#*:})"
-        while IFS= read -r line; do headers+=("$line"); done < <(inertia_headers "$path" "$partial")
+        while IFS= read -r line; do headers+=("$line"); done < <(inertia_headers "$path" "$partial" ${headers[@]+"${headers[@]}"})
     fi
     echo "==> $name: $method $shown"
 
@@ -315,9 +333,9 @@ main() {
     IDLE_RSS_KB="$(rss_kb "$SERVER_PID")"
     echo "==> Server up on $(base_url), idle RSS $((IDLE_RSS_KB / 1024)) MB"
 
-    local name method path expect partial
-    while read -r name method path expect partial; do
-        measure_scenario "$name" "$method" "$path" "$expect" "$partial" </dev/null
+    local name method path expect partial signed
+    while read -r name method path expect partial signed; do
+        measure_scenario "$name" "$method" "$path" "$expect" "$partial" "$signed" </dev/null
     done < <(selected_scenarios)
     stop_server
 

@@ -2,9 +2,13 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { Avatar, Disclosure, Icon, Wordmark, browseHref, buttonClass, currentBrowseHref } from '@koma/ui';
 import type { BrowseParams } from '@koma/ui';
 import type { IconName } from '@koma/ui';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 
 import Flash from '@/components/Flash';
+// track D: realtime and messages
+import MessagesLink from '@/components/MessagesLink';
+import { startRealtime } from '@/realtime';
 import type { SharedProps } from '@/types';
 
 /**
@@ -13,9 +17,11 @@ import type { SharedProps } from '@/types';
  * of the home indicator. Pages lay out their own width, so heroes can run edge to edge.
  */
 export default function AppLayout({ children }: { children: ReactNode }) {
-    const { auth } = usePage<SharedProps>().props;
+    const { auth, realtime } = usePage<SharedProps>().props;
     const url = usePage().url;
     const me = auth.user;
+    // track D: realtime
+    useEffect(() => startRealtime(realtime, me?.id ?? null), [realtime, me?.id]);
 
     const isCurrent = (href: string) =>
         url === href || url.startsWith(`${href}/`) || url.startsWith(`${href}?`) ? 'page' : undefined;
@@ -88,6 +94,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         >
                             <Icon name="search" />
                         </Link>
+                        {/* track D: messages */}
+                        {me ? <MessagesLink /> : null}
                         {me ? (
                             <>
                                 <Link

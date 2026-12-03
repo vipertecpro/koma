@@ -18,6 +18,8 @@ Read them in order, or jump to what you need. Each chapter points at the exact f
 | [09 Posts](09-posts.md) | Spoilers that never leave the server, pictures redrawn without their GPS, keyset feeds, delete versus remove, previews that can't spoil |
 | [10 Comments and replies](10-comments-and-replies.md) | A conversation deferred behind the post, threads two levels deep, spoiler comments that follow the post's shield, counts that never drift |
 | [11 Browse](11-browse.md) | One page with seven ways in, generated columns for A to Z, a statement per list instead of `OR`, a disclosure menu and a filter sheet built on `<dialog>` |
+| [22 Realtime: a Pusher client of our own](22-realtime.md) | The Pusher protocol in one screen, a client in 300 lines with backoff and heartbeat, one private channel per fan, why signals never carry bodies |
+| [23 Messages: conversations, requests and groups](23-messages.md) | Requests from strangers, groups of 32, disappearing messages and their sweep, read receipts that are mutual, catching up by cursor without a socket, what encryption at rest does and doesn't protect, The Desk's metadata-only view |
 | [24 The API](24-the-api.md) | One contract for two products: token scopes and lifetimes, versioning, errors, rate limits shared with the website, keyset cursors, one action behind every endpoint |
 | [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
 | [Security](../security/README.md) | What each scanner checks, and the latest reports |

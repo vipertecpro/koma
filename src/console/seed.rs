@@ -8,6 +8,8 @@ use crate::seeding::bulk::{self, Keep};
 use crate::seeding::catalogue;
 use crate::seeding::comments;
 use crate::seeding::fans::{self, Profile};
+// track D: messages
+use crate::seeding::messages;
 use crate::seeding::posts;
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
@@ -139,6 +141,18 @@ pub async fn seed(
         talked.removed,
         started.elapsed().as_secs_f64()
     ));
+    // track D: messages
+    let started = Instant::now();
+    let wrote = messages::seed(total, seed).await?;
+    console.success(format!(
+        "{} conversations ({} of them groups) with {} messages, in {:.2}s.",
+        wrote.conversations,
+        wrote.groups,
+        wrote.messages,
+        started.elapsed().as_secs_f64()
+    ));
+    vacuum("conversations, conversation_members, messages").await?;
+
     vacuum(
         "series, episodes, characters, character_series, watchlist_entries, places, place_stamps, users, posts, \
          comments",

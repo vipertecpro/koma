@@ -34,3 +34,7 @@ pub mod setup;
 pub mod user_cards;
 pub mod verification_codes;
 pub mod watchlists;
+
+// track D: realtime and messages
+pub mod conversations;
+pub mod realtime;

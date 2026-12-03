@@ -1,3 +1,5 @@
+import type { RealtimeConfig } from '@koma/ui';
+
 /** The signed-in person, as HandleInertiaRequests shares them with every page. */
 export interface Me {
     id: number;
@@ -20,6 +22,10 @@ export interface SharedProps {
     status: string | null;
     /** Browse's menu, sent once per visit. */
     browse?: BrowseMenu;
+    /** track D: where signed-in pages open their realtime connection; null while realtime is off. */
+    realtime?: RealtimeConfig | null;
+    /** track D: what the signed-in fan has unread in messages, for the badge in the header. */
+    messages_unread?: { inbox: number; requests: number } | null;
     [key: string]: unknown;
 }
 

@@ -15,6 +15,8 @@ use crate::http::handlers::{
 };
 use crate::http::middleware::{desk_access, onboarded};
 use crate::routes::throttles;
+// track D: messages
+use crate::routes::messages;
 
 pub fn routes(route: &mut Router) {
     route.get("/", landing::show);
@@ -115,6 +117,9 @@ pub fn routes(route: &mut Router) {
             .delete("/@{user:handle}/follow", follows::destroy)
             .middleware(throttles::follows());
 
+        // track D: messages
+        messages::web(route);
+
         route.prefix("/settings").group(|route| {
             route.get("/profile", settings::profile::edit);
             route
@@ -152,6 +157,8 @@ pub fn routes(route: &mut Router) {
 
         route.prefix("/desk").middleware(desk_access).group(|route| {
             route.get("/", desk::overview::index);
+            // track D: messages
+            messages::desk(route);
             route.get("/people", desk::people::index);
             route.get("/people/{user}", desk::people::show);
             route
