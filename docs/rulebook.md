@@ -118,6 +118,17 @@ answers. Write the non-obvious answers into the feature's docs chapter.
   can run another copy's code. Give every long-lived checkout a git-ignored
   `.cargo/config.local.toml` containing `[build]` and `build-dir = "{workspace-root}/target/build"`,
   then check that cargo's `Running` lines point inside that checkout.
+- **Usage is budgeted.** Agent sessions share one 5-hour usage limit, so spread the work across
+  it:
+  - At most two builder sessions run at once, plus the coordinator, at medium effort. Fable gates
+    keep their depth.
+  - Every step re-reads a session's whole context. Once a session passes about half its window,
+    finish the piece, then continue in a fresh session with a short brief.
+  - Keep tool output small. Pipe tests, builds and logs through `tail` or `grep`, and never print
+    a whole file or log. Use filtered tests while iterating; run the full suite once before
+    reporting.
+  - Screenshots only of finished pages. Benchmarks only when a list query changes. One Fable run
+    per gate.
 - **Muryōkūsho is the only CI** (GitHub Actions is off). It tests every push. Never re-run its
   steps by hand; read failures with `muryokusho log <repo>`.
 - **Deploys and store releases happen only after the owner says so.**
