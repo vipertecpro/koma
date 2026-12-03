@@ -2,7 +2,7 @@
     "name": "@koma/ui",
     "version": "0.1.0",
     "private": true,
-    "description": "Koma's design system: tokens, fonts and React components shared by the web app and the NativePHP mobile app.",
+    "description": "Koma's design system: tokens, fonts and React components shared by the web app and the NativePHP mobile app (vipertecpro/koma-mobile keeps a synced copy).",
     "license": "MIT",
     "type": "module",
     "exports": {

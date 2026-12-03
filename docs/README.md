@@ -16,6 +16,6 @@ Read them in order, or jump to what you need. Each chapter points at the exact f
 | [09 Posts](09-posts.md) | Spoilers that never leave the server, pictures redrawn without their GPS, keyset feeds, delete versus remove, previews that can't spoil |
 | [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
 | [Security](../security/README.md) | What each scanner checks, and the latest reports |
-| [Mobile](../mobile/README.md) | The NativePHP app and how it shares the design system |
+| [Mobile](https://github.com/vipertecpro/koma-mobile#readme) | The NativePHP app and how it shares the design system |
 
 New chapters arrive with each milestone.

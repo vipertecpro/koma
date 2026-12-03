@@ -103,7 +103,7 @@ is, so the phone does the measuring:
 1. The series screen lists its places with their coordinates (public data).
 2. The fan taps "How far am I?". The phone asks its own GPS once (NativePHP's geolocation plugin)
    and works out each distance on the phone (haversine, in
-   [`mobile/resources/js/native.ts`](../mobile/resources/js/native.ts)).
+   [`koma-mobile/resources/js/native.ts`](https://github.com/vipertecpro/koma-mobile/blob/main/resources/js/native.ts)).
 3. Within a kilometre, a Stamp button appears. The request is `POST /api/v1/places/{id}/stamps`
    with no body. A feature test posts coordinates to the app and checks that none reach the API.
 
@@ -133,10 +133,10 @@ the phone sets them itself (NativePHP's local notifications plugin).
 - **The 推し's birthday**: one yearly notification at 9 in the morning on the phone's clock,
   `LocalNotifications::schedule('oshi-birthday')->yearlyOn($month, $day, '09:00')`. Choosing a new
   推し moves it, letting go clears it, signing out clears it, and the home screen re-checks it so a
-  推し chosen on the web is reminded too ([`mobile/app/Services/Reminders.php`](../mobile/app/Services/Reminders.php)).
+  推し chosen on the web is reminded too ([`koma-mobile/app/Services/Reminders.php`](https://github.com/vipertecpro/koma-mobile/blob/main/app/Services/Reminders.php)).
 - **Episode days**: a background task, `koma:remind`, runs while the app is closed
   (`Schedule::command('koma:remind')->everySixHours()->onAnyNetwork()` in
-  [`mobile/routes/console.php`](../mobile/routes/console.php)). Android runs it about every six
+  [`koma-mobile/routes/console.php`](https://github.com/vipertecpro/koma-mobile/blob/main/routes/console.php)). Android runs it about every six
   hours; iOS decides when, often overnight. It asks `GET /api/v1/me/upcoming` for the next episode
   of each airing series the fan follows and sets a one-off notification for any due within a day
   and a half, once per episode.
@@ -152,13 +152,13 @@ Firebase push arrives with milestone 3, for things only a server knows (a reply,
 Fans share phones and hand them round at screenings. With the lock on, Koma asks for Face ID, a
 fingerprint or the phone's passcode every time the app is opened, and when it comes back after ten
 minutes in the background
-([`mobile/app/Services/AppLock.php`](../mobile/app/Services/AppLock.php)).
+([`koma-mobile/app/Services/AppLock.php`](https://github.com/vipertecpro/koma-mobile/blob/main/app/Services/AppLock.php)).
 
 Both are decided on the server side of the app, where the screen can't skip them:
 
 - Opening the app is a full page load; every later screen is an Inertia visit with an `X-Inertia`
   header. So a GET without that header means "just opened", and the middleware locks
-  ([`mobile/app/Http/Middleware/RequireUnlock.php`](../mobile/app/Http/Middleware/RequireUnlock.php)).
+  ([`koma-mobile/app/Http/Middleware/RequireUnlock.php`](https://github.com/vipertecpro/koma-mobile/blob/main/app/Http/Middleware/RequireUnlock.php)).
 - Coming back is a `visibilitychange` event; after ten minutes the page asks the server for the
   same screen again, and the lock answers first.
 - Unlocking needs a one-time challenge that only showing the lock screen creates, so a request
@@ -175,5 +175,5 @@ biometrics; what protects the account is the token, which never leaves secure st
 |---|---|
 | [`tests/bonds.rs`](../tests/bonds.rs) | One 推し at a time with exact counts; guests are sent to sign in; birthdays on Japan time and wished once a year; the leap-day rule; the app's home has the 推し and today's birthdays; a stamp counts once, keeps only the day and comes back out; the fan card's QR code points at the profile; the next episode is projected a week on |
 | [`src/actions/airing.rs`](../src/actions/airing.rs) | The weekly projection, a finished run, an unknown length |
-| [`mobile/tests/Feature/BondsTest.php`](../mobile/tests/Feature/BondsTest.php) | The app's 推し, wishes, stamps (no location sent) and taking one back, fan card, the lock on opening and after ten minutes, the unlock challenge, sign-out clearing, and the background task |
-| [`mobile/tests/Feature/RemindersTest.php`](../mobile/tests/Feature/RemindersTest.php) | An episode reminded once and only within 36 hours; the yearly birthday, the 28th for a leap day; nothing set off the phone |
+| [`koma-mobile/tests/Feature/BondsTest.php`](https://github.com/vipertecpro/koma-mobile/blob/main/tests/Feature/BondsTest.php) | The app's 推し, wishes, stamps (no location sent) and taking one back, fan card, the lock on opening and after ten minutes, the unlock challenge, sign-out clearing, and the background task |
+| [`koma-mobile/tests/Feature/RemindersTest.php`](https://github.com/vipertecpro/koma-mobile/blob/main/tests/Feature/RemindersTest.php) | An episode reminded once and only within 36 hours; the yearly birthday, the 28th for a leap day; nothing set off the phone |

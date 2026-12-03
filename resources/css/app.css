@@ -9,7 +9,6 @@
 @source not '../../src';
 @source not '../../storage';
 @source not '../../target';
-@source not '../../mobile';
 
 /* Koma's tokens as Tailwind utilities: bg-surface, text-muted, border-line, font-mono, ... */
 @theme inline {

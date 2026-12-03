@@ -7,14 +7,14 @@ import { woff2Only } from '@koma/ui/vite';
 
 export default defineConfig({
     lint: {
-        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**', 'mobile/**'],
+        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**'],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
     fmt: {
         printWidth: 120,
         tabWidth: 4,
         singleQuote: true,
-        ignorePatterns: ['**/*.md', 'resources/views/**', 'mobile/**', 'benchmarks/results/**', 'security/reports/**'],
+        ignorePatterns: ['**/*.md', 'resources/views/**', 'benchmarks/results/**', 'security/reports/**'],
     },
     plugins: lazyPlugins(() => [
         laravel({
@@ -31,6 +31,6 @@ export default defineConfig({
     server: {
         host: 'koma.test',
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
-        watch: { ignored: ['**/storage/**', '**/target/**', '**/mobile/**'] },
+        watch: { ignored: ['**/storage/**', '**/target/**'] },
     },
 });

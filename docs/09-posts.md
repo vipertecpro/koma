@@ -239,7 +239,7 @@ The API has the same pieces at `/api/v1`: `GET /users/{handle}/posts`,
 `POST /posts` (multipart, the same fields as the web form) and `DELETE /posts/{id}`. They return
 the same `PostCard` JSON the web pages get, so the shield is identical.
 
-The app ([`mobile/app/Http/Controllers/PostController.php`](../mobile/app/Http/Controllers/PostController.php))
+The app ([`koma-mobile/app/Http/Controllers/PostController.php`](https://github.com/vipertecpro/koma-mobile/blob/main/app/Http/Controllers/PostController.php))
 has the composer, the post screen, and the feeds on the episode, profile and "Me" screens. Its
 `KomaApi` makes picture and avatar URLs absolute before they reach the screen.
 
@@ -288,4 +288,4 @@ of planning), so its lower number isn't this code. The "before" run started on a
 | Where | What it proves |
 |---|---|
 | [`tests/posts.rs`](../tests/posts.rs) | A post about an episode with a picture, re-encoded and stored; text or a picture required, and only real episodes; an unreadable picture stores nothing; a spoiler covered until the episode is watched, with no text sent and none in the preview; a whole-series spoiler waiting until the series is finished; only the author deletes, pictures included; staff remove only below their rank, restore, and the author still sees why; a banned author's posts vanish; the app posts, reads and deletes; profiles page twenty at a time |
-| [`mobile/tests/Feature/PostTest.php`](../mobile/tests/Feature/PostTest.php) | The app's composer sends text, pictures and alt text as multipart; the post screen asks to uncover only on request; deleting; validation errors come back to the form |
+| [`koma-mobile/tests/Feature/PostTest.php`](https://github.com/vipertecpro/koma-mobile/blob/main/tests/Feature/PostTest.php) | The app's composer sends text, pictures and alt text as multipart; the post screen asks to uncover only on request; deleting; validation errors come back to the form |

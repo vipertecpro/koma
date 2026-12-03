@@ -6,12 +6,21 @@ every feature lands with its admin pages, its mobile screens, millions of rows o
 benchmarks, security scans and a chapter in this README, so you can see how a real application is
 built on this stack, not just a to-do list.
 
-> **Status: milestone 2 of 11.** You can join, verify your email with a code, log in with
+**Koma is two repositories:**
+
+| Repository | What it holds |
+|---|---|
+| vipertecpro/koma (this one) | The server: the web app, the JSON API, The Desk, the database, seeders, benchmarks, security scans and the [docs](docs). Laravel for Rust. |
+| [vipertecpro/koma-mobile](https://github.com/vipertecpro/koma-mobile) | The phone app for iOS and Android: NativePHP (Laravel PHP on the phone) with React screens, talking to this server's API. |
+
+> **Status: milestone 3 of 11, in progress.** You can join, verify your email with a code, log in with
 > optional two-step sign-in, build a profile and follow people. Browse **3,000 real anime and their
 > characters** built from open data, each page in its series' own colour, keep a watchlist, and see
 > the **spoiler shield** cover episodes you haven't watched yet.
 > Staff run The Desk: people search over a million accounts, moderation, roles, the catalogue and an
-> audit log. Posts and the feed arrive in milestone 3. See [the roadmap](#roadmap).
+> audit log. Fans write posts with pictures, tag the episode they're about and mark spoilers, which
+> stay covered for anyone who hasn't seen that episode. The home feed comes next. See
+> [the roadmap](#roadmap).
 
 ## What you'll learn here
 
@@ -72,14 +81,14 @@ koma/
 │   └── seeders/            db:seed (demo account) and the COPY seeding engine
 ├── resources/js/           React pages (Inertia), layouts, line art
 ├── packages/ui/            @koma/ui: tokens, fonts, components, motion
-├── mobile/                 the NativePHP app (Laravel PHP on the phone)
 ├── benchmarks/             oha, k6, ab and hyperfine scripts, budgets, results
 ├── security/               gitleaks, cargo audit, cargo deny, npm audit, scanners
 ├── scripts/                Postgres setup, database commands as the owner role
 └── docs/                   learning chapters
 ```
 
-One compiled binary serves the React pages, the JSON API for the mobile app, and (from milestone 4)
+One compiled binary serves the React pages, the JSON API for the
+[mobile app](https://github.com/vipertecpro/koma-mobile), and (from milestone 4)
 WebSockets. Read [docs/01-laravel-for-rust-for-laravel-developers.md](docs/01-laravel-for-rust-for-laravel-developers.md)
 for a side-by-side map of Laravel PHP and Laravel for Rust.
 
@@ -226,9 +235,15 @@ response; a strict Content Security Policy arrives with milestone 8.
 
 ## The mobile app
 
-[`mobile/`](mobile) is a NativePHP app: Laravel PHP running on the phone, with its screens in React
-using the same `@koma/ui` package. It talks to Koma's `/api/v1` server-to-server from the on-device
-Laravel, so there's no browser CORS to manage. See [mobile/README.md](mobile/README.md).
+The phone app lives in its own repository,
+[vipertecpro/koma-mobile](https://github.com/vipertecpro/koma-mobile). It is a NativePHP app:
+Laravel PHP running on the phone, with its screens in React using the same `@koma/ui` package. It
+talks to Koma's `/api/v1` server-to-server from the on-device Laravel, so there's no browser CORS
+to manage.
+
+This repository owns the design system. The app keeps a copy in its own `packages/ui`. After you
+change [`packages/ui`](packages/ui), run `npm run ui:sync` in a `koma-mobile` checkout next to this
+one, and commit the copy there.
 
 ## Roadmap
 
@@ -240,7 +255,7 @@ screens, full-size seed data, benchmarks and a docs chapter.
 | M0 | Foundations | done |
 | M1 | Accounts and profiles | done |
 | M2 | Series, watchlist and the spoiler shield | done |
-| M3 | Posts, feed, reactions and episode discussions | next |
+| M3 | Posts, feed, reactions and episode discussions | in progress |
 | M4 | Messages and group chats | |
 | M5 | Voice and video calls | |
 | M6 | Reels, stories and the media pipeline | |
