@@ -2,6 +2,8 @@ mod catalogue;
 mod prune_pictures;
 mod recount;
 mod seed;
+// Track C (community)
+mod seed_community;
 
 use laravel::schedule::{self, Schedule};
 

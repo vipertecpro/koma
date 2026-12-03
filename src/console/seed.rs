@@ -9,6 +9,8 @@ use crate::seeding::catalogue;
 use crate::seeding::comments;
 use crate::seeding::fans::{self, Profile};
 use crate::seeding::posts;
+// Track C (community)
+use crate::seeding::community;
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 pub enum SeedProfile {
@@ -144,6 +146,16 @@ pub async fn seed(
          comments",
     )
     .await?;
+
+    // Track C (community): friendships, clubs, pages, events and the market.
+    let started = Instant::now();
+    let community = community::seed(total, seed).await?;
+    console.success(format!(
+        "{} friendships in {:.2}s.",
+        community.friendships,
+        started.elapsed().as_secs_f64()
+    ));
+    vacuum("follows, users").await?;
 
     Ok(())
 }

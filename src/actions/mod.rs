@@ -19,3 +19,5 @@ pub mod tokens;
 pub mod two_factor;
 pub mod verification;
 pub mod watchlist;
+// Track C (community)
+pub mod friends;

@@ -24,3 +24,6 @@ pub mod settings;
 pub mod watched_episodes;
 pub mod watchlist_entries;
 pub mod watchlists;
+// Track C (community)
+pub mod friends;
+pub mod profile_friends;

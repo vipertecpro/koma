@@ -1,0 +1,101 @@
+{
+  "date": "2026-12-03T15:42:10+0530",
+  "scenario_set": "friends",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "AC Power",
+    "load_average": "28.86 24.94 14.88",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.5",
+    "oha": "oha 1.16.0",
+    "git_commit": "8c515c7",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T15:41:34"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "vite-dev-server"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 14048
+  },
+  "scenarios": [
+    {
+      "name": "friends",
+      "method": "GET",
+      "path": "/@demo/friends",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 1944.5356087578907,
+        "p50_ms": 22.950917,
+        "p95_ms": 35.679167,
+        "p99_ms": 80.60775000000001
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 78784,
+      "runs": [
+        {
+          "rps": 1876.187031438442,
+          "p50_ms": 23.158082999999998,
+          "p95_ms": 48.686583,
+          "p99_ms": 109.025916,
+          "statuses": {
+            "200": 18802
+          },
+          "errors": 0
+        },
+        {
+          "rps": 2117.6130290488018,
+          "p50_ms": 22.807834,
+          "p95_ms": 27.13175,
+          "p99_ms": 31.1065,
+          "statuses": {
+            "200": 21218
+          },
+          "errors": 0
+        },
+        {
+          "rps": 1944.5356087578907,
+          "p50_ms": 22.950917,
+          "p95_ms": 35.679167,
+          "p99_ms": 80.60775000000001,
+          "statuses": {
+            "200": 19495
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/friends-run1.json",
+        "raw/friends-run2.json",
+        "raw/friends-run3.json"
+      ]
+    }
+  ]
+}

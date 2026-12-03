@@ -7,6 +7,8 @@ use crate::http::handlers::api::{
     follows, health, me, meta, oshi, place_stamps, post_comments, posts, profiles, series, tokens, upcoming,
     user_posts, watched_episodes, watchlist_entries,
 };
+// Track C (community)
+use crate::http::handlers::api::{friend_suggestions, friends};
 use crate::routes::throttles;
 use crate::services::api_tokens::ApiTokens;
 
@@ -76,6 +78,11 @@ pub fn routes(route: &mut Router) {
                 route
                     .delete("/places/{place}/stamps", place_stamps::destroy)
                     .middleware(throttles::stamps());
+                // Track C (community): friends.
+                route.get("/me/friends", friends::index);
+                route.get("/me/suggestions", friend_suggestions::index);
+                route.get("/users/{user:handle}/friends", friends::show);
+
                 route
                     .put("/series/{series:slug}/watchlist", watchlist_entries::update)
                     .middleware(throttles::watchlist());
