@@ -19,7 +19,12 @@ interface Option {
     round: boolean;
 }
 
-type State = { status: 'idle' } | { status: 'loading' } | { status: 'done'; options: Option[] } | { status: 'slow' };
+type State =
+    | { status: 'idle' }
+    | { status: 'loading' }
+    | { status: 'done'; options: Option[] }
+    | { status: 'slow' }
+    | { status: 'failed' };
 
 function searchHref(q: string): string {
     return `/search?${new URLSearchParams({ q }).toString()}`;
@@ -128,7 +133,7 @@ export default function QuickSearch() {
                 memo.current.set(term.toLowerCase(), found);
                 setState({ status: 'done', options: found });
             } catch (error) {
-                if ((error as Error).name !== 'AbortError') setState({ status: 'idle' });
+                if ((error as Error).name !== 'AbortError') setState({ status: 'failed' });
             }
         }, DEBOUNCE);
         return () => {
@@ -144,6 +149,9 @@ export default function QuickSearch() {
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        // Enter and the arrows belong to the input method while Japanese text is being converted
+        // (Fable review, finding 8).
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             if (!options.length) return;
             event.preventDefault();
@@ -191,13 +199,15 @@ export default function QuickSearch() {
     const status =
         state.status === 'loading'
             ? 'Searching…'
-            : state.status === 'slow'
-              ? 'That was a lot of searching. Try again in a moment.'
-              : state.status === 'done'
-                ? found > 0
-                    ? `${found} ${found === 1 ? 'match' : 'matches'}. Use the arrow keys to move through them.`
-                    : 'Nothing matches yet.'
-                : '';
+            : state.status === 'failed'
+              ? 'Search isn’t answering. Press Enter for the full search.'
+              : state.status === 'slow'
+                ? 'That was a lot of searching. Try again in a moment.'
+                : state.status === 'done'
+                  ? found > 0
+                      ? `${found} ${found === 1 ? 'match' : 'matches'}. Use the arrow keys to move through them.`
+                      : 'Nothing matches yet.'
+                  : '';
 
     return (
         <div className="k-quick ml-auto hidden w-full max-w-72 lg:block" onBlur={onBlur}>

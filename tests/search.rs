@@ -76,8 +76,14 @@ async fn series_are_found_by_any_title_a_typo_or_a_word_in_the_synopsis(app: App
     // An exact title beats a busier series that merely contains the words.
     assert_eq!(series_found(&app, "Spirited Away").await[0], spirited.slug);
     // Romaji, Japanese, a typo, and a word from the synopsis.
-    assert_eq!(series_found(&app, "chihiro").await, std::slice::from_ref(&spirited.slug));
-    assert_eq!(series_found(&app, "千と千尋").await, std::slice::from_ref(&spirited.slug));
+    assert_eq!(
+        series_found(&app, "chihiro").await,
+        std::slice::from_ref(&spirited.slug)
+    );
+    assert_eq!(
+        series_found(&app, "千と千尋").await,
+        std::slice::from_ref(&spirited.slug)
+    );
     assert_eq!(series_found(&app, "narto").await, std::slice::from_ref(&naruto.slug));
     assert!(series_found(&app, "dragons").await.contains(&spirited.slug));
     // A title that starts with the query beats a busier one that only contains it.
@@ -124,6 +130,14 @@ async fn characters_fans_and_tags_are_found_without_anything_private(app: Applic
     update!(joining { onboarded_at: None }).await.unwrap();
 
     publish(&app, &aiko, "Rewatching tonight #sakuga #sakugaclips", None).await;
+    // A tag only a banned fan used isn't found (Fable review, finding 2).
+    let mut spammer = create!(User::factory() { name: "Spam Bot".to_owned() }).await.unwrap();
+    publish(&app, &spammer, "Buy now #sakugadeals", None).await;
+    update!(spammer {
+        banned_at: Some(laravel::now())
+    })
+    .await
+    .unwrap();
     db::query!("UPDATE hashtags SET hidden_at = now() WHERE name = 'sakugaclips'")
         .update()
         .await
@@ -154,6 +168,24 @@ async fn characters_fans_and_tags_are_found_without_anything_private(app: Applic
     // Hidden tags aren't found; the `#` is optional.
     let body: serde_json::Value = app.get("/search/quick?q=%23sakuga").await.json();
     assert_eq!(body["tags"]["items"], json!([{ "name": "sakuga", "posts_count": 1 }]));
+
+    // Two characters match fans and tags by prefix only, so the index can serve them.
+    let body: serde_json::Value = app.get("/search/quick?q=ai").await.json();
+    assert!(
+        body["fans"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|fan| fan["handle"] == "aiko_t")
+    );
+    let body: serde_json::Value = app.get("/search/quick?q=ko").await.json();
+    assert!(
+        !body["fans"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|fan| fan["handle"] == "aiko_t")
+    );
 }
 
 #[laravel::test]

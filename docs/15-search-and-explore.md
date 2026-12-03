@@ -84,7 +84,10 @@ isn't English, and English stemming would mangle it. Japanese titles rely on tri
 characters, which is what makes `LIKE '%門%'` fast.
 
 Fans use the existing `users_name_trgm_index` (`lower(name)`) and `users_handle_trgm_index`;
-a leading `@` or full-width `＠` is dropped. Tags use `hashtags_name_trgm_index`; a leading `#`
+a leading `@` or full-width `＠` is dropped. Under three characters, fans and tags match by **prefix only**: `%ab%`
+has no whole trigram inside a word, so the index would hand back every row of a table that grows
+with sign-ups, while `ab%` it can serve. Series and characters keep substring matching at two
+characters (two kanji are a real query, and the catalogue doesn't grow with traffic). Tags use `hashtags_name_trgm_index`; a leading `#`
 or `＃` is dropped.
 
 ### Why not `#[model(searchable)]`
@@ -171,7 +174,8 @@ moment" instead of failing silently.
   settings (a test searches for a fan's email and finds nothing). Banned fans and fans who never
   finished onboarding are left out. Suspended fans are still findable; suspension is temporary
   and their profile still exists.
-- **Tags**: hidden tags never appear; neither do tags no post uses any more.
+- **Tags**: hidden tags never appear; neither do tags no post uses any more, nor tags whose
+  only visible posts are by banned fans (an `EXISTS` on a live post by a fan in good standing).
 - **Posts aren't searched.** Searching posts means applying every visibility rule (removed posts,
   banned authors, the spoiler shield, and blocks later) to free text, and ranking them; it's a
   bigger feature and an owner decision below. The tag pages already cover "posts about X".

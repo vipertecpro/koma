@@ -1,10 +1,10 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { Portrait, Poster, formatCount, formatName } from '@koma/ui';
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import type { CharacterPreview, SeriesPreview } from '@/types';
+import type { CharacterPreview, SeriesPreview, SharedProps } from '@/types';
 
 type Kind = 'series' | 'character';
 type Preview = { kind: 'series'; data: SeriesPreview } | { kind: 'character'; data: CharacterPreview };
@@ -19,24 +19,27 @@ const CLOSE_AFTER = 180;
 /** One fetch per card per page load; a card seen once opens at once the next time. */
 const cache = new Map<string, Promise<Preview | null>>();
 
-function load(kind: Kind, slug: string): Promise<Preview | null> {
+function load(kind: Kind, slug: string, viewer: number | null): Promise<Preview | null> {
     const url = `/previews/${kind === 'series' ? 'series' : 'characters'}/${encodeURIComponent(slug)}`;
-    let found = cache.get(url);
+    // Keyed by viewer too: after signing out and in on a shared browser, the next fan never
+    // sees the last one's watchlist status (Fable review, finding 9).
+    const key = `${viewer ?? 'guest'} ${url}`;
+    let found = cache.get(key);
     if (!found) {
         found = fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
             .then(async (response) => {
                 if (!response.ok) {
                     // A 429 or a removed series: forget it so a later hover can try again.
-                    cache.delete(url);
+                    cache.delete(key);
                     return null;
                 }
                 return { kind, data: await response.json() } as Preview;
             })
             .catch(() => {
-                cache.delete(url);
+                cache.delete(key);
                 return null;
             });
-        cache.set(url, found);
+        cache.set(key, found);
     }
     return found;
 }
@@ -79,29 +82,44 @@ export function PreviewLink({
     const anchor = useRef<HTMLAnchorElement | null>(null);
     const timer = useRef<number | undefined>(undefined);
     const held = useRef(false);
+    const viewer = usePage<SharedProps>().props.auth.user?.id ?? null;
     const [open, setOpen] = useState(false);
     const [preview, setPreview] = useState<Preview | null>(null);
 
     const clear = () => window.clearTimeout(timer.current);
+    // Whether the card is still wanted when a slow first fetch comes back: the pointer may have
+    // left in the meantime (Fable review, finding 7).
+    const wanted = useRef(false);
+    const fetchAndOpen = useCallback(() => {
+        void load(kind, slug, viewer).then((found) => {
+            if (!found || !wanted.current) return;
+            setPreview(found);
+            setOpen(true);
+        });
+    }, [kind, slug, viewer]);
     const show = useCallback(
         (after: number) => {
             clear();
-            timer.current = window.setTimeout(() => {
-                void load(kind, slug).then((found) => {
-                    if (!found) return;
-                    setPreview(found);
-                    setOpen(true);
-                });
-            }, after);
+            wanted.current = true;
+            timer.current = window.setTimeout(fetchAndOpen, after);
         },
-        [kind, slug],
+        [fetchAndOpen],
     );
     const hide = useCallback((after = 0) => {
         clear();
-        timer.current = window.setTimeout(() => setOpen(false), after);
+        timer.current = window.setTimeout(() => {
+            wanted.current = false;
+            setOpen(false);
+        }, after);
     }, []);
 
-    useEffect(() => clear, []);
+    useEffect(
+        () => () => {
+            wanted.current = false;
+            clear();
+        },
+        [],
+    );
 
     // Escape closes it from anywhere; a tap or click outside the link and card closes it too.
     useEffect(() => {
@@ -132,13 +150,10 @@ export function PreviewLink({
         if (event.pointerType !== 'touch') return;
         held.current = false;
         clear();
+        wanted.current = true;
         timer.current = window.setTimeout(() => {
             held.current = true;
-            void load(kind, slug).then((found) => {
-                if (!found) return;
-                setPreview(found);
-                setOpen(true);
-            });
+            fetchAndOpen();
         }, HOLD_FOR);
     };
     const onPointerUp = (event: PointerEvent) => {

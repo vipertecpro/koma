@@ -339,6 +339,19 @@ async fn characters(q: &str, limit: i64, offset: i64) -> laravel::Result<Vec<Cha
         .collect::<Result<_, _>>()?)
 }
 
+/// `LIKE` patterns for fans and tags. Two characters give pg_trgm no whole trigram inside a word,
+/// so `%ab%` would read every row of a table that grows with sign-ups; under three characters
+/// both patterns are a prefix, which the trigram index can serve (Fable review, finding 1).
+fn patterns(q: &str) -> (String, String) {
+    let prefix = format!("{}%", escape(q));
+    let contains = if q.chars().count() < 3 {
+        prefix.clone()
+    } else {
+        format!("%{}%", escape(q))
+    };
+    (contains, prefix)
+}
+
 /// Fans by name or handle (`@` optional). Banned fans and fans still signing up aren't found;
 /// e-mail addresses are never searched.
 async fn fans(q: &str, limit: i64, offset: i64) -> laravel::Result<Vec<FanHit>> {
@@ -346,8 +359,7 @@ async fn fans(q: &str, limit: i64, offset: i64) -> laravel::Result<Vec<FanHit>> 
     if q.chars().count() < MIN_CHARS {
         return Ok(Vec::new());
     }
-    let contains = format!("%{}%", escape(q));
-    let prefix = format!("{}%", escape(q));
+    let (contains, prefix) = patterns(q);
     let rows = db::query!(
         "SELECT u.name, u.handle, u.avatar_path, u.verified_at IS NOT NULL AS verified, u.followers_count \
          FROM users u \
@@ -379,11 +391,13 @@ async fn tags(q: &str, limit: i64, offset: i64) -> laravel::Result<Vec<TagHit>> 
     if q.chars().count() < MIN_CHARS {
         return Ok(Vec::new());
     }
-    let contains = format!("%{}%", escape(q));
-    let prefix = format!("{}%", escape(q));
+    let (contains, prefix) = patterns(q);
     db::query!(
         "SELECT h.name, h.posts_count FROM hashtags h \
          WHERE h.name LIKE {contains} AND h.hidden_at IS NULL AND h.posts_count > 0 \
+           AND EXISTS (SELECT 1 FROM post_hashtags ph JOIN posts p ON p.id = ph.post_id \
+             AND p.removed_at IS NULL JOIN users u ON u.id = p.user_id AND u.banned_at IS NULL \
+             WHERE ph.hashtag_id = h.id) \
          ORDER BY h.name = {q} DESC, h.name LIKE {prefix} DESC, h.posts_count DESC, h.name \
          LIMIT {limit} OFFSET {offset}"
     )
