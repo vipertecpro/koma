@@ -120,6 +120,26 @@ pub fn routes(route: &mut Router) {
                         crate::http::handlers::api::notification_settings::update,
                     )
                     .middleware(throttles::notification_settings());
+                // Track A: search, explore, and previews for a long press on a series or character.
+                route
+                    .get("/search", crate::http::handlers::api::search::index)
+                    .middleware(throttles::search());
+                route
+                    .get("/search/quick", crate::http::handlers::api::search::quick)
+                    .middleware(throttles::search());
+                route.get("/explore", crate::http::handlers::api::explore::show);
+                route
+                    .get(
+                        "/series/{series:slug}/preview",
+                        crate::http::handlers::api::previews::series,
+                    )
+                    .middleware(throttles::previews());
+                route
+                    .get(
+                        "/characters/{character:slug}/preview",
+                        crate::http::handlers::api::previews::character,
+                    )
+                    .middleware(throttles::previews());
                 route.get("/series", series::index);
                 route.get("/series/{series:slug}", series::show);
                 route.get("/characters/{character:slug}", characters::show);

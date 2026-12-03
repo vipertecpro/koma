@@ -20,9 +20,12 @@ pub mod tokens;
 pub mod two_factor;
 pub mod verification;
 pub mod watchlist;
-// Track A: reactions, saved posts, hashtags, mentions and notifications.
+// Track A: reactions, saved posts, hashtags, mentions, notifications, search, explore and previews.
+pub mod explore;
 pub mod hashtags;
 pub mod mentions;
 pub mod notifications;
+pub mod previews;
 pub mod reactions;
 pub mod saved_posts;
+pub mod search;

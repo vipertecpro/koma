@@ -2,6 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Avatar, Button, Hanko, Icon, Portrait, buttonClass, formatCount, seriesTheme } from '@koma/ui';
 
 import { NoPosts, PostList } from '@/components/Post';
+import { PreviewLink } from '@/components/PreviewLink';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import AppLayout from '@/layouts/AppLayout';
 import type { CharacterSpotlight, Post, Profile, SharedProps } from '@/types';
@@ -193,8 +194,10 @@ export default function Show({
 /** The character this fan holds dearest, as a small card in that series' colour. */
 function Oshi({ oshi, name }: { oshi: CharacterSpotlight; name: string }) {
     return (
-        <Link
-            href={`/characters/${oshi.slug}`}
+        // Track A: resting on the card opens the character's preview (docs/15).
+        <PreviewLink
+            kind="character"
+            slug={oshi.slug}
             className="k-themed grid w-fit max-w-full grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3.5 rounded-[var(--k-r-lg)] border border-[var(--k-series-line)] bg-[var(--k-series-soft)] py-2 pr-4 pl-2 text-fg no-underline"
             style={seriesTheme(oshi.series?.theme_colour)}
         >
@@ -211,6 +214,6 @@ function Oshi({ oshi, name }: { oshi: CharacterSpotlight; name: string }) {
                 {oshi.series ? <span className="truncate text-xs text-muted">{oshi.series.title}</span> : null}
             </span>
             <Hanko glyph="推" size={34} />
-        </Link>
+        </PreviewLink>
     );
 }

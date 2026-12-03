@@ -54,7 +54,7 @@ export default function Notifications({ notifications }: { notifications: { data
                 </div>
             </header>
 
-            <main className="k-page mt-6 max-w-[640px] pb-16">
+            <div className="k-page mt-6 max-w-[640px] pb-16">
                 {error ? (
                     <p className="k-error mb-3" role="status">
                         {error}
@@ -101,7 +101,7 @@ export default function Notifications({ notifications }: { notifications: { data
                         )}
                     </InfiniteScroll>
                 )}
-            </main>
+            </div>
         </AppLayout>
     );
 }

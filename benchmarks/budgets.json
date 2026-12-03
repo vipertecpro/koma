@@ -125,6 +125,30 @@
         "unread": {
             "p95_ms": 30,
             "min_rps": 3000
+        },
+        "search": {
+            "p95_ms": 60,
+            "min_rps": 800
+        },
+        "search_kind": {
+            "p95_ms": 60,
+            "min_rps": 800
+        },
+        "quick": {
+            "p95_ms": 40,
+            "min_rps": 1000
+        },
+        "quick_typo": {
+            "p95_ms": 40,
+            "min_rps": 1000
+        },
+        "explore": {
+            "p95_ms": 40,
+            "min_rps": 2000
+        },
+        "preview": {
+            "p95_ms": 25,
+            "min_rps": 3000
         }
     }
 }

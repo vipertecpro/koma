@@ -62,3 +62,11 @@ tag          GET  /tags/{busy_tag}          200  -          -
 # the header and the app ask for.
 notifications GET /notifications           200  -          {busy_inbox}
 unread       GET  /notifications/unread     200  -          demo@koma.test
+# Track A: search and explore. {series_word} is a word of the most-watched title and {series_typo}
+# the same word misspelt; explore is the same for everyone and cached for five minutes.
+search       GET  /search?q={series_word}               200  -          -
+search_kind  GET  /search?q={series_word}&kind=series   200  -          -
+quick        GET  /search/quick?q={series_word}         200  -          demo@koma.test
+quick_typo   GET  /search/quick?q={series_typo}         200  -          demo@koma.test
+explore      GET  /explore                              200  -          -
+preview      GET  /previews/series/{series}             200  -          demo@koma.test

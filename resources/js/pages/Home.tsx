@@ -67,7 +67,7 @@ export default function Home({ me, feed, oshi, continuing, born_today, suggestio
             ) : null}
 
             <div className="k-page mt-6 grid items-start gap-8 lg:mt-8 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)] xl:gap-12">
-                <main className="grid min-w-0 gap-4" aria-labelledby="feed-title">
+                <section className="grid min-w-0 gap-4" aria-labelledby="feed-title">
                     <h2 id="feed-title" className="sr-only">
                         Your feed
                     </h2>
@@ -102,7 +102,7 @@ export default function Home({ me, feed, oshi, continuing, born_today, suggestio
                             )}
                         </InfiniteScroll>
                     )}
-                </main>
+                </section>
 
                 <aside className="hidden content-start gap-8 lg:sticky lg:top-[calc(var(--k-header)+24px)] lg:grid">
                     {oshi ? <OshiPanel oshi={oshi} /> : null}

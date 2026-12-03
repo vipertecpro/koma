@@ -262,7 +262,7 @@ fn card(row: Row, own_handle: &str) -> Notification {
         (Some(slug), Some(name)) => Some(CharacterLink {
             slug,
             name,
-            image_url: row.character_image,
+            image_url: crate::support::artwork::url(&row.character_image),
         }),
         _ => None,
     };

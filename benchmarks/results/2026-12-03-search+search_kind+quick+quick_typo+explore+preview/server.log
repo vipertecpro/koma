@@ -1,0 +1,5 @@
+Server running at `http://127.0.0.1:8090`. Press Ctrl+C to stop.
+2026-12-03T14:25:28.015730Z  WARN request{id="d868f2f179d783e1734a157dff6a8a5a" method="GET" path="/search" route="/search"}: vite: Vite entry not found in the manifest entry="resources/js/pages/Search.tsx"
+2026-12-03T14:25:28.059654Z  WARN request{id="c629f7b689035d9d87f078dc677ba989" method="GET" path="/search" route="/search"}: vite: Vite entry not found in the manifest entry="resources/js/pages/Search.tsx"
+[Trimmed before merging into main: 688403 lines in all were this same 'Vite entry not found in the manifest' warning (the run had no built assets). The full log was 144234785 bytes, over GitHub's file limit.]
+2026-12-03T14:28:16.762234Z  WARN request{id="c1ff68257c61b6f0fd47b7ada4377f6e" method="GET" path="/explore" route="/explore"}: vite: Vite entry not found in the manifest entry="resources/js/pages/Explore.tsx"

@@ -31,7 +31,7 @@ export default function Show({ tag, posts }: { tag: Tag; posts: { data: Post[] }
                 </p>
             </header>
 
-            <main className="k-page mt-6 max-w-[640px] pb-16">
+            <div className="k-page mt-6 max-w-[640px] pb-16">
                 {posts.data.length === 0 ? (
                     <EmptyState
                         title="Nothing here right now"
@@ -69,7 +69,7 @@ export default function Show({ tag, posts }: { tag: Tag; posts: { data: Post[] }
                         )}
                     </InfiniteScroll>
                 )}
-            </main>
+            </div>
         </AppLayout>
     );
 }

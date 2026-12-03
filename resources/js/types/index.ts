@@ -284,3 +284,63 @@ export interface NotificationSetting {
     kind: NotificationKind;
     enabled: boolean;
 }
+
+// Track A: search, explore and previews (docs/15).
+export type SearchKind = 'all' | 'series' | 'characters' | 'fans' | 'tags';
+
+export interface SearchGroup<T> {
+    items: T[];
+    more: boolean;
+}
+
+export interface CharacterHit {
+    slug: string;
+    name: string;
+    name_native: string | null;
+    image_url: string | null;
+    /** The most-watched series they appear in. */
+    series: string | null;
+}
+
+export interface FanHit {
+    name: string;
+    handle: string;
+    avatar_url: string | null;
+    verified: boolean;
+    followers_count: number;
+}
+
+export interface TagHit {
+    name: string;
+    posts_count: number;
+}
+
+export interface SearchResults {
+    q: string;
+    kind: SearchKind;
+    page: number;
+    series: SearchGroup<SeriesCard>;
+    characters: SearchGroup<CharacterHit>;
+    fans: SearchGroup<FanHit>;
+    tags: SearchGroup<TagHit>;
+}
+
+export interface Explore {
+    trending: { name: string; posts: number }[];
+    active: { series: SeriesCard; posts: number; fans: number }[];
+    loved: { character: CharacterCard; fans: number }[];
+}
+
+export interface SeriesPreview {
+    series: SeriesCard;
+    tags: string[];
+    watchlist: string | null;
+}
+
+export interface CharacterPreview {
+    character: CharacterCard;
+    series: { slug: string; title: string } | null;
+    birthday: [number, number] | null;
+    fans: number;
+    mine: boolean;
+}

@@ -19,7 +19,7 @@ export default function Saved({ saved }: { saved: { data: Post[] } }) {
                 </h1>
             </header>
 
-            <main className="k-page mt-6 max-w-[640px] pb-16">
+            <div className="k-page mt-6 max-w-[640px] pb-16">
                 {saved.data.length === 0 ? (
                     <EmptyState
                         title="Nothing saved yet"
@@ -57,7 +57,7 @@ export default function Saved({ saved }: { saved: { data: Post[] } }) {
                         )}
                     </InfiniteScroll>
                 )}
-            </main>
+            </div>
         </AppLayout>
     );
 }

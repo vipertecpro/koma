@@ -3,6 +3,7 @@ import { Avatar, Button, EmptyState, Icon, formatCount, seriesTheme } from '@kom
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
+import { PreviewLink } from '@/components/PreviewLink';
 import { ReactionBar, SaveButton } from '@/components/Reactions';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import { segments } from '@/lib/hashtags';
@@ -103,8 +104,11 @@ export function PostCard({
     large?: boolean;
     readOnly?: boolean;
 }) {
+    // Track A: resting on the series opens its preview card (docs/15).
     const about = post.series ? (
-        <Link
+        <PreviewLink
+            kind="series"
+            slug={post.series.slug}
             href={post.episode ? `/series/${post.series.slug}/ep/${post.episode}` : `/series/${post.series.slug}`}
             className="k-post__about"
             style={seriesTheme(post.series.theme_colour)}
@@ -112,7 +116,7 @@ export function PostCard({
             <span className="k-post__dot" aria-hidden="true" />
             <span className="truncate">{post.series.title}</span>
             {post.episode ? <span className="k-num shrink-0">· Ep {post.episode}</span> : null}
-        </Link>
+        </PreviewLink>
     ) : null;
 
     return (

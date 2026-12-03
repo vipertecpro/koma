@@ -14,7 +14,7 @@ use crate::http::handlers::{
     watchlist_entries, watchlists,
 };
 // Track A: saved posts, hashtags, and the JSON handlers the website shares with the app.
-use crate::http::handlers::{api, notifications, saved_posts, tags};
+use crate::http::handlers::{api, explore, notifications, previews, saved_posts, search, tags};
 use crate::http::middleware::{desk_access, onboarded};
 use crate::routes::throttles;
 
@@ -239,6 +239,18 @@ pub fn routes(route: &mut Router) {
     route.get("/p/{post}", posts::show);
     // Track A: a hashtag's posts.
     route.get("/tags/{tag}", tags::show);
+    // Track A: search, explore, and the cards that open over series and character links.
+    route.get("/search", search::index).middleware(throttles::search());
+    route
+        .get("/search/quick", search::quick)
+        .middleware(throttles::search());
+    route.get("/explore", explore::show);
+    route
+        .get("/previews/series/{series:slug}", previews::series)
+        .middleware(throttles::previews());
+    route
+        .get("/previews/characters/{character:slug}", previews::character)
+        .middleware(throttles::previews());
 
     route.get("/@{user:handle}", profiles::show);
     route.get("/@{user:handle}/watchlist", watchlists::show);

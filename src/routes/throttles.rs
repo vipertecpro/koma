@@ -103,6 +103,18 @@ pub fn notification_reads() -> Throttle {
         .bucket("notification-reads")
 }
 
+/// Searching, including the header's search-as-you-type. The website waits for a pause in typing
+/// before it asks, so a fast typist sends a request every second or so, not one per key.
+pub fn search() -> Throttle {
+    Throttle::per_minute(reads_per_minute(120)).bucket("search")
+}
+
+/// The cards that open over series and character links. The website keeps each card it fetched,
+/// so moving the pointer back and forth doesn't ask again.
+pub fn previews() -> Throttle {
+    Throttle::per_minute(reads_per_minute(120)).bucket("previews")
+}
+
 /// Switching kinds of notification on and off in Settings.
 pub fn notification_settings() -> Throttle {
     Throttle::per_minute(30)

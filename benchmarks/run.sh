@@ -108,6 +108,12 @@ resolve_path() {
     # Track A: {busy_inbox} is the email of the fan with the most notification groups.
     busy_inbox="$(psql "$url" -Atc "SELECT u.email FROM notifications n JOIN users u ON u.id = n.user_id \
         WHERE u.banned_at IS NULL GROUP BY u.id, u.email ORDER BY count(*) DESC, u.id LIMIT 1")"
+    # Track A: {series_word} is the first word of the most-watched series' slug, and
+    # {series_typo} the same word with its second letter dropped, which only the trigram path finds.
+    series_word="${series%%-*}"
+    series_typo="${series_word:0:1}${series_word:2}"
+    path="${path//\{series_word\}/$series_word}"
+    path="${path//\{series_typo\}/$series_typo}"
     path="${path//\{busy_inbox\}/${busy_inbox:-none}}"
     path="${path//\{busy_tag\}/${busy_tag:-none}}"
     path="${path//\{mid_post\}/${mid_post:-0}}"

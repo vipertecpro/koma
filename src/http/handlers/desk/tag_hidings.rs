@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
-use crate::actions::{audit, hashtags};
+use crate::actions::{audit, explore, hashtags};
 use crate::models::{DeskPolicy, User};
 
 #[laravel::input]
@@ -39,6 +39,8 @@ pub async fn store(
         Ok(())
     })
     .await?;
+    // A hidden tag leaves /explore now, not when the cached page runs out.
+    explore::forget().await?;
 
     Ok(Redirect::back().with("status", "Tag hidden."))
 }
@@ -58,6 +60,7 @@ pub async fn destroy(
         Ok(())
     })
     .await?;
+    explore::forget().await?;
 
     Ok(Redirect::back().with("status", "Tag shown again."))
 }
