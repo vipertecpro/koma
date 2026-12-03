@@ -335,6 +335,16 @@ pub fn normalise(kind: &str, raw: &str) -> Option<String> {
 
 /// Lower case, full-width letters and digits as ordinary ones, and every run of spaces, tabs and
 /// line breaks as one space. What fans write and what rules hold are both compared this way.
+/// Characters that change nothing a reader sees in a word: zero-width spaces and joiners, soft
+/// hyphens, bidi marks, variation selectors and combining marks.
+fn invisible(c: char) -> bool {
+    matches!(u32::from(c),
+        0x00AD | 0x034F | 0x061C | 0x115F | 0x1160 | 0x17B4 | 0x17B5 | 0x180B..=0x180F
+        | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x206F | 0x3164 | 0xFE00..=0xFE0F
+        | 0xFEFF | 0xFFA0 | 0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF
+        | 0xFE20..=0xFE2F | 0xE0000..=0xE0FFF)
+}
+
 pub fn fold(text: &str) -> String {
     let mut folded = String::with_capacity(text.len());
     for c in text.chars() {
@@ -343,6 +353,11 @@ pub fn fold(text: &str) -> String {
             code @ 0xFF01..=0xFF5E => char::from_u32(code - 0xFEE0).unwrap_or(c),
             _ => c,
         };
+        // Joiners, variation selectors, combining marks and other invisible characters would let
+        // "k\u{200D}ys" slip past a rule, so they're dropped before comparing.
+        if invisible(c) {
+            continue;
+        }
         if c.is_whitespace() {
             if !folded.is_empty() && !folded.ends_with(' ') {
                 folded.push(' ');
@@ -543,5 +558,13 @@ mod tests {
             judge(&rules, "freeeps here", true),
             Judgement::Hold(Hold { rule_id: 4, .. })
         ));
+    }
+
+    #[test]
+    fn invisible_characters_dont_slip_past() {
+        let rules = [rule(1, "word", "kys", "refuse")];
+        for text in ["k\u{200D}ys", "k\u{200B}y\u{FE0F}s", "K\u{0301}YS now", "\u{00AD}kys"] {
+            assert!(matches!(judge(&rules, text, false), Judgement::Refuse(_)), "{text:?}");
+        }
     }
 }

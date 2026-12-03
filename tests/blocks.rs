@@ -382,3 +382,16 @@ fn mentions_are_read_the_way_handles_are_written() {
         vec!["ayu.chan", "ben_2"]
     );
 }
+
+#[laravel::test]
+async fn home_never_suggests_someone_blocked_or_muted(app: Application) {
+    let (me, blocker, muted, other) = (fan().await, fan().await, fan().await, fan().await);
+    block(&app, &blocker, &me).await;
+    app.post(format!("/@{}/mute", muted.handle)).acting_as(&me).await.assert_redirect();
+
+    let response = app.get("/home").acting_as(&me).await;
+    response.assert_ok();
+    response.assert_inertia().has_count("suggestions", 1);
+    assert!(response.text().contains(&other.handle));
+    assert!(!response.text().contains(&blocker.handle));
+}
