@@ -2,9 +2,9 @@ use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
+use crate::actions::characters::spotlights;
 use crate::actions::posts::{self, Reader};
 use crate::actions::{follows, oshi, pilgrimage};
-use crate::http::handlers::characters::spotlights;
 use crate::http::resources::Profile;
 use crate::models::{Standing, User};
 
@@ -34,7 +34,7 @@ pub async fn show(auth: Auth<User>, user: User, Query(cursor): Query<Cursor>) ->
     .await?;
 
     Ok(inertia::render(
-        "profiles/Show",
+        "Profiles/Show",
         props! {
             profile => Profile::from(&user),
             oshi => match oshi::of(&user).await? {

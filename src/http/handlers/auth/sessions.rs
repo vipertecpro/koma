@@ -5,9 +5,10 @@ use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
 
+use crate::actions::sign_in::refuse_if_blocked;
 use crate::http::handlers::auth::two_factor_challenge;
 use crate::http::handlers::home;
-use crate::models::{Standing, User};
+use crate::models::User;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -57,20 +58,4 @@ pub async fn destroy(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redi
     inertia.clear_history();
 
     Ok(Redirect::to("/"))
-}
-
-/// Banned and suspended people can't sign in; the message says which, and until when.
-pub fn refuse_if_blocked(user: &User) -> laravel::Result<()> {
-    match user.standing() {
-        Standing::Active => Ok(()),
-        Standing::Banned => invalid!(email => "This account has been banned for breaking the community guidelines."),
-        Standing::Suspended => {
-            let until = user
-                .suspended_until
-                .map(|until| until.strftime("%-d %B %Y").to_string())
-                .unwrap_or_default();
-
-            invalid!(email => format!("This account is suspended until {until}."))
-        }
-    }
 }

@@ -36,7 +36,7 @@ pub async fn index(Authenticated(staff): Authenticated<User>, Query(filters): Qu
     };
 
     Ok(inertia::render(
-        "desk/posts/Index",
+        "Desk/Posts/Index",
         props! {
             posts => inertia::merge(feed.posts),
             older => feed.next,

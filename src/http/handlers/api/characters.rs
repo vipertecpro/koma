@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::actions::birthdays;
-use crate::http::handlers::characters::{appearances, bonds, costars};
+use crate::actions::characters::{appearances, bonds, costars};
 use crate::http::resources::{CharacterDetail, SeriesCard};
 use crate::models::{Character, User};
 

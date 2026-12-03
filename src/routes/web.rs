@@ -9,11 +9,11 @@ use crate::http::handlers::auth::{
 use crate::http::handlers::desk;
 use crate::http::handlers::settings;
 use crate::http::handlers::{
-    birthday_wishes, characters, connections, design, episodes, fan_cards, follows, home, landing, onboarding, oshi,
-    posts, profiles, series, series_lookup, watched_episodes, watchlist_entries, watchlists,
+    birthday_wishes, characters, design, episodes, fan_cards, followers, following, follows, home, landing, onboarding,
+    oshi, posts, profiles, series, series_lookup, watched_episodes, watchlist_entries, watchlists,
 };
 use crate::http::middleware::{desk_access, onboarded};
-use crate::http::throttles;
+use crate::routes::throttles;
 
 pub fn routes(route: &mut Router) {
     route.get("/", landing::show);
@@ -164,8 +164,8 @@ pub fn routes(route: &mut Router) {
     route.get("/@{user:handle}", profiles::show);
     route.get("/@{user:handle}/watchlist", watchlists::show);
     route.get("/@{user:handle}/card", fan_cards::show);
-    route.get("/@{user:handle}/followers", connections::followers);
-    route.get("/@{user:handle}/following", connections::following);
+    route.get("/@{user:handle}/followers", followers::index);
+    route.get("/@{user:handle}/following", following::index);
 
     route.fallback(async || laravel::abort(404));
 }

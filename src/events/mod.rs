@@ -1,6 +1,1 @@
-use laravel::event::Event;
-
-#[derive(Event)]
-pub struct ExampleEvent {
-    pub id: u64,
-}
+// Koma's events, as `#[derive(Event)]` structs (see the framework's events docs). None yet.

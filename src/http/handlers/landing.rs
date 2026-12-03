@@ -1,8 +1,8 @@
 use laravel::db;
 use laravel::inertia::{self, Page, props};
 
+use crate::actions::characters;
 use crate::actions::discovery;
-use crate::http::handlers::characters;
 use crate::http::resources::SeriesCard;
 
 pub async fn show() -> laravel::Result<Page> {

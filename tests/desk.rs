@@ -23,7 +23,7 @@ async fn support_staff_can_look_people_up_but_not_ban_them(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("desk/people/Index");
+        .component("Desk/People/Index");
     app.get(format!("/desk/people/{}", fan.id))
         .acting_as(&staff)
         .await

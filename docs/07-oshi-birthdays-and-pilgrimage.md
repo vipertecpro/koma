@@ -68,7 +68,7 @@ One trap worth knowing: `users.oshi_id` is a foreign key with `ON DELETE SET NUL
 `TRUNCATE characters CASCADE` would truncate **users** too (CASCADE follows every foreign key that
 points at the table, whatever its ON DELETE says). The seeder clears the 推し, drops that one
 constraint, reloads the catalogue and adds it back
-([`database/seeders/catalogue.rs`](../database/seeders/catalogue.rs)).
+([`src/seeding/catalogue.rs`](../src/seeding/catalogue.rs)).
 
 ## Birthdays on Japan time
 

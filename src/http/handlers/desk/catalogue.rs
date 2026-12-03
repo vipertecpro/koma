@@ -51,7 +51,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(search): Quer
     let series: Vec<SeriesCard> = query.get().await?.iter().map(SeriesCard::from).collect();
 
     Ok(inertia::render(
-        "desk/catalogue/Index",
+        "Desk/Catalogue/Index",
         props! { series, q => search.q },
     ))
 }
@@ -60,7 +60,7 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
     user.authorize(DeskPolicy::edit_catalogue, ()).await?;
 
     Ok(inertia::render(
-        "desk/catalogue/Edit",
+        "Desk/Catalogue/Edit",
         props! { series => None::<SeriesCard>, synopsis => None::<String>, window => 30, genres => genres::GENRES },
     ))
 }
@@ -108,7 +108,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, series: Series) -> l
         .await?;
 
     Ok(inertia::render(
-        "desk/catalogue/Edit",
+        "Desk/Catalogue/Edit",
         props! {
             series => Some(SeriesCard::from(&series)),
             synopsis => series.synopsis.clone(),
@@ -157,7 +157,7 @@ fn known(chosen: &[String]) -> Vec<String> {
 }
 
 /// "Starfall Academy" becomes `starfall-academy`, or `starfall-academy-2` when that's taken.
-pub async fn unique_slug(title: &str, except: Option<i64>) -> laravel::Result<String> {
+async fn unique_slug(title: &str, except: Option<i64>) -> laravel::Result<String> {
     let base: String = title
         .to_lowercase()
         .chars()

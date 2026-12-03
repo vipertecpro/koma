@@ -2,8 +2,8 @@ use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
 
+use crate::actions::characters::{oshi_card, spotlights};
 use crate::actions::{birthdays, discovery};
-use crate::http::handlers::characters::{oshi_card, spotlights};
 use crate::http::resources::{PersonSummary, Profile, SeriesCard};
 use crate::models::User;
 

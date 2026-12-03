@@ -51,7 +51,7 @@ pub async fn show(
     .await?;
 
     Ok(inertia::render(
-        "series/Episode",
+        "Series/Episode",
         props! {
             series => SeriesCard::from(&series),
             episode => EpisodeLine::from(&episode),

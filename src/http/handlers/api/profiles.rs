@@ -2,8 +2,8 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::actions::characters::spotlights;
 use crate::actions::{follows, oshi, pilgrimage};
-use crate::http::handlers::characters::spotlights;
 use crate::http::resources::Profile;
 use crate::models::{Standing, User};
 

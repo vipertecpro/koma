@@ -2,7 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::http::handlers::fan_cards::card;
+use crate::actions::fan_cards::card;
 use crate::models::User;
 
 /// The signed-in fan's own card, for the app to show at a convention.

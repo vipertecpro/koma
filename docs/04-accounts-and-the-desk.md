@@ -85,7 +85,7 @@ stalls the async server.
 
 The mobile app trades an email and password (plus the two-step code when it's on) for a token at
 `POST /api/v1/tokens`. [`actions/tokens.rs`](../src/actions/tokens.rs) stores only the token's SHA-256
-hash, and [`http/guards.rs`](../src/http/guards.rs) is a `RequestGuard` that looks the hash up on each
+hash, and [`services/api_tokens.rs`](../src/services/api_tokens.rs) is a `RequestGuard` that looks the hash up on each
 request. A leaked database therefore never hands out working tokens.
 
 The API has no session, so the login check can't use the session guard. It checks the password

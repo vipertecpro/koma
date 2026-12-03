@@ -40,5 +40,5 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     };
     let permissions = permission::of(user.id).await?;
 
-    Ok(inertia::render("desk/Overview", props! { numbers, permissions }))
+    Ok(inertia::render("Desk/Overview", props! { numbers, permissions }))
 }

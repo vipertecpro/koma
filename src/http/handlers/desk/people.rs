@@ -73,7 +73,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(filters): Que
     let people: Vec<Row> = users.iter().take(50).map(row).collect();
 
     Ok(inertia::render(
-        "desk/people/Index",
+        "Desk/People/Index",
         props! {
             people,
             next,
@@ -161,7 +161,7 @@ pub async fn show(Authenticated(viewer): Authenticated<User>, user: User) -> lar
         .collect();
 
     Ok(inertia::render(
-        "desk/people/Show",
+        "Desk/People/Show",
         props! {
             person => serde_json::json!({
                 "id": user.id,

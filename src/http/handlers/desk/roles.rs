@@ -54,7 +54,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     let can_manage = permission::of(user.id).await?.contains(&Permission::RolesManage);
 
     Ok(inertia::render(
-        "desk/Roles",
+        "Desk/Roles",
         props! { roles => views, catalogue, can_manage },
     ))
 }

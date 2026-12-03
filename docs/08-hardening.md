@@ -11,7 +11,7 @@ so did a suspended fan's: the web signed them out, the API didn't look.
 
 **The fix.** A token now expires after 90 days unused, and every request moves the date on, in the
 same `UPDATE` that finds the token
-([`src/http/guards.rs`](../src/http/guards.rs)):
+([`src/services/api_tokens.rs`](../src/services/api_tokens.rs)):
 
 ```sql
 UPDATE api_tokens SET last_used_at = now(), expires_at = now() + interval '90 days'
@@ -51,7 +51,7 @@ again for the rest of its 30 seconds.
 **The risk.** Only sign-in was throttled. A script could follow 100,000 fans, flood wishes, or
 change an email address in a loop.
 
-**The fix.** Named buckets in one place, [`src/http/throttles.rs`](../src/http/throttles.rs), each
+**The fix.** Named buckets in one place, [`src/routes/throttles.rs`](../src/routes/throttles.rs), each
 sized to what a person does by hand: 30 follows a minute and 500 a day, 10 stamps a minute and 100 a
 day, 6 account changes a minute and 30 an hour, 120 API requests a minute overall. On the API the
 throttle sits after the token guard, so it counts per fan rather than per address, and fans behind

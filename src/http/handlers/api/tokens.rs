@@ -6,8 +6,8 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
 use serde_json::json;
 
+use crate::actions::sign_in::refuse_if_blocked;
 use crate::actions::{tokens, two_factor};
-use crate::http::handlers::auth::sessions::refuse_if_blocked;
 use crate::http::resources::Me;
 use crate::models::User;
 use crate::support::permission;

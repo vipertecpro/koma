@@ -18,14 +18,14 @@ async fn anyone_can_browse_the_catalogue(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("series/Index")
+        .component("Series/Index")
         .equals("series.0.slug", series.slug.as_str());
 
     app.get(format!("/series/{}", series.slug))
         .await
         .assert_ok()
         .assert_inertia()
-        .component("series/Show")
+        .component("Series/Show")
         .equals("episodes.2.number", 3);
 
     // Out-of-range filters fall back to their defaults, so a deep page or a huge search can't
@@ -180,7 +180,7 @@ async fn watchlists_are_public_on_profiles(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("profiles/Watchlist")
+        .component("Profiles/Watchlist")
         .equals("lines.0.status", "planned")
         .equals("lines.0.series.slug", series.slug.as_str());
 }

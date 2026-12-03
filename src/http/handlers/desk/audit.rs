@@ -78,7 +78,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(filters): Que
         .collect();
 
     Ok(inertia::render(
-        "desk/Audit",
+        "Desk/Audit",
         props! { entries, next, action => filters.action },
     ))
 }

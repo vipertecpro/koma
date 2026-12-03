@@ -1,9 +1,10 @@
 pub mod birthday_wishes;
 pub mod characters;
-pub mod connections;
 pub mod discover;
 pub mod episode_posts;
 pub mod fan_cards;
+pub mod followers;
+pub mod following;
 pub mod follows;
 pub mod health;
 pub mod me;
@@ -16,3 +17,5 @@ pub mod series;
 pub mod tokens;
 pub mod upcoming;
 pub mod user_posts;
+pub mod watched_episodes;
+pub mod watchlist_entries;

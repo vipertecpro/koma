@@ -61,7 +61,7 @@ async fn a_fan_posts_about_an_episode_with_a_picture(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("posts/Show")
+        .component("Posts/Show")
         .equals("post.covered", false)
         .equals("post.body", "That ending! Worth the wait.")
         .equals("post.pictures.0.alt", "A sketch of the final scene")
@@ -260,7 +260,7 @@ async fn staff_remove_posts_of_people_below_them_and_can_restore_them(app: Appli
         .acting_as(&moderator)
         .await
         .assert_inertia()
-        .component("desk/posts/Index")
+        .component("Desk/Posts/Index")
         .equals("posts.0.id", admins_post.id)
         .equals("posts.1.id", post.id);
 

@@ -2,8 +2,8 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::actions::characters::{oshi_card, spotlights};
 use crate::actions::{birthdays, discovery};
-use crate::http::handlers::characters::{oshi_card, spotlights};
 use crate::http::resources::SeriesCard;
 use crate::models::{Series, User};
 

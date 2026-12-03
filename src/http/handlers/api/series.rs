@@ -1,10 +1,9 @@
 use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::prelude::*;
-use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::actions::watchlist::{self, Status};
+use crate::actions::watchlist;
 use crate::actions::{pilgrimage, spoilers};
 use crate::http::resources::{EpisodeLine, SeriesCard};
 use crate::models::{Episode, Series, User};
@@ -67,7 +66,7 @@ pub async fn show(
         .map(|episode| episode.number)
         .collect();
 
-    let cast = crate::http::handlers::characters::cast(series.id, 16).await?;
+    let cast = crate::actions::characters::cast(series.id, 16).await?;
 
     Ok(Json(json!({
         "series": SeriesCard::from(&series),
@@ -80,41 +79,4 @@ pub async fn show(
         "entry": entry,
         "covered": covered,
     })))
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct EntryInput {
-    #[validate(required)]
-    status: String,
-    #[serde(default)]
-    progress: i32,
-    #[validate(min_value(1), max_value(10))]
-    score: Option<i16>,
-}
-
-pub async fn update_entry(
-    Authenticated(user): Authenticated<User>,
-    series: Series,
-    Valid(input): Valid<EntryInput>,
-) -> laravel::Result<Json<serde_json::Value>> {
-    let Some(status) = Status::parse(&input.status) else {
-        invalid!(status => "Choose watching, completed, planned, paused or dropped.");
-    };
-    let entry = watchlist::save(&user, &series, status, input.progress, input.score).await?;
-
-    Ok(Json(json!({ "entry": entry })))
-}
-
-pub async fn watched(
-    Authenticated(user): Authenticated<User>,
-    series: Series,
-    Params((_, number)): Params<(String, i32)>,
-) -> laravel::Result<Json<serde_json::Value>> {
-    if number < 1 || number > series.episodes_count {
-        return Err(laravel::abort(404));
-    }
-    let entry = watchlist::mark_watched(&user, &series, number).await?;
-
-    Ok(Json(json!({ "entry": entry })))
 }

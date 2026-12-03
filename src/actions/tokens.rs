@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 
 use crate::models::{ApiToken, User};
 
-/// A token unused this long stops working; every use moves the date on (see `http::guards`).
+/// A token unused this long stops working; every use moves the date on (see `services::api_tokens`).
 const IDLE_DAYS: i64 = 90;
 
 /// Issues a token named after the device, returning the plain text to hand to the client.

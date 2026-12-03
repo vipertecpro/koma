@@ -41,7 +41,9 @@ so test copies have them too. They'll be needed for search later.
 
 Factories insert one row per query. That's right for tests and far too slow for a million fans.
 `koma:seed` ([`src/console/seed.rs`](../src/console/seed.rs) and
-[`database/seeders/fans.rs`](../database/seeders/fans.rs)) works differently:
+[`src/seeding/fans.rs`](../src/seeding/fans.rs)) works differently. It lives in `src/seeding/`
+rather than `database/seeders/` because a framework seeder takes no parameters, while this engine
+takes a profile, a seed and a worker count. `database/seeders/` keeps only the `db:seed` demo account.
 
 1. **Hash the password once.** Every seeded fan shares one bcrypt hash. Cost 12 takes a fraction of
    a second; a million of them would take days.
@@ -78,7 +80,7 @@ place, so it writes a new entry into *every* index on `users` for each of the mi
 Postgres's own advice for bulk loads is to drop indexes and foreign keys first and recreate them
 afterwards. Building an index once from sorted data is far cheaper than a million random inserts,
 and re-adding a foreign key checks every row in a single join.
-[`database/seeders/bulk.rs`](../database/seeders/bulk.rs) does it without hard-coding a single
+[`src/seeding/bulk.rs`](../src/seeding/bulk.rs) does it without hard-coding a single
 index name:
 
 ```rust

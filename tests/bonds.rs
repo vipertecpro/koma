@@ -272,7 +272,7 @@ async fn a_fan_card_carries_a_qr_code_to_the_profile(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("profiles/Card")
+        .component("Profiles/Card")
         .equals("card.oshi.slug", character.slug.as_str())
         .equals("card.number", format!("No. {:06}", fan.id).as_str());
 

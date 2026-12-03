@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::rate_limit;
 use laravel::validation::invalid;
 
-use crate::actions::two_factor;
+use crate::actions::{sign_in, two_factor};
 use crate::http::handlers::auth::sessions;
 use crate::http::handlers::home;
 use crate::models::User;
@@ -48,7 +48,7 @@ pub async fn store(auth: Auth<User>, session: Session, Valid(form): Valid<Challe
     }
     rate_limit::clear(&key).await?;
 
-    sessions::refuse_if_blocked(&user)?;
+    sign_in::refuse_if_blocked(&user)?;
 
     let remember = session.get::<bool>("login.remember").unwrap_or(false);
     session.forget("login.pending_user");

@@ -219,7 +219,7 @@ clicking at once log one removal, not two.
 
 ## The composer
 
-[`resources/js/pages/posts/Create.tsx`](../resources/js/pages/posts/Create.tsx) is plain React and
+[`resources/js/pages/Posts/Create.tsx`](../resources/js/pages/Posts/Create.tsx) is plain React and
 CSS, no editor or upload kit:
 
 - A text box with a live character count that turns amber near the limit and red past it.
@@ -245,7 +245,7 @@ has the composer, the post screen, and the feeds on the episode, profile and "Me
 
 ## Seeding
 
-[`database/seeders/posts.rs`](../database/seeders/posts.rs) writes posts the way the other seeders
+[`src/seeding/posts.rs`](../src/seeding/posts.rs) writes posts the way the other seeders
 do: rows built in memory, streamed in with `COPY`, then one `INSERT … SELECT`. The text comes from a
 bank of templates filled in from the catalogue in SQL (`replace(body, '{title}', s.title)`), so
 titles never need escaping in Rust. Activity is skewed: most fans never post, a few post a lot,

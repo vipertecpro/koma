@@ -1,14 +1,8 @@
-pub mod bonds;
-pub mod bulk;
-pub mod catalogue;
-pub mod fans;
-mod names;
-pub mod posts;
-
 use laravel::db::seeder;
 use laravel::model::create;
 
 use crate::models::User;
+use crate::seeding::fans;
 
 /// `db:seed`: the single demo account. For thousands or millions of fans, use `koma:seed`.
 #[seeder(default, without_events)]

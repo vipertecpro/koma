@@ -3,8 +3,8 @@ use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
+use crate::actions::characters;
 use crate::actions::{discovery, pilgrimage, watchlist};
-use crate::http::handlers::characters;
 use crate::http::resources::{EpisodeLine, PersonSummary, SeriesCard};
 use crate::models::{Episode, Series, User};
 use crate::support::genres::GENRES;
@@ -55,7 +55,7 @@ pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Page> {
     let cards: Vec<SeriesCard> = series.iter().take(PER_PAGE as usize).map(SeriesCard::from).collect();
 
     Ok(inertia::render(
-        "series/Index",
+        "Series/Index",
         props! {
             series => cards,
             genres => GENRES,
@@ -90,7 +90,7 @@ pub async fn show(auth: Auth<User>, series: Series) -> laravel::Result<Page> {
         .collect();
 
     Ok(inertia::render(
-        "series/Show",
+        "Series/Show",
         props! {
             series => SeriesCard::from(&series),
             synopsis => series.synopsis.clone(),

@@ -13,7 +13,7 @@ async fn a_series_shows_its_cast_in_billing_order(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("series/Show")
+        .component("Series/Show")
         .equals("cast.0.slug", lead.slug.as_str())
         .equals("cast.1.slug", rival.slug.as_str());
 }
@@ -29,7 +29,7 @@ async fn a_character_page_shows_where_they_appear_and_who_with(app: Application)
         .await
         .assert_ok()
         .assert_inertia()
-        .component("characters/Show")
+        .component("Characters/Show")
         .equals("character.name", lead.name.as_str())
         .equals("character.name_native", "竈門炭治郎")
         .equals("character.series_count", 2)

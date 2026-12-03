@@ -53,7 +53,7 @@ pub async fn show(user: User) -> laravel::Result<Page> {
         .collect();
 
     Ok(inertia::render(
-        "profiles/Watchlist",
+        "Profiles/Watchlist",
         props! { profile => Profile::from(&user), lines },
     ))
 }

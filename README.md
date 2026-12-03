@@ -69,22 +69,33 @@ npm run types:check && npm run check && npm run build
 
 ```
 koma/
-├── src/                    the Laravel for Rust app
-│   ├── app.rs              configuration: migrations, auth, routing, middleware
-│   ├── routes/             web.rs, api.rs (/api/v1), channels.rs
-│   ├── http/handlers/      one module per resource, lean CRUD actions
-│   ├── http/middleware/    Inertia props, security headers
-│   ├── models/             models with their factories (and, later, policies)
-│   └── console/            koma:seed
+├── src/                      the Laravel for Rust app, laid out as the framework docs describe
+│   ├── app.rs                configuration: migrations, auth, mailers, services, middleware
+│   ├── routes/               web.rs, api.rs (/api/v1), channels.rs, throttles.rs (rate limiters)
+│   ├── http/handlers/        one module per resource, CRUD verbs only; extra operations are
+│   │                         sub-resources (followers.rs, watched_episodes.rs, oshi.rs)
+│   ├── http/middleware/      Inertia shared props, security headers
+│   ├── http/resources.rs     the shapes pages and the API receive; models never go out whole
+│   ├── actions/              plain async functions handlers share (posts::draft, sign_in, …)
+│   ├── models/               one model per file, with its factory and policy
+│   ├── services/             app services, such as the API token guard
+│   ├── config/               #[derive(Section)] config structs read from .env
+│   ├── console/              koma:seed, koma:catalogue
+│   ├── catalogue/            the real-anime importer (manami, Wikidata, Wikipedia)
+│   ├── seeding/              the COPY engine behind koma:seed
+│   ├── events/, listeners/   empty until a slice needs them
+│   └── support/              small helpers: artwork URLs, genres, permissions, Mailpit
 ├── database/
-│   ├── migrations/         Rust migrations, compiled into the binary, forward-only
-│   └── seeders/            db:seed (demo account) and the COPY seeding engine
-├── resources/js/           React pages (Inertia), layouts, line art
-├── packages/ui/            @koma/ui: tokens, fonts, components, motion
-├── benchmarks/             oha, k6, ab and hyperfine scripts, budgets, results
-├── security/               gitleaks, cargo audit, cargo deny, npm audit, scanners
-├── scripts/                Postgres setup, database commands as the owner role
-└── docs/                   learning chapters
+│   ├── migrations/           Rust migrations, compiled into the binary, forward-only
+│   └── seeders/              #[seeder] functions only: db:seed creates the demo account
+├── resources/js/pages/       Inertia pages: Series/Show.tsx renders "Series/Show"
+├── resources/js/             layouts, components, line art
+├── packages/ui/              @koma/ui: tokens, fonts, components, motion
+├── tests/                    feature tests (#[laravel::test]), one file per slice
+├── benchmarks/               oha, k6, ab and hyperfine scripts, budgets, results
+├── security/                 gitleaks, cargo audit, cargo deny, npm audit, scanners
+├── scripts/                  Postgres setup, database commands as the owner role
+└── docs/                     learning chapters
 ```
 
 One compiled binary serves the React pages, the JSON API for the

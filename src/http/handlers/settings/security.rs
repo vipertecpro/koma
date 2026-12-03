@@ -42,7 +42,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, session: Session) ->
     let recovery_codes: Option<Vec<String>> = session.get("two_factor.recovery_codes");
 
     Ok(inertia::render(
-        "settings/Security",
+        "Settings/Security",
         props! {
             two_factor => user.has_two_factor(),
             setup,

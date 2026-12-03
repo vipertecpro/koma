@@ -6,13 +6,15 @@
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{self, FilterType};
 use laravel::db;
+use laravel::http::UploadedFile;
 use laravel::storage;
 use laravel::time::Timestamp;
+use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::actions::avatars;
 use crate::actions::spoilers::{self, Progress};
-use crate::models::{Post, User};
+use crate::models::{Episode, Post, Series, User};
 
 pub const MAX_BODY: usize = 2_000;
 pub const MAX_PICTURES: usize = 4;
@@ -499,4 +501,82 @@ fn is_covered(row: &Row, now: Timestamp) -> bool {
 
 fn iso(at: Timestamp) -> String {
     at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// A post as the composer sends it, on the website and from the app.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct PostForm {
+    #[validate(max_length(2000))]
+    pub body: Option<String>,
+    #[serde(default)]
+    #[validate(max_items(4), image, max_kilobytes(10240))]
+    pub photos: Vec<UploadedFile>,
+    /// A description of each picture, in the same order, for people using screen readers.
+    #[serde(default)]
+    #[validate(max_items(4), each(max_length(300)))]
+    pub alts: Vec<String>,
+    #[validate(max_length(120))]
+    pub series: Option<String>,
+    #[validate(min_value(1), max_value(10000))]
+    pub episode: Option<i32>,
+    #[serde(default)]
+    pub spoiler: bool,
+}
+
+/// Checks the form against the catalogue and turns its pictures into ones safe to keep.
+pub async fn draft(form: PostForm) -> laravel::Result<Draft> {
+    let body = clean(form.body.as_deref().unwrap_or_default());
+    if body.chars().count() > MAX_BODY {
+        invalid!(body => "Keep it to 2,000 characters.");
+    }
+    if body.is_empty() && form.photos.is_empty() {
+        invalid!(body => "Write something or add a picture.");
+    }
+
+    let slug = form.series.as_deref().map(str::trim).filter(|slug| !slug.is_empty());
+    let series = match slug {
+        Some(slug) => match Series::query().filter(Series::slug.eq(slug)).first().await? {
+            Some(series) => Some(series),
+            None => invalid!(series => "That series isn't in the catalogue."),
+        },
+        None => None,
+    };
+    let episode_number = match (&series, form.episode) {
+        (Some(series), Some(number)) => match episode_exists(series.id, number).await? {
+            true => Some(number),
+            false => invalid!(episode => format!("{} has no episode {number} yet.", series.title)),
+        },
+        (None, Some(_)) => invalid!(episode => "Choose the series first."),
+        (_, None) => None,
+    };
+
+    let mut pictures = Vec::with_capacity(form.photos.len());
+    for (index, photo) in form.photos.iter().enumerate() {
+        let alt = form.alts.get(index).cloned().unwrap_or_default();
+        match prepare(photo.bytes().await?.to_vec(), alt).await? {
+            Some(picture) => pictures.push(picture),
+            None => invalid!(photos => format!(
+                "Picture {} couldn't be read. Use a JPEG, PNG or WebP up to 8,192 pixels on a side.",
+                index + 1
+            )),
+        }
+    }
+
+    Ok(Draft {
+        body,
+        series_id: series.as_ref().map(|series| series.id),
+        episode_number,
+        spoiler: form.spoiler,
+        pictures,
+    })
+}
+
+pub async fn episode_exists(series_id: i64, number: i32) -> laravel::Result<bool> {
+    Ok(Episode::query()
+        .filter(Episode::series_id.eq(series_id))
+        .filter(Episode::number.eq(number))
+        .first()
+        .await?
+        .is_some())
 }

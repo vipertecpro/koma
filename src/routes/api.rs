@@ -2,12 +2,12 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::{LimitUploads, Throttle};
 use laravel::prelude::*;
 
-use crate::http::guards::ApiTokens;
 use crate::http::handlers::api::{
-    birthday_wishes, characters, connections, discover, episode_posts, fan_cards, follows, health, me, meta, oshi,
-    place_stamps, posts, profiles, series, tokens, upcoming, user_posts,
+    birthday_wishes, characters, discover, episode_posts, fan_cards, followers, following, follows, health, me, meta,
+    oshi, place_stamps, posts, profiles, series, tokens, upcoming, user_posts, watched_episodes, watchlist_entries,
 };
-use crate::http::throttles;
+use crate::routes::throttles;
+use crate::services::api_tokens::ApiTokens;
 
 pub fn routes(route: &mut Router) {
     route.prefix("/v1").group(|route| {
@@ -33,8 +33,8 @@ pub fn routes(route: &mut Router) {
                 route
                     .delete("/users/{user:handle}/follow", follows::destroy)
                     .middleware(throttles::follows());
-                route.get("/users/{user:handle}/followers", connections::followers);
-                route.get("/users/{user:handle}/following", connections::following);
+                route.get("/users/{user:handle}/followers", followers::index);
+                route.get("/users/{user:handle}/following", following::index);
                 route.get("/users/{user:handle}/posts", user_posts::index);
                 route
                     .post("/posts", posts::store)
@@ -63,10 +63,13 @@ pub fn routes(route: &mut Router) {
                     .delete("/places/{place}/stamps", place_stamps::destroy)
                     .middleware(throttles::stamps());
                 route
-                    .put("/series/{series:slug}/watchlist", series::update_entry)
+                    .put("/series/{series:slug}/watchlist", watchlist_entries::update)
                     .middleware(throttles::watchlist());
                 route
-                    .post("/series/{series:slug}/episodes/{number}/watched", series::watched)
+                    .post(
+                        "/series/{series:slug}/episodes/{number}/watched",
+                        watched_episodes::store,
+                    )
                     .middleware(throttles::watched());
             });
     });

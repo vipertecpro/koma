@@ -12,7 +12,7 @@ async fn profiles_are_public_at_their_handle(app: Application) {
         .await
         .assert_ok()
         .assert_inertia()
-        .component("profiles/Show")
+        .component("Profiles/Show")
         .equals("profile.handle", user.handle.as_str())
         .missing("profile.email")
         .equals("following", false);

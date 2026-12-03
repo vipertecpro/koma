@@ -3,11 +3,11 @@ use std::time::Instant;
 use laravel::config::app::Environment;
 use laravel::console::{Console, clap, command};
 
-use crate::seeders::bonds;
-use crate::seeders::bulk::{self, Keep};
-use crate::seeders::catalogue;
-use crate::seeders::fans::{self, Profile};
-use crate::seeders::posts;
+use crate::seeding::bonds;
+use crate::seeding::bulk::{self, Keep};
+use crate::seeding::catalogue;
+use crate::seeding::fans::{self, Profile};
+use crate::seeding::posts;
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 pub enum SeedProfile {

@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use app::seeders::fans::{DEMO_EMAIL, DEMO_HANDLE, Fan, Rng, slices, user_rows};
+use app::seeding::fans::{DEMO_EMAIL, DEMO_HANDLE, Fan, Rng, slices, user_rows};
 
 #[test]
 fn the_same_seed_always_generates_the_same_fans() {
@@ -59,7 +59,7 @@ fn work_is_split_into_contiguous_slices_that_cover_every_id() {
 
 #[test]
 fn follow_rows_never_repeat_a_pair_or_follow_yourself() {
-    let rows = app::seeders::fans::follow_rows(0..2_000, 2_000, 20, &mut Rng::new(3));
+    let rows = app::seeding::fans::follow_rows(0..2_000, 2_000, 20, &mut Rng::new(3));
     let mut seen = HashSet::new();
 
     for line in rows.lines() {
@@ -80,7 +80,7 @@ fn follow_rows_never_repeat_a_pair_or_follow_yourself() {
 
 #[test]
 fn the_catalogue_is_deterministic_and_starts_with_starfall_academy() {
-    use app::seeders::catalogue::SeriesSpec;
+    use app::seeding::catalogue::SeriesSpec;
 
     let first = SeriesSpec::generate(1, 2026);
     assert_eq!(first.title, "Starfall Academy");
@@ -130,7 +130,7 @@ fn the_catalogue_is_deterministic_and_starts_with_starfall_academy() {
     );
 
     let titles: HashSet<&str> = (1..=30)
-        .map(|number| app::seeders::catalogue::episode_title(1, number))
+        .map(|number| app::seeding::catalogue::episode_title(1, number))
         .collect();
     assert_eq!(titles.len(), 30, "a series doesn't repeat an episode title");
 }
@@ -138,7 +138,7 @@ fn the_catalogue_is_deterministic_and_starts_with_starfall_academy() {
 #[test]
 fn the_demo_account_gets_the_same_watchlist_every_time() {
     let episodes = vec![24, 12, 13, 1, 12, 25, 12, 10, 12, 1, 2, 24];
-    let rows = app::seeders::catalogue::watchlist_rows(0..2, &episodes, 3, &mut Rng::new(5));
+    let rows = app::seeding::catalogue::watchlist_rows(0..2, &episodes, 3, &mut Rng::new(5));
     let demo: Vec<&str> = rows.lines().filter(|line| line.starts_with("1\t")).collect();
 
     assert!(
@@ -171,7 +171,7 @@ fn the_demo_account_gets_the_same_watchlist_every_time() {
 #[test]
 fn watchlist_rows_respect_each_series_episode_count() {
     let episodes = vec![12, 1, 24, 6];
-    let rows = app::seeders::catalogue::watchlist_rows(0..500, &episodes, 3, &mut Rng::new(5));
+    let rows = app::seeding::catalogue::watchlist_rows(0..500, &episodes, 3, &mut Rng::new(5));
     let mut pairs = HashSet::new();
 
     for line in rows.lines() {
@@ -202,7 +202,7 @@ async fn schema_of(table: &str) -> Vec<String> {
 
 #[laravel::test]
 async fn bulk_loading_puts_back_every_index_and_key(_app: laravel::testing::prelude::Application) {
-    use app::seeders::bulk::{Keep, without_indexes};
+    use app::seeding::bulk::{Keep, without_indexes};
 
     let users = schema_of("users").await;
     let follows = schema_of("follows").await;
