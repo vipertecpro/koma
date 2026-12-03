@@ -233,11 +233,12 @@ function Footer() {
                     <span className="k-eyebrow">Data and credits</span>
                     <p className="m-0 max-w-xl">
                         Catalogue from{' '}
-                        <a
-                            className="k-link text-muted"
-                            href="https://github.com/manami-project/anime-offline-database"
-                        >
-                            manami's anime-offline-database
+                        <a className="k-link text-muted" href="https://github.com/cedya77/anime-offline-database">
+                            anime-offline-database
+                        </a>{' '}
+                        by cedya77 and{' '}
+                        <a className="k-link text-muted" href="https://github.com/manami-project">
+                            manami-project
                         </a>{' '}
                         (ODbL 1.0). Titles and characters from{' '}
                         <a className="k-link text-muted" href="https://www.wikidata.org">

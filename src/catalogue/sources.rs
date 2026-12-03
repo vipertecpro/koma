@@ -11,7 +11,10 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 
-const MANAMI_RELEASE: &str = "https://api.github.com/repos/manami-project/anime-offline-database/releases/latest";
+/// manami-project archived the database on 2026-07-04. cedya77's fork carries it on from that
+/// final release, in the same format, with a new release every week.
+const DATABASE_RELEASE: &str = "https://api.github.com/repos/cedya77/anime-offline-database/releases/latest";
+const DATABASE_CACHE: &str = "cedya77-";
 const SPARQL: &str = "https://query.wikidata.org/sparql";
 const SUMMARY: &str = "https://en.wikipedia.org/api/rest_v1/page/summary/";
 
@@ -20,7 +23,7 @@ pub fn user_agent() -> String {
         .unwrap_or_else(|_| "KomaCatalogue/0.1 (open-source anime catalogue importer)".to_owned())
 }
 
-// ---------- manami ----------
+// ---------- anime-offline-database ----------
 
 #[derive(Debug, Deserialize)]
 pub struct Anime {
@@ -72,7 +75,7 @@ impl Anime {
 
 /// Downloads the newest release once (about 60 MB of JSON lines) and parses the anime in it.
 /// Offline, the newest release already on disk is used instead.
-pub async fn manami(dir: &Path) -> laravel::Result<(String, Vec<Anime>)> {
+pub async fn offline_database(dir: &Path) -> laravel::Result<(String, Vec<Anime>)> {
     let (tag, path) = match latest_release(dir).await {
         Ok(found) => found,
         Err(error) => newest_cached(dir).ok_or(error)?,
@@ -89,14 +92,14 @@ pub async fn manami(dir: &Path) -> laravel::Result<(String, Vec<Anime>)> {
 }
 
 async fn latest_release(dir: &Path) -> laravel::Result<(String, PathBuf)> {
-    let release: Value = client::get(MANAMI_RELEASE)
+    let release: Value = client::get(DATABASE_RELEASE)
         .header("user-agent", user_agent())
         .accept_json()
         .ensure_successful()
         .await?
         .json()?;
     let tag = release["tag_name"].as_str().unwrap_or("unknown").to_owned();
-    let path = dir.join(format!("manami-{tag}.jsonl"));
+    let path = dir.join(format!("{DATABASE_CACHE}{tag}.jsonl"));
     if path.exists() {
         return Ok((tag, path));
     }
@@ -136,12 +139,16 @@ fn newest_cached(dir: &Path) -> Option<(String, PathBuf)> {
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("manami-") && name.ends_with(".jsonl"))
+                .is_some_and(|name| name.starts_with(DATABASE_CACHE) && name.ends_with(".jsonl"))
         })
         .collect();
     found.sort();
     let path = found.pop()?;
-    let tag = path.file_stem()?.to_str()?.trim_start_matches("manami-").to_owned();
+    let tag = path
+        .file_stem()?
+        .to_str()?
+        .trim_start_matches(DATABASE_CACHE)
+        .to_owned();
 
     Some((tag, path))
 }

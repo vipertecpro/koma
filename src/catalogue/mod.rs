@@ -1,7 +1,8 @@
 //! The real anime catalogue, built by `koma:catalogue` from openly licensed sources:
 //!
-//! - manami's anime-offline-database (ODbL 1.0 / DbCL 1.0): titles, format, status, season,
-//!   episodes, studios, tags, the cross-site score and the poster URL.
+//! - anime-offline-database (ODbL 1.0 / DbCL 1.0), started by manami-project and continued by
+//!   cedya77: titles, format, status, season, episodes, studios, tags, the cross-site score and
+//!   the poster URL.
 //! - Wikidata (CC0): English and Japanese titles, how widely each series is documented (which
 //!   decides which 3,000 make the cut), the characters with their names, details and birthdays,
 //!   and the real places each story is set in.

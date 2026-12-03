@@ -33,7 +33,7 @@ built on this stack, not just a to-do list.
 - How to keep **counters exact** without counting rows, and pick the right index for each filter.
 - How to build a **design system without a UI kit**: tokens, fonts, components and motion, shared with
   a mobile app, with every series' pages coloured from its own poster.
-- How to build a **real catalogue from open data** (Wikidata, Wikipedia, manami's database) while
+- How to build a **real catalogue from open data** (Wikidata, Wikipedia, the anime-offline-database) while
   respecting each source's licence, and why some popular APIs were left out.
 - How to **benchmark** a web app honestly, and how to keep it **secure** with automated scans.
 - How a **NativePHP** mobile app can share a React design system with a Rust backend.
@@ -82,7 +82,7 @@ koma/
 │   ├── services/             app services, such as the API token guard
 │   ├── config/               #[derive(Section)] config structs read from .env
 │   ├── console/              koma:seed, koma:catalogue
-│   ├── catalogue/            the real-anime importer (manami, Wikidata, Wikipedia)
+│   ├── catalogue/            the real-anime importer (anime-offline-database, Wikidata, Wikipedia)
 │   ├── seeding/              the COPY engine behind koma:seed
 │   ├── events/, listeners/   empty until a slice needs them
 │   └── support/              small helpers: artwork URLs, genres, permissions, Mailpit
@@ -185,9 +185,10 @@ Watcher counts stay exact through a single upsert that reports whether it insert
 
 ## Real anime from open data
 
-`koma:catalogue` builds 3,000 anime and their casts from manami's anime-offline-database (ODbL),
-Wikidata (CC0) and Wikipedia (CC BY-SA): titles in English and Japanese, studios, seasons, scores,
-synopses, and up to 16 characters per show with their voices and biographies. Poster and character
+`koma:catalogue` builds 3,000 anime and their casts from the anime-offline-database (ODbL; started
+by manami-project and continued by cedya77 since July 2026), Wikidata (CC0) and Wikipedia
+(CC BY-SA): titles in English and Japanese, studios, seasons, scores, synopses, and up to 16
+characters per show with their voices and biographies. Poster and character
 art are linked from their original hosts, never copied, and `KOMA_REMOTE_ART=false` turns them off.
 AniList, Jikan and Kitsu were left out because their terms forbid this use.
 [docs/06-real-catalogue-and-characters.md](docs/06-real-catalogue-and-characters.md) covers the

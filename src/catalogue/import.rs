@@ -22,8 +22,8 @@ pub async fn run(count: usize, cast: usize, mut progress: impl FnMut(&str)) -> l
     let dir = Path::new(DIR);
     std::fs::create_dir_all(dir)?;
 
-    progress("Reading manami's anime-offline-database...");
-    let (release, anime) = sources::manami(dir).await?;
+    progress("Reading the anime-offline-database...");
+    let (release, anime) = sources::offline_database(dir).await?;
     progress("Asking Wikidata which anime are best documented...");
     let items = sources::anime_items(dir).await?;
 
@@ -275,7 +275,7 @@ fn native_title(synonyms: &[String], japanese: Option<&str>) -> Option<String> {
         })
 }
 
-/// manami lower-cases studios ("wit studio, inc."); this restores readable names.
+/// The database lower-cases studios ("wit studio, inc."); this restores readable names.
 fn studio_name(studio: &str) -> String {
     let trimmed = studio
         .trim_end_matches(" co., ltd.")
@@ -296,7 +296,7 @@ fn studio_name(studio: &str) -> String {
         .join(" ")
 }
 
-/// Koma's genre names, picked from manami's tags in a fixed order so the main genre comes first.
+/// Koma's genre names, picked from the database's tags in a fixed order so the main genre comes first.
 fn genres(tags: &[String]) -> Vec<String> {
     const MAP: &[(&str, &str)] = &[
         ("shounen", "Shonen"),
@@ -346,7 +346,7 @@ fn kind(kinds: &[String]) -> Option<String> {
     Some(capitalise(cleaned))
 }
 
-/// manami's placeholder for a missing poster is a picture of nothing; treat it as no poster.
+/// The database's placeholder for a missing poster is a picture of nothing; treat it as no poster.
 fn poster(url: Option<&str>) -> Option<String> {
     url.filter(|url| !url.contains("no_pic")).map(str::to_owned)
 }

@@ -4,7 +4,7 @@ use laravel::console::{Console, command};
 
 use crate::catalogue::import;
 
-/// Build the real anime catalogue from openly licensed sources: manami's anime-offline-database,
+/// Build the real anime catalogue from openly licensed sources: the anime-offline-database,
 /// Wikidata and Wikipedia. Everything fetched is cached in storage/catalogue, so a second run is
 /// instant. `koma:seed` loads the result.
 #[command("koma:catalogue")]
@@ -21,7 +21,7 @@ pub async fn catalogue(
     let report = import::run(series, cast, |line| console.info(line)).await?;
 
     console.success(format!(
-        "{} series ({} with a Wikipedia synopsis, {} with a theme colour, {} with real places) and {} characters ({} with a birthday) from manami release {} in {:.0}s.",
+        "{} series ({} with a Wikipedia synopsis, {} with a theme colour, {} with real places) and {} characters ({} with a birthday) from anime-offline-database release {} in {:.0}s.",
         report.series,
         report.with_synopsis,
         report.with_colour,

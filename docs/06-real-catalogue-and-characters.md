@@ -20,7 +20,7 @@ committed.
 
 | Source | What Koma takes | Licence |
 |---|---|---|
-| [manami-project/anime-offline-database](https://github.com/manami-project/anime-offline-database) | Titles, format, episodes, season, studios, tags, the cross-site score, poster URLs | ODbL 1.0 (database), DbCL 1.0 (contents) |
+| [cedya77/anime-offline-database](https://github.com/cedya77/anime-offline-database), the continuation of [manami-project's](https://github.com/manami-project/anime-offline-database) | Titles, format, episodes, season, studios, tags, the cross-site score, poster URLs | ODbL 1.0 (database), DbCL 1.0 (contents) |
 | [Wikidata](https://www.wikidata.org) | English and Japanese titles, how widely documented a show is, characters, their kinds, genders, groups and voice actors | CC0 |
 | [Wikipedia](https://en.wikipedia.org) REST summaries | Synopses, character biographies, lead images | CC BY-SA 4.0 |
 
@@ -38,10 +38,30 @@ The ODbL asks for attribution and share-alike on the database. Koma credits ever
 footer of every page. Wikipedia text is shown unchanged next to a link to its article with the
 licence named ("From Wikipedia, under CC BY-SA 4.0"), as the licence asks.
 
+## When a source stops
+
+manami-project archived the anime-offline-database on 4 July 2026, after its last weekly release
+(2026-27). Reading `releases/latest` from an archived repository doesn't fail. It keeps returning
+that last release, and every show that started afterwards is quietly missing. cedya77 carries the
+database on from that release, with the same files, the same format and a release every week, and
+other projects that map anime ids (Fribb's anime-lists, Kometa) already read it. Koma moved to it on
+3 December 2026 by changing one URL in
+[`src/catalogue/sources.rs`](../src/catalogue/sources.rs).
+
+Three habits make a switch like that safe:
+
+- **Key by a provider's id, never by row or title.** The importer joins on the MyAnimeList id. The
+  fork merged duplicate entries, so its rows don't line up with manami's, but the ids still do.
+- **Record which release you loaded.** The download is cached as
+  `storage/catalogue/cedya77-<release>.jsonl`, `koma:catalogue` reports the release it read, and
+  `koma:seed` prints the one it loads. Without a network, the newest cached release is used.
+- **Credit everyone the licence names.** The fork's licence still describes manami-project's
+  database, and the fork asks to be credited alongside it, so the footer names both.
+
 ## Artwork is linked, never copied
 
 Posters and character art belong to their studios and artists, and no open licence covers them.
-manami's database carries poster URLs on MyAnimeList's CDN, and Wikipedia shows character art
+The anime-offline-database carries poster URLs on MyAnimeList's CDN, and Wikipedia shows character art
 under fair use. Koma stores only those URLs, never the images. The browser loads them from their
 original host with `referrerPolicy="no-referrer"`. Every page credits where the art comes from, and
 one environment variable turns all of it off:
@@ -60,9 +80,9 @@ portrait when there is none.
 
 ## Picking 3,000 series
 
-manami's database has 41,537 entries, many of them music videos, specials and shows nobody has
-written about. The importer keeps TV series, films, ONAs and OVAs that have a Wikidata item,
-leaves out anything tagged hentai or erotica, and ranks the rest:
+The database has 38,518 entries (release 2026-47), many of them music videos, specials and shows
+nobody has written about. The importer keeps TV series, films, ONAs and OVAs that have a Wikidata
+item, leaves out anything tagged hentai or erotica, and ranks the rest:
 
 ```
 rank = Wikipedia language editions covering the show

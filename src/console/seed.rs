@@ -70,7 +70,10 @@ pub async fn seed(
     let started = Instant::now();
     let real = if invented { None } else { crate::catalogue::load() };
     console.info(match &real {
-        Some(found) => format!("Loading the real catalogue (manami release {}).", found.release),
+        Some(found) => format!(
+            "Loading the real catalogue (anime-offline-database release {}).",
+            found.release
+        ),
         None => "Generating the invented catalogue. Run `koma:catalogue` first for the real one.".to_owned(),
     });
     let seeded = catalogue::seed_series(profile.series(), seed, real.as_ref()).await?;
