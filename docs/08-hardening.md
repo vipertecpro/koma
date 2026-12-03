@@ -28,7 +28,9 @@ Changing or resetting a password, a suspension and a ban each delete every token
 could register, never verify, sign in from "the app" and post. Email verification is the only
 thing that makes an account cost anything, so the API now refuses a token to an account that
 hasn't verified its email and picked its interests, and the guard ignores tokens such an account
-already has (`User::is_set_up`).
+already has (`User::is_set_up`). Since the app can join and verify on its own
+([chapter 24](24-the-api.md)), such an account now gets a `setup` token instead of a refusal: it
+opens the verify and welcome endpoints and nothing else.
 
 ## Two-step codes that can't be guessed or replayed
 

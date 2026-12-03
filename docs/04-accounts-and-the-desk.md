@@ -56,8 +56,9 @@ RFC 6238) with the `totp-rs` crate, and draws the setup QR code as an inline SVG
 crate, so no secret ever leaves the server as an image request.
 
 - The secret is stored with `Encrypted<String>`: the database only ever sees ciphertext.
-- Setup is two-phase. The new secret waits in the session until the person proves their app
-  produces the right code; only then is it saved.
+- Setup is two-phase. The new secret waits on the server, encrypted, for fifteen minutes until the
+  person proves their app produces the right code; only then is it saved. It waits in the cache
+  rather than the session so the app's Settings run the same steps ([chapter 24](24-the-api.md)).
 - Eight recovery codes are shown once, stored encrypted, and each works exactly once.
 
 ## Profiles and follows
