@@ -186,6 +186,38 @@ async fn two_step_sign_in_from_the_app_shows_each_secret_once(app: Application) 
 }
 
 #[laravel::test]
+async fn a_two_step_setup_belongs_to_the_phone_that_started_it(app: Application) {
+    let fan = fan_with_password().await;
+    let first = tokens::issue(&fan, "first phone").await.unwrap();
+    let second = tokens::issue(&fan, "second phone").await.unwrap();
+
+    let started = app
+        .post("/api/v1/me/two-factor")
+        .token(&first)
+        .json(json!({ "password": PASSWORD }))
+        .await;
+    started.assert_status(201);
+    let secret = started.json()["secret"].as_str().unwrap().to_owned();
+    let code = support::code_now(&secret, &fan.email);
+
+    app.get("/api/v1/me/security")
+        .token(&second)
+        .await
+        .assert_json_path("setup_pending", false);
+    app.post("/api/v1/me/two-factor/confirmation")
+        .token(&second)
+        .json(json!({ "code": code }))
+        .await
+        .assert_status(409);
+
+    app.post("/api/v1/me/two-factor/confirmation")
+        .token(&first)
+        .json(json!({ "code": code }))
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
 async fn recovery_codes_and_turning_two_step_off_need_the_password(app: Application) {
     let mut fan = fan_with_password().await;
     support::enable_two_factor(&mut fan, &["aaaaa-bbbbb"]).await;
@@ -263,21 +295,39 @@ async fn a_fan_signs_out_only_their_own_phones(app: Application) {
     app.get("/api/v1/me").token(&this_phone).await.assert_ok();
 }
 
+async fn browser_sessions_of(user_id: i64) -> i64 {
+    db::query!("SELECT count(*) FROM sessions WHERE user_id = {user_id}")
+        .scalar::<i64>()
+        .await
+        .unwrap()
+        .unwrap_or(0)
+}
+
 #[laravel::test]
 async fn signing_out_every_browser_from_the_app_needs_the_password(app: Application) {
     let fan = fan_with_password().await;
     let token = tokens::issue(&fan, "phone").await.unwrap();
+    let fan_id = fan.id;
+    db::query!(
+        "INSERT INTO sessions (id, user_id, ip_address, user_agent, payload, last_activity) \
+         VALUES ('a-browser', {fan_id}, '127.0.0.1', 'Firefox', '', now())"
+    )
+    .insert()
+    .await
+    .unwrap();
 
     app.delete("/api/v1/me/browser-sessions")
         .token(&token)
         .json(json!({ "password": "wrong" }))
         .await
         .assert_invalid(&["password"]);
+    assert_eq!(browser_sessions_of(fan_id).await, 1);
     app.delete("/api/v1/me/browser-sessions")
         .token(&token)
         .json(json!({ "password": PASSWORD }))
         .await
         .assert_no_content();
+    assert_eq!(browser_sessions_of(fan_id).await, 0);
     // The phones stay signed in.
     app.get("/api/v1/me").token(&token).await.assert_ok();
 }
@@ -363,4 +413,21 @@ async fn another_fans_card_follows_the_website_rules(app: Application) {
         .acting_as(&reader)
         .await
         .assert_not_found();
+
+    // A suspended reader's token answers nothing, here as everywhere.
+    let suspended = User::factory().create().await.unwrap();
+    let suspended_id = suspended.id;
+    let token = tokens::issue(&suspended, "phone").await.unwrap();
+    db::query!("UPDATE users SET suspended_until = now() + interval '3 days' WHERE id = {suspended_id}")
+        .update()
+        .await
+        .unwrap();
+    app.get(format!("/api/v1/users/{}/card", fan.handle))
+        .token(&token)
+        .await
+        .assert_status(401);
+    app.get(format!("/api/v1/users/{}/watchlist", fan.handle))
+        .token(&token)
+        .await
+        .assert_status(401);
 }

@@ -3,7 +3,8 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::actions::{browser_sessions, tokens, two_factor};
+use crate::actions::two_factor::{self, Starter};
+use crate::actions::{browser_sessions, tokens};
 use crate::models::User;
 
 #[derive(Serialize)]
@@ -13,7 +14,7 @@ struct Setup {
 }
 
 pub async fn show(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Page> {
-    let setup = match two_factor::pending_secret(&user).await? {
+    let setup = match two_factor::pending_secret(&user, Starter::Session(&session.id())).await? {
         Some(secret) => {
             let url = two_factor::setup_url(&secret, &user.email)?;
             Some(Setup {

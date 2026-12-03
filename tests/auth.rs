@@ -1,25 +1,27 @@
 mod support;
 
-use app::mail::VerificationCode;
+use app::mail::{AddressInUse, VerificationCode};
 use app::models::User;
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
+fn joining_form(email: &str) -> [(&str, &str); 5] {
+    [
+        ("name", "Haru Tanaka"),
+        ("handle", "Haru.T"),
+        ("email", email),
+        ("password", "correct horse battery"),
+        ("password_confirmation", "correct horse battery"),
+    ]
+}
+
 #[laravel::test]
-async fn joining_creates_the_account_and_emails_a_code(app: Application) {
+async fn joining_emails_a_code_and_signs_in_only_once_it_comes_back(app: Application) {
     let mail = mail::fake();
 
-    app.post("/join")
-        .form([
-            ("name", "Haru Tanaka"),
-            ("handle", "Haru.T"),
-            ("email", "Haru@Example.test"),
-            ("password", "correct horse battery"),
-            ("password_confirmation", "correct horse battery"),
-        ])
-        .await
-        .assert_redirect_to("/verify");
+    let joined = app.post("/join").form(joining_form("Haru@Example.test")).await;
+    joined.assert_redirect_to("/join/verify");
 
     let user = User::first_where(User::email.eq("haru@example.test"))
         .await
@@ -30,6 +32,41 @@ async fn joining_creates_the_account_and_emails_a_code(app: Application) {
     mail.assert_sent_where::<VerificationCode>(|sent| {
         sent.has_to("haru@example.test") && sent.mailable().code.len() == 6
     });
+    let code = mail.sent::<VerificationCode>().last().unwrap().mailable().code.clone();
+
+    let page = app.get("/join/verify").with_cookies_from(&joined).await;
+    assert_eq!(
+        page.assert_inertia().prop("email").and_then(|email| email.as_str()),
+        Some("haru@example.test")
+    );
+    app.post("/join/verify")
+        .with_cookies_from(&joined)
+        .form([("code", "000000")])
+        .await
+        .assert_invalid(&["code"]);
+    app.post("/join/verify")
+        .with_cookies_from(&joined)
+        .form([("code", code.as_str())])
+        .await
+        .assert_redirect_to("/welcome");
+
+    let user = User::find(user.id).await.unwrap().unwrap();
+    assert!(user.email_verified_at.is_some());
+}
+
+#[laravel::test]
+async fn joining_with_a_taken_email_looks_the_same_and_tells_its_owner(app: Application) {
+    let mail = mail::fake();
+    create!(User::factory() { email: "haru@example.test" }).await.unwrap();
+
+    app.post("/join")
+        .form(joining_form("Haru@Example.test"))
+        .await
+        .assert_redirect_to("/join/verify");
+
+    mail.assert_sent_where::<AddressInUse>(|sent| sent.has_to("haru@example.test"));
+    mail.assert_not_sent::<VerificationCode>();
+    assert!(User::first_where(User::handle.eq("haru.t")).await.unwrap().is_none());
 }
 
 #[laravel::test]

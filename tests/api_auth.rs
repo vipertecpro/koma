@@ -155,15 +155,19 @@ async fn an_account_that_never_verified_its_email_gets_no_full_token(app: Applic
         .await
         .unwrap();
 
-    for email in ["new@example.test", "half@example.test"] {
-        let response = app
-            .post("/api/v1/tokens")
-            .json(json!({ "email": email, "password": "correct horse battery", "device_name": "Bot" }))
-            .await;
-        let token = response.json()["token"].as_str().unwrap().to_owned();
+    // Unverified: no token at all.
+    app.post("/api/v1/tokens")
+        .json(json!({ "email": "new@example.test", "password": "correct horse battery", "device_name": "Bot" }))
+        .await
+        .assert_status(403);
 
-        app.get("/api/v1/me").token(&token).await.assert_status(401);
-    }
+    // Verified but still in the welcome steps: a setup token, which `/me` refuses.
+    let response = app
+        .post("/api/v1/tokens")
+        .json(json!({ "email": "half@example.test", "password": "correct horse battery", "device_name": "Bot" }))
+        .await;
+    let token = response.json()["token"].as_str().unwrap().to_owned();
+    app.get("/api/v1/me").token(&token).await.assert_status(401);
 }
 
 #[laravel::test]

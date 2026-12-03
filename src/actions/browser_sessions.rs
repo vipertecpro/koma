@@ -1,8 +1,10 @@
 //! The browsers signed in to an account, as Settings lists them on the website and in the app.
 
+use laravel::auth::Auth;
 use laravel::db;
 use laravel::hash::Password;
 use laravel::model::update;
+use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
@@ -54,6 +56,24 @@ pub async fn sign_out_all(user: &mut User, password: &Password) -> laravel::Resu
     db::query!("DELETE FROM sessions WHERE user_id = {user_id}")
         .delete()
         .await?;
+
+    Ok(())
+}
+
+/// Signs every other browser out, from the website, keeping the one asking. Re-storing the
+/// password changes the fingerprint other sessions carry, and deleting their rows makes the
+/// change immediate.
+pub async fn sign_out_other_browsers(auth: &Auth<User>, session: &Session, password: &Password) -> laravel::Result<()> {
+    auth.update_password(password).await?;
+
+    if let Some(user_id) = auth.id().await? {
+        let current = session.id();
+        let user_id = user_id.to_string().parse::<i64>().unwrap_or_default();
+
+        db::query!("DELETE FROM sessions WHERE user_id = {user_id} AND id <> {current}")
+            .delete()
+            .await?;
+    }
 
     Ok(())
 }

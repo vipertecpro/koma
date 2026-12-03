@@ -3,7 +3,16 @@ import { Button, TextField } from '@koma/ui';
 
 import AuthLayout from '@/layouts/AuthLayout';
 
-export default function Verify({ email }: { email: string }) {
+type Props = {
+    email: string;
+    /** Where the code goes: `/verify` when signed in, `/join/verify` right after joining. */
+    action?: string;
+    resend?: string;
+    /** Just joined and not signed in yet: offer to start again instead of logging out. */
+    joining?: boolean;
+};
+
+export default function Verify({ email, action = '/verify', resend = '/verify/resend', joining = false }: Props) {
     return (
         <AuthLayout
             title="Check your email"
@@ -24,7 +33,7 @@ export default function Verify({ email }: { email: string }) {
             }
         >
             <Head title="Verify your email" />
-            <Form action="/verify" method="post" resetOnError className="grid gap-4">
+            <Form action={action} method="post" resetOnError className="grid gap-4">
                 {({ errors, processing }) => (
                     <>
                         <TextField
@@ -45,15 +54,21 @@ export default function Verify({ email }: { email: string }) {
                 )}
             </Form>
             <div className="mt-5 flex items-center justify-center gap-1 border-t border-line pt-5">
-                <Button variant="ghost" size="sm" onClick={() => router.post('/verify/resend')}>
+                <Button variant="ghost" size="sm" onClick={() => router.post(resend)}>
                     Send a new code
                 </Button>
                 <span aria-hidden="true" className="text-subtle">
                     ·
                 </span>
-                <Button variant="ghost" size="sm" onClick={() => router.post('/logout')}>
-                    Log out
-                </Button>
+                {joining ? (
+                    <Button variant="ghost" size="sm" onClick={() => router.get('/join')}>
+                        Use another address
+                    </Button>
+                ) : (
+                    <Button variant="ghost" size="sm" onClick={() => router.post('/logout')}>
+                        Log out
+                    </Button>
+                )}
             </div>
         </AuthLayout>
     );

@@ -28,6 +28,12 @@ pub fn routes(route: &mut Router) {
         // it's set up; everything else stays behind the full-token group below.
         route.post("/accounts", accounts::store).middleware(throttles::join());
         route
+            .post("/accounts/verification", accounts::verify)
+            .middleware(throttles::verify());
+        route
+            .post("/accounts/verification/resend", accounts::resend)
+            .middleware(throttles::verify_resend());
+        route
             .post("/password-reset-links", password_reset_links::store)
             .middleware(throttles::forgot());
         route
@@ -38,6 +44,8 @@ pub fn routes(route: &mut Router) {
             .middleware(throttles::api())
             .group(|route| {
                 route.get("/me/setup", setup::show);
+                // Any live token may sign its own phone out, a `setup` one included.
+                route.delete("/tokens/current", tokens::destroy);
                 route
                     .post("/me/verification", email_verification::store)
                     .middleware(throttles::verify());
@@ -58,7 +66,6 @@ pub fn routes(route: &mut Router) {
             .middleware(Authenticate::via::<ApiTokens>())
             .middleware(throttles::api())
             .group(|route| {
-                route.delete("/tokens/current", tokens::destroy);
                 route.get("/me", me::show);
                 route.get("/me/card", fan_cards::show);
                 route.get("/me/upcoming", upcoming::index);

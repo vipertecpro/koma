@@ -91,6 +91,17 @@ pub async fn revoke_all(user_id: i64) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Revokes every token of the account except `keep`, the phone asking (none when the website
+/// asks): an email change signs every other device out.
+pub async fn revoke_others(user_id: i64, keep: Option<i64>) -> laravel::Result<()> {
+    let keep = keep.unwrap_or(0);
+    db::query!("DELETE FROM api_tokens WHERE user_id = {user_id} AND id <> {keep}")
+        .delete()
+        .await?;
+
+    Ok(())
+}
+
 pub async fn revoke(token: &str) -> laravel::Result<()> {
     let hash = hash(token);
 

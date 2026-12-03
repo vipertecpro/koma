@@ -11,7 +11,8 @@ use crate::support::genres::GENRES;
 pub struct Setup {
     pub verified_email: bool,
     pub onboarded: bool,
-    /// `verify`, then `welcome`, then `done`. Only a `done` account gets a full token.
+    /// `welcome`, then `done`. Only a `done` account gets a full token. (`verify` is kept for
+    /// accounts from before a code came before the first token.)
     pub step: &'static str,
 }
 
@@ -29,11 +30,13 @@ impl From<&User> for Setup {
     }
 }
 
-/// `GET /me/setup`: what a setup token may ask. The address the code went to is the fan's own.
+/// `GET /me/setup`: what a setup token may ask. Both addresses are the fan's own: `email`, and
+/// `pending_email` while a change waits for its code.
 pub async fn show(Authenticated(user): Authenticated<User>) -> Json<serde_json::Value> {
     Json(json!({
         "setup": Setup::from(&user),
         "email": user.email,
+        "pending_email": user.pending_email,
         "genres": GENRES,
     }))
 }

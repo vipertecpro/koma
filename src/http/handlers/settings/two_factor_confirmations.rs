@@ -2,7 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
-use crate::actions::two_factor::{self, Confirmation};
+use crate::actions::two_factor::{self, Confirmation, Starter};
 use crate::models::User;
 
 #[laravel::input]
@@ -18,7 +18,7 @@ pub async fn store(
     session: Session,
     Valid(form): Valid<Code>,
 ) -> laravel::Result<Redirect> {
-    match two_factor::confirm_setup(&mut user, &form.code).await? {
+    match two_factor::confirm_setup(&mut user, Starter::Session(&session.id()), &form.code).await? {
         Confirmation::On(codes) => {
             session.flash("two_factor.recovery_codes", codes);
 

@@ -23,6 +23,14 @@ pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/join", registration::create);
         route.post("/join", registration::store).middleware(throttles::join());
+        // track F: API parity. The code page after joining, before anyone is signed in.
+        route.get("/join/verify", registration::verify_show);
+        route
+            .post("/join/verify", registration::verify_store)
+            .middleware(throttles::verify());
+        route
+            .post("/join/verify/resend", registration::verify_resend)
+            .middleware(throttles::verify_resend());
         route.get("/login", sessions::create);
         route.post("/login", sessions::store);
         route.get("/login/two-step", two_factor_challenge::create);
