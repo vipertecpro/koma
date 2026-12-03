@@ -1,4 +1,5 @@
 use laravel::auth::{Access, policy};
+use laravel::db;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
@@ -47,14 +48,25 @@ pub struct CommentPolicy;
 
 #[policy]
 impl CommentPolicy {
+    /// What staff removed stays until they've reviewed it: the comment itself, and a thread with a
+    /// removed reply in it.
     pub async fn delete(user: &User, comment: &Comment) -> laravel::Result<Access> {
-        if comment.user_id == user.id {
-            return Ok(Access::allow());
+        let allowed = comment.user_id == user.id
+            || matches!(Post::find(comment.post_id).await?, Some(post) if post.user_id == user.id);
+        if !allowed || comment.removed_at.is_some() {
+            return Ok(Access::deny_as_not_found());
         }
 
-        Ok(match Post::find(comment.post_id).await? {
-            Some(post) if post.user_id == user.id => Access::allow(),
-            _ => Access::deny_as_not_found(),
+        let id = comment.id;
+        let holds_removed = comment.parent_id.is_none()
+            && db::query!("SELECT EXISTS (SELECT 1 FROM comments WHERE parent_id = {id} AND removed_at IS NOT NULL)")
+                .scalar::<bool>()
+                .await?
+                .unwrap_or(false);
+
+        Ok(match holds_removed {
+            true => Access::deny("Staff removed a reply in this thread, so it stays until they've reviewed it."),
+            false => Access::allow(),
         })
     }
 }

@@ -1,7 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 import { Avatar, Button, EmptyState, Icon, formatCount, seriesTheme } from '@koma/ui';
-import { Fragment, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import VerifiedBadge from '@/components/VerifiedBadge';
 import type { Post, PostPicture } from '@/types';
@@ -49,6 +49,37 @@ export function PostText({ text, className = 'k-post__text' }: { text: string; c
     );
 }
 
+/**
+ * Text cut to a few lines in a feed or a thread, with the rest a tap away. The button appears
+ * only when something is actually hidden.
+ */
+export function ClampedText({ text, lines, className }: { text: string; lines: number; className?: string }) {
+    const box = useRef<HTMLDivElement>(null);
+    const [open, setOpen] = useState(false);
+    const [cut, setCut] = useState(false);
+
+    useLayoutEffect(() => {
+        const paragraph = box.current?.firstElementChild;
+        setCut(paragraph ? paragraph.scrollHeight > paragraph.clientHeight + 1 : false);
+    }, [text]);
+
+    return (
+        <div
+            ref={box}
+            className="k-clamp"
+            data-open={open || undefined}
+            style={{ '--k-clamp-lines': lines } as CSSProperties}
+        >
+            <PostText text={text} className={className} />
+            {cut && !open ? (
+                <button type="button" className="k-clamp__more" onClick={() => setOpen(true)}>
+                    Show more
+                </button>
+            ) : null}
+        </div>
+    );
+}
+
 function shorten(url: string): string {
     const bare = url.replace(/^https?:\/\/(www\.)?/, '');
     return bare.length > 42 ? `${bare.slice(0, 40)}…` : bare;
@@ -87,7 +118,7 @@ export function PostCard({ post, large = false }: { post: Post; large?: boolean 
                             </time>
                         </Link>
                     </span>
-                    {post.is_own ? <OwnMenu post={post} /> : null}
+                    {post.is_own && !post.removed ? <OwnMenu post={post} /> : null}
                 </header>
 
                 {post.removed ? (
@@ -96,6 +127,9 @@ export function PostCard({ post, large = false }: { post: Post; large?: boolean 
                         <span>
                             Only you can see this: Koma's moderators removed it
                             {post.removed.reason ? ` (“${post.removed.reason}”)` : ''}.
+                            {post.pictures_count > 0 && post.pictures.length === 0
+                                ? ' Its pictures are no longer shown anywhere.'
+                                : ''}
                         </span>
                     </p>
                 ) : null}
@@ -104,7 +138,13 @@ export function PostCard({ post, large = false }: { post: Post; large?: boolean 
                     <Tape post={post} />
                 ) : (
                     <>
-                        {post.body ? <PostText text={post.body} /> : null}
+                        {post.body ? (
+                            large ? (
+                                <PostText text={post.body} />
+                            ) : (
+                                <ClampedText text={post.body} lines={12} />
+                            )
+                        ) : null}
                         {post.pictures.length > 0 ? <Pictures pictures={post.pictures} /> : null}
                     </>
                 )}

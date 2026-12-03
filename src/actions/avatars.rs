@@ -2,7 +2,7 @@
 //! strips camera metadata such as GPS location, and rejects anything that isn't really an image.
 
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageFormat, ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
 /// The longest side an upload may have, in pixels, and the most memory decoding it may take.
 const MAX_SIDE: u32 = 8_192;
@@ -70,6 +70,9 @@ pub async fn store(user_id: i64, kind: Kind, upload: &UploadedFile) -> laravel::
 /// Decodes an upload with limits. A small file can declare a 30,000 by 30,000 picture, and
 /// decoding it unchecked would allocate gigabytes; this refuses anything bigger than a large
 /// phone photo instead.
+///
+/// Phone cameras save a portrait photo sideways, with a tag saying which way is up. Re-encoding
+/// drops the tag, so the pixels are turned here instead.
 pub fn decode(bytes: &[u8]) -> laravel::Result<DynamicImage> {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
@@ -77,9 +80,14 @@ pub fn decode(bytes: &[u8]) -> laravel::Result<DynamicImage> {
     limits.max_alloc = Some(MAX_DECODED_BYTES);
 
     let mut reader = ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
-    reader.limits(limits);
+    reader.limits(limits.clone());
+    let mut decoder = reader.into_decoder()?;
+    limits.reserve(decoder.total_bytes())?;
+    let orientation = decoder.orientation()?;
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
 
-    Ok(reader.decode()?)
+    Ok(image)
 }
 
 pub async fn delete(path: &str) -> laravel::Result<()> {

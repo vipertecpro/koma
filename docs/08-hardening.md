@@ -24,6 +24,12 @@ active fan, so a suspension works on the phone the moment it's made, before anyt
 Changing or resetting a password, a suspension and a ban each delete every token the fan has
 (`tokens::revoke_all` in [`src/actions/tokens.rs`](../src/actions/tokens.rs)).
 
+**A later fix.** The website puts every write behind a verified email; the API didn't. A script
+could register, never verify, sign in from "the app" and post. Email verification is the only
+thing that makes an account cost anything, so the API now refuses a token to an account that
+hasn't verified its email and picked its interests, and the guard ignores tokens such an account
+already has (`User::is_set_up`).
+
 ## Two-step codes that can't be guessed or replayed
 
 **The risk.** A six-digit code has a million values. The sign-in throttle counted per address, so
@@ -53,7 +59,8 @@ change an email address in a loop.
 
 **The fix.** Named buckets in one place, [`src/routes/throttles.rs`](../src/routes/throttles.rs), each
 sized to what a person does by hand: 30 follows a minute and 500 a day, 10 stamps a minute and 100 a
-day, 6 account changes a minute and 30 an hour, 120 API requests a minute overall. On the API the
+day, 6 account changes a minute and 30 an hour, 30 deletions a minute, 60 moderation actions a
+minute and 1,000 a day in The Desk, 120 API requests a minute overall. On the API the
 throttle sits after the token guard, so it counts per fan rather than per address, and fans behind
 one school network don't share a limit.
 

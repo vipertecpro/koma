@@ -37,6 +37,18 @@ pub fn comments() -> Throttle {
     Throttle::per_minute(12).and(Limit::per_day(500)).bucket("comments")
 }
 
+/// Deleting your own posts and comments, or comments under your post: tidying a thread is a few
+/// a minute, not a script clearing hundreds.
+pub fn deletions() -> Throttle {
+    Throttle::per_minute(30).bucket("deletions")
+}
+
+/// The Desk's removals, restores, suspensions and bans. A moderator clearing a spam wave stays
+/// inside it; a stolen staff session can't empty the site in a minute.
+pub fn moderation() -> Throttle {
+    Throttle::per_minute(60).and(Limit::per_day(1000)).bucket("moderation")
+}
+
 pub fn watchlist() -> Throttle {
     Throttle::per_minute(60).bucket("watchlist")
 }

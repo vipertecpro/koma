@@ -75,8 +75,8 @@ impl DeskPolicy {
         DeskPolicy::holds(user, Permission::ContentModerate).await
     }
 
-    /// Removing or restoring a post. Like moderating its author, only someone who outranks them
-    /// may, so a moderator can't take down an admin's post or their own.
+    /// Removing a post. Like moderating its author, only someone who outranks them may, so a
+    /// moderator can't take down an admin's post or their own.
     pub async fn remove_post(user: &User, post: &Post) -> laravel::Result<Access> {
         let held = DeskPolicy::holds(user, Permission::ContentModerate).await?;
 
@@ -92,7 +92,7 @@ impl DeskPolicy {
         )
     }
 
-    /// Removing or restoring a comment, on the same terms as a post.
+    /// Removing a comment, on the same terms as a post.
     pub async fn remove_comment(user: &User, comment: &Comment) -> laravel::Result<Access> {
         let held = DeskPolicy::holds(user, Permission::ContentModerate).await?;
 
@@ -106,6 +106,27 @@ impl DeskPolicy {
                 false => Access::deny("The author holds a role at or above yours."),
             },
         )
+    }
+
+    /// Restoring a post: on the terms of removing it, and only by its remover or someone at or
+    /// above their rank, so a moderator can't overturn what an admin decided.
+    pub async fn restore_post(user: &User, post: &Post) -> laravel::Result<Access> {
+        let access = DeskPolicy::remove_post(user, post).await?;
+
+        match access.allowed() {
+            true => at_or_above_remover(user, post.removed_by).await,
+            false => Ok(access),
+        }
+    }
+
+    /// Restoring a comment, on the same terms as a post.
+    pub async fn restore_comment(user: &User, comment: &Comment) -> laravel::Result<Access> {
+        let access = DeskPolicy::remove_comment(user, comment).await?;
+
+        match access.allowed() {
+            true => at_or_above_remover(user, comment.removed_by).await,
+            false => Ok(access),
+        }
     }
 
     /// Changing what a role may do. Owners may change any role but their own, which always keeps
@@ -164,4 +185,17 @@ impl DeskPolicy {
             false => Access::deny(format!("Your role doesn't include \"{}\".", needed.label())),
         })
     }
+}
+
+async fn at_or_above_remover(user: &User, removed_by: Option<i64>) -> laravel::Result<Access> {
+    let Some(remover) = removed_by.filter(|remover| *remover != user.id) else {
+        return Ok(Access::allow());
+    };
+
+    Ok(
+        match permission::rank(user.id).await? >= permission::rank(remover).await? {
+            true => Access::allow(),
+            false => Access::deny("Someone above your role removed this, so it's theirs to restore."),
+        },
+    )
 }

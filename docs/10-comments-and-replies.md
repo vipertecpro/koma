@@ -134,6 +134,8 @@ replying or deleting keeps it, so the page doesn't cover things again under your
 
 ## Counting without drifting
 
+The rule: **a post's count is the comments a reader can reach.** A removed comment doesn't count,
+and neither does a live reply under a removed first comment, because its thread isn't shown.
 Every write changes the counts in the same transaction as the row:
 
 | Action | `posts.comments_count` | thread's `replies_count` |
@@ -142,19 +144,44 @@ Every write changes the counts in the same transaction as the row:
 | Reply | +1 | +1 |
 | Delete a reply | −1 | −1 |
 | Delete a thread's first comment | − (1 + its live replies) | (the thread is gone) |
-| Staff remove / restore | −1 / +1 | −1 / +1 for a reply |
+| Staff remove / restore a reply | −1 / +1 (while its thread is live) | −1 / +1 |
+| Staff remove / restore a first comment | − / + (1 + its live replies) | |
 
-Deleting a thread removes its replies too, and only the ones that were still live were counted.
-One statement deletes them and reports how many to subtract:
+Two things could still make the counts drift, and both are about timing:
 
-```sql
-WITH gone AS (DELETE FROM comments WHERE id = $1 OR parent_id = $1 RETURNING removed_at)
-SELECT count(*) FILTER (WHERE removed_at IS NULL) FROM gone
-```
+- **Two deletes of the same reply at once**, a double tap, or the reply's author and the post's
+  owner together. Both loaded the reply as live, so both would subtract one. The fix is to take
+  the answer from the delete itself: the statement reports what it actually removed, and the
+  second delete removes nothing.
+
+  ```sql
+  WITH gone AS (DELETE FROM comments WHERE id = $1 OR parent_id = $1 RETURNING id, removed_at)
+  SELECT count(*) FILTER (WHERE removed_at IS NULL) AS live,
+         coalesce(bool_or(id = $1 AND removed_at IS NULL), false) AS was_live
+  FROM gone
+  ```
+
+- **A reply written while its thread is being deleted.** It isn't in the delete's snapshot, the
+  foreign key's cascade removes it anyway, and the post's count stays one too high for good. So
+  every change to a post's comments starts by locking the post's row
+  (`SELECT id FROM posts WHERE id = $1 FOR UPDATE`). Changes to one post now happen one at a
+  time, and a reply checks that its thread is still live under that lock. Comments on different
+  posts don't wait for each other.
 
 Each decrement is written `greatest(comments_count - n, 0)`, so even a bug elsewhere can't show
-"−1 comments". Removing and restoring are conditional (`WHERE removed_at IS NULL` and the
-reverse), so two moderators acting at once change the count once.
+"−1 comments". The counts for fans who were banned after commenting stay as they were: their
+comments disappear, but recounting every post they touched on each ban isn't worth it.
+
+The rule also exists as two SQL statements, `comments::RECOUNT`. The seeder sets every count with
+them, the tests check that the kept counts match them after each change, and `koma:recount` runs
+them to repair counts after someone edits the database by hand, reporting how many were wrong.
+
+### A new reply in a long thread
+
+A thread loads fifty replies at a time. After a reply, the page used to reload the thread from the
+start, so in a thread longer than fifty the fan's own reply wasn't on screen. The reply form now
+sends the id of the last reply the reader already has (`?after=`), the redirect passes it on, and
+the thread reloads from there, with the new reply at the end.
 
 ## Who can delete what
 
@@ -166,8 +193,13 @@ reverse), so two moderators acting at once change the count once.
 Letting the post's author delete comments under it is how most social apps handle unwanted replies
 on your own post. Anyone else gets a 404, as if the comment didn't exist
 (`CommentPolicy::delete` in [`src/models/comment.rs`](../src/models/comment.rs)). Removal follows
-the staff rank rule from [chapter 08](08-hardening.md) and writes `comment.removed` or
-`comment.restored` to the audit log.
+the staff rank rule from [chapter 08](08-hardening.md), restoring needs a rank at least the
+remover's, and each writes `comment.removed` or `comment.restored` to the audit log in the same
+transaction.
+
+What staff removed stays until they've reviewed it. A removed comment can't be deleted by anyone
+(it answers 404, since its author can no longer see it), and a thread with a removed reply can't
+be deleted either, because deleting the first comment would take the reply with it.
 
 A banned fan's comments disappear for everyone but staff, the same as their posts.
 
@@ -183,7 +215,10 @@ in place.
 
 Commenting and replying share one limit: 12 a minute and 500 a day per fan
 ([`src/routes/throttles.rs`](../src/routes/throttles.rs)). Fast enough for a lively thread, far too
-slow for a spam script.
+slow for a spam script. Deleting posts and comments has its own, 30 a minute, so a post's owner
+can tidy a thread but a script can't empty a busy one. The Desk's removals, restores, suspensions
+and bans share a `moderation` limit of 60 a minute and 1,000 a day: plenty for a moderator
+clearing a spam wave, not enough for a stolen staff session to take the site down.
 
 ## On the phone
 

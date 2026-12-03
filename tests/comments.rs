@@ -1,6 +1,6 @@
 mod support;
 
-use app::actions::watchlist;
+use app::actions::{comments, watchlist};
 use app::models::{Comment, Post, User};
 use laravel::db;
 use laravel::model::update;
@@ -129,13 +129,14 @@ async fn replies_join_one_thread_and_the_page_reads_it_further(app: Application)
             .await
             .assert_redirect_to(format!("/p/{}?thread={}", post.id, thread.id));
     }
-    // Replying to a reply joins the same thread rather than nesting deeper.
+    // Replying to a reply joins the same thread rather than nesting deeper. The form says which
+    // reply the fan had read up to, so the thread reloads from there and the new one is in it.
     let reply = latest_comment().await;
-    app.post(format!("/comments/{}/replies?show=1", reply.id))
+    app.post(format!("/comments/{}/replies?show=1&after={}", reply.id, reply.id))
         .acting_as(&fan)
         .form([("body", "@someone yes!")])
         .await
-        .assert_redirect_to(format!("/p/{}?thread={}&show=1", post.id, thread.id));
+        .assert_redirect_to(format!("/p/{}?thread={}&after={}&show=1", post.id, thread.id, reply.id));
     assert_eq!(latest_comment().await.parent_id, Some(thread.id));
     assert_eq!(Comment::find(thread.id).await.unwrap().unwrap().replies_count, 4);
     assert_eq!(counts(post.id).await, 5);
@@ -423,4 +424,177 @@ async fn the_app_reads_writes_and_deletes_comments(app: Application) {
         .assert_ok()
         .assert_json_path("deleted", true);
     assert_eq!(counts(post.id).await, 0);
+}
+
+/// A thread under a post: a fan's first comment and `replies` replies to it by someone else.
+async fn thread_with_replies(app: &Application, post: &Post, replies: usize) -> (Comment, Vec<Comment>) {
+    let fan = User::factory().create().await.unwrap();
+    let other = User::factory().create().await.unwrap();
+    app.post(format!("/p/{}/comments", post.id))
+        .acting_as(&fan)
+        .form([("body", "First!")])
+        .await
+        .assert_redirect();
+    let thread = latest_comment().await;
+    let mut written = Vec::new();
+    for n in 1..=replies {
+        app.post(format!("/comments/{}/replies", thread.id))
+            .acting_as(&other)
+            .form([("body", format!("Reply {n}"))])
+            .await
+            .assert_redirect();
+        written.push(latest_comment().await);
+    }
+
+    (thread, written)
+}
+
+async fn replies_count(id: i64) -> i32 {
+    Comment::find(id).await.unwrap().unwrap().replies_count
+}
+
+/// The counts the app keeps match what `koma:recount` works out from the rows.
+async fn assert_counts_need_no_repair() {
+    for statement in comments::RECOUNT {
+        let corrected = db::default_connection_for::<db::sqlx::Postgres>()
+            .unwrap()
+            .query(statement)
+            .update()
+            .await
+            .unwrap();
+        assert_eq!(corrected, 0, "the kept counts drifted: {statement}");
+    }
+}
+
+#[laravel::test]
+async fn the_count_is_what_readers_can_read_through_removals_and_restores(app: Application) {
+    let author = User::factory().create().await.unwrap();
+    let moderator = User::factory().create().await.unwrap();
+    support::grant(&moderator, "moderator").await;
+    let post = post_by(&app, &author, &[("body", "Opening song ranking")]).await;
+    let (thread, replies) = thread_with_replies(&app, &post, 2).await;
+    assert_eq!(counts(post.id).await, 3);
+
+    // A removed reply leaves its thread and the post's count.
+    app.post(format!("/desk/comments/{}/removal", replies[0].id))
+        .acting_as(&moderator)
+        .form([("reason", "Spam")])
+        .await
+        .assert_redirect();
+    assert_eq!((counts(post.id).await, replies_count(thread.id).await), (2, 1));
+    assert_counts_need_no_repair().await;
+
+    // A removed first comment hides its thread, so its live reply stops counting too.
+    app.post(format!("/desk/comments/{}/removal", thread.id))
+        .acting_as(&moderator)
+        .form([("reason", "Spam")])
+        .await
+        .assert_redirect();
+    assert_eq!(counts(post.id).await, 0);
+    assert_counts_need_no_repair().await;
+
+    // Restoring the thread brings back what's still live under it, and then the reply.
+    app.delete(format!("/desk/comments/{}/removal", thread.id))
+        .acting_as(&moderator)
+        .await
+        .assert_redirect();
+    assert_eq!(counts(post.id).await, 2);
+    app.delete(format!("/desk/comments/{}/removal", replies[0].id))
+        .acting_as(&moderator)
+        .await
+        .assert_redirect();
+    assert_eq!((counts(post.id).await, replies_count(thread.id).await), (3, 2));
+    assert_counts_need_no_repair().await;
+}
+
+#[laravel::test]
+async fn deleting_the_same_reply_twice_counts_it_once(app: Application) {
+    let author = User::factory().create().await.unwrap();
+    let post = post_by(&app, &author, &[("body", "Best ending?")]).await;
+    let (thread, replies) = thread_with_replies(&app, &post, 2).await;
+
+    // Both requests loaded the reply before either deleted it: a double tap, or the reply's author
+    // and the post's owner at once.
+    comments::delete(&replies[0]).await.unwrap();
+    comments::delete(&replies[0]).await.unwrap();
+    assert_eq!((counts(post.id).await, replies_count(thread.id).await), (2, 1));
+    assert_counts_need_no_repair().await;
+}
+
+#[laravel::test]
+async fn removed_comments_stay_until_staff_have_reviewed_them(app: Application) {
+    let owner = User::factory().create().await.unwrap();
+    let moderator = User::factory().create().await.unwrap();
+    support::grant(&moderator, "moderator").await;
+    let post = post_by(&app, &owner, &[("body", "Weekly thread")]).await;
+    let (thread, replies) = thread_with_replies(&app, &post, 1).await;
+    let reply_author = User::find(replies[0].user_id).await.unwrap().unwrap();
+    app.post(format!("/desk/comments/{}/removal", replies[0].id))
+        .acting_as(&moderator)
+        .form([("reason", "Harassment")])
+        .await
+        .assert_redirect();
+
+    // Its author can't erase the evidence, and neither can the post's owner by deleting the thread.
+    app.delete(format!("/comments/{}", replies[0].id))
+        .acting_as(&reply_author)
+        .await
+        .assert_not_found();
+    app.delete(format!("/comments/{}", thread.id))
+        .acting_as(&owner)
+        .await
+        .assert_forbidden();
+    let left = db::query!("SELECT count(*) FROM comments")
+        .scalar::<i64>()
+        .await
+        .unwrap();
+    assert_eq!(left, Some(2));
+}
+
+#[laravel::test]
+async fn only_someone_at_the_removers_rank_restores_a_comment(app: Application) {
+    let author = User::factory().create().await.unwrap();
+    let admin = User::factory().create().await.unwrap();
+    let moderator = User::factory().create().await.unwrap();
+    support::grant(&admin, "admin").await;
+    support::grant(&moderator, "moderator").await;
+    let post = post_by(&app, &author, &[("body", "Theories")]).await;
+    let (thread, _) = thread_with_replies(&app, &post, 0).await;
+    app.post(format!("/desk/comments/{}/removal", thread.id))
+        .acting_as(&admin)
+        .form([("reason", "Doxxing")])
+        .await
+        .assert_redirect();
+
+    app.delete(format!("/desk/comments/{}/removal", thread.id))
+        .acting_as(&moderator)
+        .await
+        .assert_forbidden();
+    app.delete(format!("/desk/comments/{}/removal", thread.id))
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+    assert!(Comment::find(thread.id).await.unwrap().unwrap().removed_at.is_none());
+}
+
+#[laravel::test]
+async fn recount_repairs_counts_edited_by_hand(app: Application) {
+    let author = User::factory().create().await.unwrap();
+    let post = post_by(&app, &author, &[("body", "Season finale")]).await;
+    let (thread, _) = thread_with_replies(&app, &post, 2).await;
+    let (post_id, thread_id) = (post.id, thread.id);
+    db::query!("UPDATE posts SET comments_count = 40 WHERE id = {post_id}")
+        .statement()
+        .await
+        .unwrap();
+    db::query!("UPDATE comments SET replies_count = 0 WHERE id = {thread_id}")
+        .statement()
+        .await
+        .unwrap();
+
+    app.command("koma:recount")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("1 reply counts and 1 comment counts corrected.");
+    assert_eq!((counts(post_id).await, replies_count(thread_id).await), (3, 2));
 }

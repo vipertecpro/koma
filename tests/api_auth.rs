@@ -145,3 +145,28 @@ async fn a_token_unused_for_ninety_days_expires_and_use_keeps_it_alive(app: Appl
         .unwrap();
     app.get("/api/v1/me").token(&token).await.assert_status(401);
 }
+
+#[laravel::test]
+async fn an_account_that_never_verified_its_email_gets_no_token(app: Application) {
+    create!(User::factory().unverified() { email: "new@example.test", password: "correct horse battery" })
+        .await
+        .unwrap();
+    create!(User::factory().not_onboarded() { email: "half@example.test", password: "correct horse battery" })
+        .await
+        .unwrap();
+
+    for email in ["new@example.test", "half@example.test"] {
+        app.post("/api/v1/tokens")
+            .json(json!({ "email": email, "password": "correct horse battery", "device_name": "Bot" }))
+            .await
+            .assert_invalid(&["email"]);
+    }
+}
+
+#[laravel::test]
+async fn a_token_issued_before_the_email_check_stops_working(app: Application) {
+    let fan = User::factory().unverified().create().await.unwrap();
+    let token = app::actions::tokens::issue(&fan, "old phone").await.unwrap();
+
+    app.get("/api/v1/me").token(&token).await.assert_status(401);
+}

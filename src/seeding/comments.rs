@@ -215,16 +215,9 @@ pub async fn seed(users: u64, per_post: f64, seed: u64) -> laravel::Result<Repor
     .update()
     .await?;
 
-    // The counts the app keeps as people comment, worked out once here for everything at once.
-    for statement in [
-        "UPDATE comments t SET replies_count = r.n FROM ( \
-             SELECT parent_id, count(*)::int AS n FROM comments \
-             WHERE parent_id IS NOT NULL AND removed_at IS NULL GROUP BY parent_id) r \
-         WHERE t.id = r.parent_id",
-        "UPDATE posts p SET comments_count = c.n FROM ( \
-             SELECT post_id, count(*)::int AS n FROM comments WHERE removed_at IS NULL GROUP BY post_id) c \
-         WHERE p.id = c.post_id",
-    ] {
+    // The counts the app keeps as people comment, worked out once here for everything at once,
+    // by the same statements `koma:recount` uses.
+    for statement in crate::actions::comments::RECOUNT {
         connection.query(statement).statement().await?;
     }
 

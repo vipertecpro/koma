@@ -39,6 +39,10 @@ pub async fn store(form: ValidRequest<SignIn>) -> laravel::Result<Json<serde_jso
     };
 
     refuse_if_blocked(&user)?;
+    // Verifying an email is what makes an account cost something, so the app can't skip it.
+    if !user.is_set_up() {
+        invalid!(email => "Finish setting up your account on the website first: verify your email and pick your interests.");
+    }
 
     if user.has_two_factor() {
         let (account_key, account_limit) = (two_factor::limit_key(user.id), two_factor::limit());

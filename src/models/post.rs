@@ -46,10 +46,13 @@ pub struct PostPolicy;
 
 #[policy]
 impl PostPolicy {
+    /// A post staff removed stays until they've reviewed it, so the evidence and the way back
+    /// both survive.
     pub async fn delete(user: &User, post: &Post) -> laravel::Result<Access> {
-        Ok(match post.user_id == user.id {
-            true => Access::allow(),
-            false => Access::deny_as_not_found(),
+        Ok(match (post.user_id == user.id, post.removed_at.is_some()) {
+            (false, _) => Access::deny_as_not_found(),
+            (true, true) => Access::deny("Staff removed this post, so it stays until they've reviewed it."),
+            (true, false) => Access::allow(),
         })
     }
 }

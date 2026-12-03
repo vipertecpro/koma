@@ -931,6 +931,33 @@ a:focus-visible > .k-poster img {
 .k-post[data-large] .k-post__text {
     font-size: 17px;
 }
+/* Long text in a feed or a thread stops after a few lines until the reader asks for the rest. */
+.k-clamp {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+.k-clamp:not([data-open]) > :first-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--k-clamp-lines, 12);
+    line-clamp: var(--k-clamp-lines, 12);
+    overflow: hidden;
+}
+.k-clamp__more {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--k-accent);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.k-clamp__more:hover {
+    text-decoration: underline;
+}
 .k-post__removed {
     display: flex;
     align-items: flex-start;

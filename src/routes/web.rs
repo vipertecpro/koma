@@ -64,14 +64,18 @@ pub fn routes(route: &mut Router) {
             .post("/posts", posts::store)
             .middleware(throttles::posts())
             .middleware(LimitUploads::megabytes(45));
-        route.delete("/p/{post}", posts::destroy);
+        route
+            .delete("/p/{post}", posts::destroy)
+            .middleware(throttles::deletions());
         route
             .post("/p/{post}/comments", post_comments::store)
             .middleware(throttles::comments());
         route
             .post("/comments/{comment}/replies", comment_replies::store)
             .middleware(throttles::comments());
-        route.delete("/comments/{comment}", comments::destroy);
+        route
+            .delete("/comments/{comment}", comments::destroy)
+            .middleware(throttles::deletions());
 
         route
             .put("/series/{series:slug}/watchlist", watchlist_entries::update)
@@ -134,10 +138,18 @@ pub fn routes(route: &mut Router) {
             route.get("/", desk::overview::index);
             route.get("/people", desk::people::index);
             route.get("/people/{user}", desk::people::show);
-            route.post("/people/{user}/suspension", desk::suspensions::store);
-            route.delete("/people/{user}/suspension", desk::suspensions::destroy);
-            route.post("/people/{user}/ban", desk::bans::store);
-            route.delete("/people/{user}/ban", desk::bans::destroy);
+            route
+                .post("/people/{user}/suspension", desk::suspensions::store)
+                .middleware(throttles::moderation());
+            route
+                .delete("/people/{user}/suspension", desk::suspensions::destroy)
+                .middleware(throttles::moderation());
+            route
+                .post("/people/{user}/ban", desk::bans::store)
+                .middleware(throttles::moderation());
+            route
+                .delete("/people/{user}/ban", desk::bans::destroy)
+                .middleware(throttles::moderation());
             route.post("/people/{user}/badge", desk::verified_badges::store);
             route.delete("/people/{user}/badge", desk::verified_badges::destroy);
             route.delete("/people/{user}/sessions", desk::person_sessions::destroy);
@@ -148,11 +160,20 @@ pub fn routes(route: &mut Router) {
             route.delete("/roles/{role}/members/{user}", desk::role_assignments::destroy);
             route.get("/audit", desk::audit::index);
             route.get("/posts", desk::posts::index);
-            route.post("/posts/{post}/removal", desk::post_removals::store);
-            route.delete("/posts/{post}/removal", desk::post_removals::destroy);
+            route.get("/posts/{post}/pictures/{position}", desk::post_pictures::show);
+            route
+                .post("/posts/{post}/removal", desk::post_removals::store)
+                .middleware(throttles::moderation());
+            route
+                .delete("/posts/{post}/removal", desk::post_removals::destroy)
+                .middleware(throttles::moderation());
             route.get("/comments", desk::comments::index);
-            route.post("/comments/{comment}/removal", desk::comment_removals::store);
-            route.delete("/comments/{comment}/removal", desk::comment_removals::destroy);
+            route
+                .post("/comments/{comment}/removal", desk::comment_removals::store)
+                .middleware(throttles::moderation());
+            route
+                .delete("/comments/{comment}/removal", desk::comment_removals::destroy)
+                .middleware(throttles::moderation());
             route.get("/catalogue", desk::catalogue::index);
             route.get("/catalogue/new", desk::catalogue::create);
             route.post("/catalogue", desk::catalogue::store);

@@ -81,6 +81,12 @@ impl User {
         }
     }
 
+    /// Verified their email and finished the welcome steps: what the website asks before any
+    /// write, and what the API asks before it gives out a token.
+    pub fn is_set_up(&self) -> bool {
+        self.email_verified_at.is_some() && self.onboarded_at.is_some()
+    }
+
     pub fn has_two_factor(&self) -> bool {
         self.two_factor_confirmed_at.is_some()
     }

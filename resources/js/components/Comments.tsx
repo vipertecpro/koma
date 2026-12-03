@@ -2,7 +2,7 @@ import { Form, Link, router, usePage } from '@inertiajs/react';
 import { Avatar, Button, Icon, seriesTheme } from '@koma/ui';
 import { useEffect, useRef, useState } from 'react';
 
-import { PostText, timeAgo } from '@/components/Post';
+import { ClampedText, timeAgo } from '@/components/Post';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import type { Comment, Discussion as Page, Post, Replies, SharedProps } from '@/types';
 
@@ -137,7 +137,7 @@ export function Discussion({ post, discussion, thread }: { post: Post; discussio
                                         ) : null}
                                         {replying?.thread === comment.id && auth.user ? (
                                             <Composer
-                                                action={`/comments/${replying.to.id}/replies${query}`}
+                                                action={`/comments/${replying.to.id}/replies${replyQuery(show, replies.at(-1)?.id)}`}
                                                 avatar={auth.user.avatar_url}
                                                 name={auth.user.name}
                                                 placeholder={`Reply to ${replying.to.author.name}`}
@@ -176,7 +176,19 @@ export function Discussion({ post, discussion, thread }: { post: Post; discussio
     );
 }
 
-/** Drops a thread's loaded replies, so it shows what the server sends next. */
+/**
+ * The reply form's query: the reader's spoiler choice, and the last reply they already have, so
+ * the thread reloads from there and the new reply follows it, however long the thread is.
+ */
+function replyQuery(show: boolean, after: number | undefined): string {
+    const params = new URLSearchParams();
+    if (show) params.set('show', '1');
+    if (after) params.set('after', String(after));
+    const query = params.toString();
+
+    return query ? `?${query}` : '';
+}
+
 /** Two lists of a thread's replies as one, oldest first, each reply once. */
 function joinReplies(shown: Comment[], more: Comment[]): Comment[] {
     const byId = new Map([...shown, ...more].map((reply) => [reply.id, reply]));
@@ -236,7 +248,7 @@ function CommentItem({
                         </Link>
                     </p>
                 ) : comment.body ? (
-                    <PostText text={comment.body} className="k-comment__text" />
+                    <ClampedText text={comment.body} lines={8} className="k-comment__text" />
                 ) : null}
 
                 <div className="k-comment__actions">

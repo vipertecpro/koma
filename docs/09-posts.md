@@ -163,6 +163,10 @@ Uploads are the riskiest thing a social network accepts. Each picture goes throu
 - **Decoded with limits.** A 50 KB file can claim to be 30,000 × 30,000 pixels and ask for 3.6 GB
   of memory when decoded. `avatars::decode` sets the `image` crate's limits (8,192 pixels a side,
   256 MB in all) before reading a byte of pixel data, so such a file is refused, not obeyed.
+- **Turned upright.** A phone saves a portrait photo sideways, with an EXIF tag saying which way
+  is up. Re-encoding drops the tag, so `decode` reads it first and turns the pixels
+  (`ImageDecoder::orientation`, then `DynamicImage::apply_orientation`). Without this every
+  portrait photo would be stored lying on its side.
 - **Re-encoded.** The picture is redrawn as a fresh JPEG, shrunk to fit 2,048 pixels. What
   arrived is thrown away, and with it the camera's EXIF data, including the GPS position of
   wherever the photo was taken, and anything else hiding in the file.
@@ -175,18 +179,38 @@ Uploads are the riskiest thing a social network accepts. Each picture goes throu
   id, and two uploads can't collide.
 
 Publishing stores the files first, then writes the post and its pictures in one transaction. If
-the transaction fails, the files are deleted again. The other order would leave rows pointing at
-files that were never written.
+a file can't be stored or the transaction fails, every file already written is deleted again, and
+the original error is the one returned. The other order would leave rows pointing at files that
+were never written.
+
+A file can still be left behind: the server stops between storing a file and writing its row, or
+a delete removes the rows but can't remove a file. `koma:prune-pictures` runs weekly and deletes
+files under `posts/` that no `post_images` row points at. It leaves files younger than an hour
+alone, because a post being saved right now has its files before its rows.
 
 Alt text travels with each picture (up to 300 characters) and is read out by screen readers; the
 composer asks for it under every thumbnail.
 
 ## Text
 
-`posts::clean` normalises line endings and drops control characters and the Unicode **bidi
-override** characters (U+202A–202E, U+2066–2069). Those reverse the direction text is drawn in,
-so a post could show `moc.elpmaxe` as `example.com` or make a link look like it goes somewhere
-else. Links in posts are made clickable on the page with `rel="nofollow ugc noopener
+`posts::clean` tidies what a fan wrote before it's checked:
+
+- It drops control characters and the Unicode **bidi override** characters (U+202A–202E,
+  U+2066–2069). Those reverse the direction text is drawn in, so a post could show `moc.elpmaxe`
+  as `example.com` or make a link look like it goes somewhere else.
+- It drops characters that take no space (zero-width space, word joiner, byte-order mark, soft
+  hyphen, Hangul fillers). Without that, a post of nothing but U+200B passes "write something"
+  and shows as an empty box. The zero-width **joiner** and **non-joiner** stay, because emoji
+  like 👩‍👩‍👧 and scripts like Devanagari and Persian need them, but they don't count as something
+  written.
+- It keeps paragraphs but allows one blank line between them, so a single "x" after 2,000 line
+  breaks can't fill every feed it appears in. Long posts are also cut to twelve lines in feeds,
+  with a "Show more" button, and comments to eight.
+
+The 2,000-character limit is checked after cleaning, on what the fan typed. The form's own limit
+is 4,000, because a browser sends each line break in a form with a picture as two characters, and
+a 1,990-character post with twenty paragraphs would otherwise be refused while the composer's
+counter says it fits. Links in posts are made clickable on the page with `rel="nofollow ugc noopener
 noreferrer"`: search engines are told not to trust them, and the site they lead to learns nothing
 about where the reader came from.
 
@@ -213,9 +237,31 @@ These are different acts, so they're different code:
 | **Remove** | Staff with `content.moderate` | The post is hidden but kept, with who removed it, when and why. Its author still sees it, with the reason. It can be restored |
 
 Removing follows the staff rank rule from [chapter 08](08-hardening.md): a moderator can't remove
-an admin's post. Both removing and restoring write to the audit log (`post.removed`,
-`post.restored`). The update is conditional (`WHERE removed_at IS NULL`), so two moderators
-clicking at once log one removal, not two.
+an admin's post. Restoring also needs a rank at least the remover's, so a moderator can't undo
+what an admin took down. The change and its audit entry (`post.removed`, `post.restored`) are
+written in one transaction, so there is never a removal without a record of who made it. The
+update is conditional (`WHERE removed_at IS NULL`), so two moderators clicking at once log one
+removal, not two.
+
+A removed post stays until staff have reviewed it: its author sees it with the reason but can't
+delete it, so the evidence for an appeal or a suspension isn't lost.
+
+### Taking the pictures down too
+
+Hiding the post isn't enough. Its pictures were public files at `/storage/posts/…`, and everyone
+who saw the post, every site that embedded one and every link preview that cached one still has
+the address. That matters most for exactly the posts staff remove: someone's home address, abuse,
+a legal notice.
+
+So removing a post moves its pictures from the public disk to the private one
+([`src/actions/post_pictures.rs`](../src/actions/post_pictures.rs)), and the old address answers
+404. Restoring moves them back. Banning a fan does the same for all their posts, and lifting the
+ban undoes it. Staff still see the pictures through The Desk at
+`/desk/posts/{post}/pictures/{position}`, which checks `DeskPolicy::view_posts` and reads the file
+from whichever disk it's on.
+
+Each move is safe to repeat (a picture already where it belongs is left alone), and it runs after
+the removal commits. If the server stops in between, sending the removal again finishes the job.
 
 ## The composer
 

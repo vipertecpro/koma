@@ -23,7 +23,8 @@ const THREAD_PAGE: i64 = 50;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct CommentForm {
-    #[validate(required, max_length(1000))]
+    /// As with posts, `write` checks the 1,000 after cleaning.
+    #[validate(required, max_length(2000))]
     pub body: String,
     #[serde(default)]
     pub spoiler: bool,
@@ -107,6 +108,15 @@ pub async fn write(author: &User, post_id: i64, thread: Option<&Comment>, form: 
     let parent_id = thread.map(|thread| thread.id);
 
     db::transaction(async |_| {
+        lock_post(post_id).await?;
+        // The thread may have been deleted or removed since the fan opened it. Checked under the
+        // lock, so a reply can't slip into a thread while it's being deleted and go uncounted.
+        if let Some(thread) = parent_id
+            && !is_live(thread).await?
+        {
+            return Err(laravel::abort(404));
+        }
+
         let id = db::query!(
             "INSERT INTO comments (post_id, user_id, parent_id, body, spoiler, created_at, updated_at) \
              VALUES ({post_id}, {user_id}, {parent_id}, {body}, {spoiler}, now(), now()) RETURNING id"
@@ -115,38 +125,58 @@ pub async fn write(author: &User, post_id: i64, thread: Option<&Comment>, form: 
         .await?
         .ok_or_else(|| laravel::abort(500))?;
 
-        count(post_id, parent_id, 1).await?;
+        add(post_id, 1).await?;
+        if let Some(thread) = parent_id {
+            add_replies(thread, 1).await?;
+        }
 
         Ok(id)
     })
     .await
 }
 
-/// Deletes a comment and, for a thread's first comment, its replies, then takes them off the counts.
+/// Deletes a comment and, for a thread's first comment, its replies, then takes off the counts
+/// what the delete actually took, not what the comment looked like when the request began.
 pub async fn delete(comment: &Comment) -> laravel::Result<()> {
-    let (id, post_id, parent_id, live) = (
-        comment.id,
-        comment.post_id,
-        comment.parent_id,
-        comment.removed_at.is_none(),
-    );
+    let (id, post_id, parent_id) = (comment.id, comment.post_id, comment.parent_id);
+
+    #[derive(db::FromRow)]
+    struct Gone {
+        live: i64,
+        was_live: bool,
+    }
 
     db::transaction(async |_| {
+        lock_post(post_id).await?;
+        let thread_live = match parent_id {
+            Some(thread) => is_live(thread).await?,
+            None => true,
+        };
         let gone = db::query!(
-            "WITH gone AS (DELETE FROM comments WHERE id = {id} OR parent_id = {id} RETURNING removed_at) \
-             SELECT count(*) FILTER (WHERE removed_at IS NULL) FROM gone"
+            "WITH gone AS (DELETE FROM comments WHERE id = {id} OR parent_id = {id} RETURNING id, removed_at) \
+             SELECT count(*) FILTER (WHERE removed_at IS NULL) AS live, \
+                    coalesce(bool_or(id = {id} AND removed_at IS NULL), false) AS was_live \
+             FROM gone"
         )
-        .scalar::<i64>()
+        .select_as::<Gone>()
         .await?
-        .unwrap_or(0);
+        .into_iter()
+        .next()
+        .unwrap_or(Gone {
+            live: 0,
+            was_live: false,
+        });
 
-        db::query!("UPDATE posts SET comments_count = greatest(comments_count - {gone}, 0) WHERE id = {post_id}")
-            .update()
-            .await?;
-        if let (Some(thread), true) = (parent_id, live) {
-            db::query!("UPDATE comments SET replies_count = greatest(replies_count - 1, 0) WHERE id = {thread}")
-                .update()
-                .await?;
+        // A first comment takes its live replies with it, but only if it was readable itself: a
+        // removed thread's replies were already off the post's count.
+        let readable = match (gone.was_live, parent_id) {
+            (false, _) => 0,
+            (true, None) => gone.live,
+            (true, Some(_)) => i64::from(thread_live),
+        };
+        add(post_id, -readable).await?;
+        if let (Some(thread), true) = (parent_id, gone.was_live) {
+            add_replies(thread, -1).await?;
         }
 
         Ok(())
@@ -160,17 +190,19 @@ pub async fn remove(staff: &User, comment: &Comment, reason: &str) -> laravel::R
     let (post_id, parent_id) = (comment.post_id, comment.parent_id);
 
     db::transaction(async |_| {
-        let changed = db::query!(
+        lock_post(post_id).await?;
+        let replies = db::query!(
             "UPDATE comments SET removed_at = now(), removed_by = {staff_id}, removal_reason = {reason}, \
-             updated_at = now() WHERE id = {id} AND removed_at IS NULL"
+             updated_at = now() WHERE id = {id} AND removed_at IS NULL RETURNING replies_count"
         )
-        .update()
+        .scalar::<i32>()
         .await?;
-        if changed == 1 {
-            count(post_id, parent_id, -1).await?;
-        }
+        let Some(replies) = replies else {
+            return Ok(false);
+        };
+        recount_after(post_id, parent_id, replies, -1).await?;
 
-        Ok(changed == 1)
+        Ok(true)
     })
     .await
 }
@@ -180,30 +212,90 @@ pub async fn restore(comment: &Comment) -> laravel::Result<bool> {
     let (post_id, parent_id) = (comment.post_id, comment.parent_id);
 
     db::transaction(async |_| {
-        let changed = db::query!(
+        lock_post(post_id).await?;
+        let replies = db::query!(
             "UPDATE comments SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, updated_at = now() \
-             WHERE id = {id} AND removed_at IS NOT NULL"
+             WHERE id = {id} AND removed_at IS NOT NULL RETURNING replies_count"
         )
-        .update()
+        .scalar::<i32>()
         .await?;
-        if changed == 1 {
-            count(post_id, parent_id, 1).await?;
-        }
+        let Some(replies) = replies else {
+            return Ok(false);
+        };
+        recount_after(post_id, parent_id, replies, 1).await?;
 
-        Ok(changed == 1)
+        Ok(true)
     })
     .await
 }
 
-async fn count(post_id: i64, thread: Option<i64>, by: i32) -> laravel::Result<()> {
-    db::query!("UPDATE posts SET comments_count = greatest(comments_count + {by}, 0) WHERE id = {post_id}")
-        .update()
+/// What the counts mean, in SQL: a thread's live replies, and the comments on a post a reader can
+/// reach. A reply under a removed first comment can't be read, so it isn't counted. The seeder
+/// sets the counts with these, and `koma:recount` repairs them; both report the rows changed.
+pub const RECOUNT: [&str; 2] = [
+    "UPDATE comments t SET replies_count = c.n FROM ( \
+         SELECT t.id, count(r.id)::int AS n FROM comments t \
+         LEFT JOIN comments r ON r.parent_id = t.id AND r.removed_at IS NULL \
+         WHERE t.parent_id IS NULL GROUP BY t.id) c \
+     WHERE t.id = c.id AND t.replies_count <> c.n",
+    "UPDATE posts p SET comments_count = c.n FROM ( \
+         SELECT p.id, (count(c.id) FILTER (WHERE c.parent_id IS NULL OR t.removed_at IS NULL))::int AS n \
+         FROM posts p \
+         LEFT JOIN comments c ON c.post_id = p.id AND c.removed_at IS NULL \
+         LEFT JOIN comments t ON t.id = c.parent_id \
+         GROUP BY p.id) c \
+     WHERE p.id = c.id AND p.comments_count <> c.n",
+];
+
+/// The counts after a comment is removed (`by` = -1) or restored (+1). A first comment takes its
+/// live replies on and off the post's count with it; a reply counts on the post only while its
+/// thread is live.
+async fn recount_after(post_id: i64, parent_id: Option<i64>, replies: i32, by: i64) -> laravel::Result<()> {
+    match parent_id {
+        None => add(post_id, by * (1 + i64::from(replies))).await,
+        Some(thread) => {
+            add_replies(thread, by).await?;
+            match is_live(thread).await? {
+                true => add(post_id, by).await,
+                false => Ok(()),
+            }
+        }
+    }
+}
+
+/// Every change to a post's comments starts here: the post's row stays locked until the change
+/// commits, so changes to one post's counts happen one at a time.
+async fn lock_post(post_id: i64) -> laravel::Result<()> {
+    db::query!("SELECT id FROM posts WHERE id = {post_id} FOR UPDATE")
+        .scalar::<i64>()
         .await?;
-    if let Some(thread) = thread {
-        db::query!("UPDATE comments SET replies_count = greatest(replies_count + {by}, 0) WHERE id = {thread}")
+
+    Ok(())
+}
+
+async fn is_live(comment_id: i64) -> laravel::Result<bool> {
+    Ok(
+        db::query!("SELECT removed_at IS NULL FROM comments WHERE id = {comment_id}")
+            .scalar::<bool>()
+            .await?
+            .unwrap_or(false),
+    )
+}
+
+async fn add(post_id: i64, by: i64) -> laravel::Result<()> {
+    if by != 0 {
+        db::query!("UPDATE posts SET comments_count = greatest(comments_count + {by}, 0) WHERE id = {post_id}")
             .update()
             .await?;
     }
+
+    Ok(())
+}
+
+async fn add_replies(thread: i64, by: i64) -> laravel::Result<()> {
+    db::query!("UPDATE comments SET replies_count = greatest(replies_count + {by}, 0) WHERE id = {thread}")
+        .update()
+        .await?;
 
     Ok(())
 }

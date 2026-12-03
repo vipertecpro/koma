@@ -42,7 +42,9 @@ pub fn routes(route: &mut Router) {
                     .middleware(throttles::posts())
                     .middleware(LimitUploads::megabytes(45));
                 route.get("/posts/{post}", posts::show);
-                route.delete("/posts/{post}", posts::destroy);
+                route
+                    .delete("/posts/{post}", posts::destroy)
+                    .middleware(throttles::deletions());
                 route.get("/posts/{post}/comments", post_comments::index);
                 route
                     .post("/posts/{post}/comments", post_comments::store)
@@ -51,7 +53,9 @@ pub fn routes(route: &mut Router) {
                 route
                     .post("/comments/{comment}/replies", comment_replies::store)
                     .middleware(throttles::comments());
-                route.delete("/comments/{comment}", comments::destroy);
+                route
+                    .delete("/comments/{comment}", comments::destroy)
+                    .middleware(throttles::deletions());
                 route.get("/series/{series:slug}/episodes/{number}/posts", episode_posts::index);
                 route.get("/discover", discover::show);
                 route.get("/series", series::index);

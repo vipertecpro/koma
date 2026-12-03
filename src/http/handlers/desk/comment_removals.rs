@@ -1,4 +1,5 @@
 use laravel::auth::Authenticated;
+use laravel::db;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde_json::json;
@@ -22,16 +23,22 @@ pub async fn store(
     staff.authorize(DeskPolicy::remove_comment, &comment).await?;
 
     let reason = request.reason.trim();
-    if comments::remove(&staff, &comment, reason).await? {
-        audit::record(
-            &staff,
-            "comment.removed",
-            ("comment", comment.id),
-            json!({ "author_id": comment.user_id, "post_id": comment.post_id, "reason": reason }),
-            Some(request.request()),
-        )
-        .await?;
-    }
+    // The removal and its audit entry stand or fall together.
+    db::transaction(async |_| {
+        if comments::remove(&staff, &comment, reason).await? {
+            audit::record(
+                &staff,
+                "comment.removed",
+                ("comment", comment.id),
+                json!({ "author_id": comment.user_id, "post_id": comment.post_id, "reason": reason }),
+                Some(request.request()),
+            )
+            .await?;
+        }
+
+        Ok(())
+    })
+    .await?;
 
     Ok(Redirect::back().with("status", "Comment removed."))
 }
@@ -41,18 +48,23 @@ pub async fn destroy(
     comment: Comment,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    staff.authorize(DeskPolicy::remove_comment, &comment).await?;
+    staff.authorize(DeskPolicy::restore_comment, &comment).await?;
 
-    if comments::restore(&comment).await? {
-        audit::record(
-            &staff,
-            "comment.restored",
-            ("comment", comment.id),
-            json!({ "author_id": comment.user_id, "post_id": comment.post_id }),
-            Some(&request),
-        )
-        .await?;
-    }
+    db::transaction(async |_| {
+        if comments::restore(&comment).await? {
+            audit::record(
+                &staff,
+                "comment.restored",
+                ("comment", comment.id),
+                json!({ "author_id": comment.user_id, "post_id": comment.post_id }),
+                Some(&request),
+            )
+            .await?;
+        }
+
+        Ok(())
+    })
+    .await?;
 
     Ok(Redirect::back().with("status", "Comment restored."))
 }

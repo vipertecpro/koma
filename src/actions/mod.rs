@@ -9,6 +9,7 @@ pub mod fan_cards;
 pub mod follows;
 pub mod oshi;
 pub mod pilgrimage;
+pub mod post_pictures;
 pub mod posts;
 pub mod profiles;
 pub mod sign_in;

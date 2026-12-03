@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
-use crate::actions::audit;
+use crate::actions::{audit, post_pictures};
 use crate::models::{DeskPolicy, User};
 
 #[laravel::input]
@@ -16,7 +16,8 @@ pub struct Ban {
     reason: String,
 }
 
-/// A ban also signs the person out everywhere, so it takes effect on their next request.
+/// A ban also signs the person out everywhere, so it takes effect on their next request, and
+/// takes their posts' pictures off the public disk along with the posts.
 pub async fn store(
     Authenticated(staff): Authenticated<User>,
     mut user: User,
@@ -48,6 +49,7 @@ pub async fn store(
         Some(request.request()),
     )
     .await?;
+    post_pictures::withhold(&post_pictures::of_author(user.id).await?).await?;
 
     Ok(Redirect::back().with("status", format!("@{} is banned.", user.handle)))
 }
@@ -64,6 +66,7 @@ pub async fn destroy(
     })
     .await?;
     audit::record(&staff, "person.unbanned", ("user", user.id), json!({}), Some(&request)).await?;
+    post_pictures::release(&post_pictures::of_author(user.id).await?).await?;
 
     Ok(Redirect::back().with("status", format!("@{} is no longer banned.", user.handle)))
 }

@@ -4,12 +4,14 @@ use laravel::prelude::*;
 use crate::actions::comments;
 use crate::models::{Comment, CommentPolicy, User};
 
-/// Whether the reader had uncovered the post's spoilers, so coming back after commenting
-/// doesn't cover them again.
+/// Where the reader was: whether they had uncovered the post's spoilers, so coming back after
+/// commenting doesn't cover them again, and after a reply, the last reply of the thread they
+/// already had, so the thread reloads from there rather than from its start.
 #[laravel::query]
 pub struct Reveal {
     #[default]
     show: bool,
+    after: Option<i64>,
 }
 
 pub async fn destroy(
@@ -27,6 +29,7 @@ pub async fn destroy(
 pub fn back_to(post_id: i64, thread: Option<i64>, reveal: Reveal) -> String {
     let query = [
         thread.map(|thread| format!("thread={thread}")),
+        thread.and(reveal.after).map(|after| format!("after={after}")),
         reveal.show.then(|| "show=1".to_owned()),
     ]
     .into_iter()

@@ -1,5 +1,6 @@
 mod support;
 
+use app::actions::posts::clean;
 use app::actions::watchlist;
 use app::models::{Post, User};
 use laravel::db;
@@ -390,4 +391,228 @@ async fn profiles_page_through_posts_twenty_at_a_time(app: Application) {
         .assert_inertia()
         .equals("posts.0.id", oldest.id)
         .equals("older", json!(null));
+}
+
+async fn post_with_a_picture(app: &Application, author: &User) -> (Post, String) {
+    app.post("/posts")
+        .acting_as(author)
+        .attach("photos[]", Attachment::from_path("tests/fixtures/avatar.png"))
+        .form([("body", "Look at this")])
+        .await
+        .assert_redirect();
+    let post = latest_post().await;
+    let post_id = post.id;
+    let path = db::query!("SELECT path FROM post_images WHERE post_id = {post_id}")
+        .scalar::<String>()
+        .await
+        .unwrap()
+        .unwrap();
+
+    (post, path)
+}
+
+#[laravel::test]
+async fn a_removed_posts_pictures_leave_the_public_disk_until_it_is_restored(app: Application) {
+    let public = storage::fake("public").unwrap();
+    let private = storage::fake("local").unwrap();
+    let author = User::factory().create().await.unwrap();
+    let moderator = User::factory().create().await.unwrap();
+    let fan = User::factory().create().await.unwrap();
+    support::grant(&moderator, "moderator").await;
+    let (post, path) = post_with_a_picture(&app, &author).await;
+
+    app.post(format!("/desk/posts/{}/removal", post.id))
+        .acting_as(&moderator)
+        .form([("reason", "Someone's home address")])
+        .await
+        .assert_redirect();
+    public.assert_missing(&path).await;
+    private.assert_exists(&path).await;
+
+    // The author sees that there were pictures, not the pictures.
+    app.get(format!("/p/{}", post.id))
+        .acting_as(&author)
+        .await
+        .assert_inertia()
+        .equals("post.pictures", json!([]))
+        .equals("post.pictures_count", 1);
+    // Staff still see them, through The Desk only.
+    app.get(format!("/desk/posts/{}/pictures/0", post.id))
+        .acting_as(&moderator)
+        .await
+        .assert_ok();
+    app.get(format!("/desk/posts/{}/pictures/0", post.id))
+        .acting_as(&fan)
+        .await
+        .assert_not_found();
+
+    app.delete(format!("/desk/posts/{}/removal", post.id))
+        .acting_as(&moderator)
+        .await
+        .assert_redirect();
+    public.assert_exists(&path).await;
+    private.assert_missing(&path).await;
+}
+
+#[laravel::test]
+async fn an_author_cannot_delete_a_post_staff_removed(app: Application) {
+    storage::fake("public").unwrap();
+    storage::fake("local").unwrap();
+    let author = User::factory().create().await.unwrap();
+    let moderator = User::factory().create().await.unwrap();
+    support::grant(&moderator, "moderator").await;
+    let (post, _) = post_with_a_picture(&app, &author).await;
+    app.post(format!("/desk/posts/{}/removal", post.id))
+        .acting_as(&moderator)
+        .form([("reason", "Spam")])
+        .await
+        .assert_redirect();
+
+    app.delete(format!("/p/{}", post.id))
+        .acting_as(&author)
+        .await
+        .assert_forbidden();
+    assert!(Post::find(post.id).await.unwrap().is_some());
+}
+
+#[laravel::test]
+async fn only_someone_at_the_removers_rank_restores_a_post(app: Application) {
+    let author = User::factory().create().await.unwrap();
+    let admin = User::factory().create().await.unwrap();
+    let moderator = User::factory().create().await.unwrap();
+    support::grant(&admin, "admin").await;
+    support::grant(&moderator, "moderator").await;
+    app.post("/posts")
+        .acting_as(&author)
+        .form([("body", "Harassment")])
+        .await
+        .assert_redirect();
+    let post = latest_post().await;
+    app.post(format!("/desk/posts/{}/removal", post.id))
+        .acting_as(&admin)
+        .form([("reason", "Harassment")])
+        .await
+        .assert_redirect();
+
+    app.delete(format!("/desk/posts/{}/removal", post.id))
+        .acting_as(&moderator)
+        .await
+        .assert_forbidden();
+    app.delete(format!("/desk/posts/{}/removal", post.id))
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+    assert!(Post::find(post.id).await.unwrap().unwrap().removed_at.is_none());
+}
+
+#[laravel::test]
+async fn a_ban_takes_the_fans_pictures_down_and_lifting_it_puts_them_back(app: Application) {
+    let public = storage::fake("public").unwrap();
+    let private = storage::fake("local").unwrap();
+    let author = User::factory().create().await.unwrap();
+    let moderator = User::factory().create().await.unwrap();
+    support::grant(&moderator, "moderator").await;
+    let (_, path) = post_with_a_picture(&app, &author).await;
+
+    app.post(format!("/desk/people/{}/ban", author.id))
+        .acting_as(&moderator)
+        .form([("reason", "Spam account")])
+        .await
+        .assert_redirect();
+    public.assert_missing(&path).await;
+    private.assert_exists(&path).await;
+
+    app.delete(format!("/desk/people/{}/ban", author.id))
+        .acting_as(&moderator)
+        .await
+        .assert_redirect();
+    public.assert_exists(&path).await;
+}
+
+#[laravel::test]
+async fn a_phone_photo_taken_upright_is_stored_upright(app: Application) {
+    storage::fake("public").unwrap();
+    let author = User::factory().create().await.unwrap();
+
+    // 300 by 100 pixels, tagged "turn a quarter clockwise to show": a portrait shot on a phone.
+    app.post("/posts")
+        .acting_as(&author)
+        .attach("photos[]", Attachment::from_path("tests/fixtures/sideways.jpg"))
+        .form([("body", "Shrine at dawn")])
+        .await
+        .assert_redirect();
+    let post_id = latest_post().await.id;
+    let size = db::query!("SELECT width || 'x' || height FROM post_images WHERE post_id = {post_id}")
+        .scalar::<String>()
+        .await
+        .unwrap();
+    assert_eq!(size.as_deref(), Some("100x300"));
+}
+
+#[test]
+fn cleaning_leaves_what_a_reader_would_see() {
+    assert_eq!(
+        clean("  Episode 12 was \u{200B}perfect\u{FEFF}  "),
+        "Episode 12 was perfect"
+    );
+    assert_eq!(clean("\u{200B}\u{2060}\u{3164} \u{200D}\n\u{FEFF}"), "");
+    assert_eq!(clean("Top\r\n\r\n\r\n\r\n  \n\nBottom"), "Top\n\nBottom");
+    assert_eq!(clean("line one\nline two"), "line one\nline two");
+    assert_eq!(clean("evil \u{202E}gpj.exe"), "evil gpj.exe");
+    // Joiners that emoji and many scripts need stay where they are.
+    assert_eq!(
+        clean("👩\u{200D}👩\u{200D}👧 नमस\u{200C}ते"),
+        "👩\u{200D}👩\u{200D}👧 नमस\u{200C}ते"
+    );
+}
+
+#[laravel::test]
+async fn the_length_limit_counts_what_the_fan_typed(app: Application) {
+    storage::fake("public").unwrap();
+    let author = User::factory().create().await.unwrap();
+
+    // A browser sends line breaks as two characters when the form carries a picture.
+    // 1,999 characters as typed, 2,018 as sent: the old raw limit refused it.
+    let body = vec!["a".repeat(99); 20].join("\r\n");
+    assert_eq!((body.len(), clean(&body).chars().count()), (2_018, 1_999));
+    app.post("/posts")
+        .acting_as(&author)
+        .attach("photos[]", Attachment::from_path("tests/fixtures/avatar.png"))
+        .form([("body", body.as_str())])
+        .await
+        .assert_redirect();
+
+    app.post("/posts")
+        .acting_as(&author)
+        .form([("body", "\u{200B}\u{200B}\n\n\n\u{3164}")])
+        .await
+        .assert_invalid(&["body"]);
+    app.post("/posts")
+        .acting_as(&author)
+        .form([("body", "b".repeat(2_001).as_str())])
+        .await
+        .assert_invalid(&["body"]);
+}
+
+#[laravel::test]
+async fn pictures_no_post_uses_are_swept_up(app: Application) {
+    let public = storage::fake("public").unwrap();
+    storage::fake("local").unwrap();
+    let author = User::factory().create().await.unwrap();
+    let (_, kept) = post_with_a_picture(&app, &author).await;
+    public.put("posts/leftover.jpg", "not a post's").await.unwrap();
+
+    // A file that new may belong to a post still being saved.
+    app.command("koma:prune-pictures")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("Deleted 0 pictures");
+    public.assert_exists("posts/leftover.jpg").await;
+
+    app.command("koma:prune-pictures --minutes=0")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("Deleted 1 pictures");
+    public.assert_missing("posts/leftover.jpg").await;
+    public.assert_exists(&kept).await;
 }

@@ -12,8 +12,8 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::actions::avatars;
 use crate::actions::spoilers::{self, Progress};
+use crate::actions::{avatars, post_pictures};
 use crate::models::{Episode, Post, Series, User};
 
 pub const MAX_BODY: usize = 2_000;
@@ -69,14 +69,17 @@ pub struct Draft {
     pub pictures: Vec<Picture>,
 }
 
-/// Stores the pictures, then writes the post and its pictures in one transaction. If the write
-/// fails, the stored files are deleted again, so nothing is left behind.
+/// Stores the pictures, then writes the post and its pictures in one transaction. If storing or
+/// the write fails, the files stored so far are deleted again and the first error is returned.
 pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
     let disk = storage::disk("public")?;
     let mut paths = Vec::with_capacity(draft.pictures.len());
     for picture in &draft.pictures {
         let path = format!("posts/{}.jpg", laravel::str::random(32).to_lowercase());
-        disk.put(&path, picture.jpeg.clone()).await?;
+        if let Err(error) = disk.put(&path, picture.jpeg.clone()).await {
+            post_pictures::delete(&paths).await;
+            return Err(error);
+        }
         paths.push(path);
     }
 
@@ -112,25 +115,21 @@ pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
     .await;
 
     if written.is_err() {
-        for path in &paths {
-            disk.delete(path).await?;
-        }
+        post_pictures::delete(&paths).await;
     }
 
     written
 }
 
-/// The author deleting their own post. The rows go first, then the files.
+/// The author deleting their own post. The rows go first, then the files, from whichever disk
+/// they're on; a file that won't go is logged and left for `koma:prune-pictures`.
 pub async fn delete(post: &Post) -> laravel::Result<()> {
     let id = post.id;
     let paths = db::query!("SELECT path FROM post_images WHERE post_id = {id}")
         .select_as::<String>()
         .await?;
     db::query!("DELETE FROM posts WHERE id = {id}").delete().await?;
-
-    for path in paths {
-        avatars::delete(&path).await?;
-    }
+    post_pictures::delete(&paths).await;
 
     Ok(())
 }
@@ -161,15 +160,64 @@ pub async fn restore(post: &Post) -> laravel::Result<bool> {
     Ok(changed == 1)
 }
 
-/// Removes control characters and the invisible marks that reverse text direction (which can
-/// disguise a link), and trims the ends. Line breaks stay.
+/// Tidies what a fan wrote before it's checked and kept:
+///
+/// - removes control characters, the marks that reverse text direction (which can disguise a
+///   link), and characters that take no space, so a post can't look empty or hide words;
+/// - keeps paragraph breaks but at most one blank line between them, so a post can't be a
+///   thousand lines of nothing;
+/// - comes out empty when nothing visible is left.
+///
+/// The zero-width joiner and non-joiner stay: emoji such as 👩‍👩‍👧 and scripts such as Devanagari
+/// and Persian need them. They count as nothing visible, though.
 pub fn clean(body: &str) -> String {
-    body.replace("\r\n", "\n")
+    let kept: String = body
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
         .chars()
-        .filter(|c| (!c.is_control() || *c == '\n') && !matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
-        .collect::<String>()
-        .trim()
-        .to_owned()
+        .filter(|c| (!c.is_control() || *c == '\n') && !is_hidden(*c))
+        .collect();
+
+    let mut cleaned = String::with_capacity(kept.len());
+    let mut blank_lines = 0;
+    for line in kept.split('\n').map(str::trim_end) {
+        blank_lines = match line.is_empty() {
+            true => blank_lines + 1,
+            false => 0,
+        };
+        if blank_lines < 2 {
+            cleaned.push_str(line);
+            cleaned.push('\n');
+        }
+    }
+
+    match cleaned
+        .chars()
+        .any(|c| !c.is_whitespace() && !matches!(c, '\u{200C}' | '\u{200D}' | '\u{2800}'))
+    {
+        true => cleaned.trim().to_owned(),
+        false => String::new(),
+    }
+}
+
+/// Characters that draw nothing and have no use in what fans write here: zero-width spaces, the
+/// word joiner and invisible operators, the byte-order mark, soft hyphens, Hangul fillers (a
+/// known way to make a blank name), and the direction overrides and isolates.
+fn is_hidden(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{115F}'
+            | '\u{1160}'
+            | '\u{180E}'
+            | '\u{200B}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+    )
 }
 
 /// A post as pages and the app show it.
@@ -334,6 +382,7 @@ struct Row {
     author_handle: String,
     author_avatar: Option<String>,
     author_verified: bool,
+    author_banned: bool,
     series_slug: Option<String>,
     series_title: Option<String>,
     series_colour: Option<String>,
@@ -346,6 +395,7 @@ struct Row {
 #[derive(db::FromRow)]
 struct PictureRow {
     post_id: i64,
+    position: i16,
     path: String,
     width: i32,
     height: i32,
@@ -378,6 +428,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                 "SELECT p.id, p.user_id, p.body, p.episode_number, p.spoiler, p.images_count, p.comments_count, p.removed_at, \
                     p.removal_reason, p.created_at, u.name AS author_name, u.handle AS author_handle, \
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
+                    false AS author_banned, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
                     s.spoiler_window_days, e.aired_at, w.progress AS watched, w.status AS watch_status \
              FROM posts p \
@@ -397,6 +448,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                 "SELECT p.id, p.user_id, p.body, p.episode_number, p.spoiler, p.images_count, p.comments_count, p.removed_at, \
                     p.removal_reason, p.created_at, u.name AS author_name, u.handle AS author_handle, \
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
+                    (u.banned_at IS NOT NULL) AS author_banned, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
                     s.spoiler_window_days, e.aired_at, NULL::int AS watched, NULL::text AS watch_status \
              FROM posts p \
@@ -412,7 +464,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
     };
 
     let pictures = db::query!(
-        "SELECT post_id, path, width, height, alt, colour FROM post_images \
+        "SELECT post_id, position, path, width, height, alt, colour FROM post_images \
          WHERE post_id = ANY(string_to_array({list}, ',')::bigint[]) ORDER BY post_id, position"
     )
     .select_as::<PictureRow>()
@@ -431,6 +483,9 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
         }
         let shields_spoilers = !reveal && !staff && covers_spoilers(row, now);
         let covered = row.spoiler && !is_own && shields_spoilers;
+        // A removed post's pictures, and a banned fan's, are off the public disk. Staff see them
+        // through The Desk; the author of a removed post sees how many there were, not the pictures.
+        let withheld = row.removed_at.is_some() || row.author_banned;
 
         cards.push(PostCard {
             id: row.id,
@@ -441,13 +496,16 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
                 verified: row.author_verified,
             },
             body: (!covered).then(|| row.body.clone()),
-            pictures: match covered {
+            pictures: match covered || (withheld && !staff) {
                 true => Vec::new(),
                 false => pictures
                     .iter()
                     .filter(|picture| picture.post_id == row.id)
                     .map(|picture| PostPicture {
-                        url: format!("/storage/{}", picture.path),
+                        url: match withheld {
+                            true => format!("/desk/posts/{}/pictures/{}", row.id, picture.position),
+                            false => format!("/storage/{}", picture.path),
+                        },
                         width: picture.width,
                         height: picture.height,
                         alt: picture.alt.clone(),
@@ -512,7 +570,9 @@ fn iso(at: Timestamp) -> String {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct PostForm {
-    #[validate(max_length(2000))]
+    /// Generous on purpose: a browser sends a form's line breaks as two characters, and `draft`
+    /// checks the 2,000 after cleaning, which is the length the fan sees.
+    #[validate(max_length(4000))]
     pub body: Option<String>,
     #[serde(default)]
     #[validate(max_items(4), image, max_kilobytes(10240))]
