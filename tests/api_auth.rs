@@ -147,7 +147,7 @@ async fn a_token_unused_for_ninety_days_expires_and_use_keeps_it_alive(app: Appl
 }
 
 #[laravel::test]
-async fn an_account_that_never_verified_its_email_gets_no_token(app: Application) {
+async fn an_account_that_never_verified_its_email_gets_no_full_token(app: Application) {
     create!(User::factory().unverified() { email: "new@example.test", password: "correct horse battery" })
         .await
         .unwrap();
@@ -155,12 +155,19 @@ async fn an_account_that_never_verified_its_email_gets_no_token(app: Application
         .await
         .unwrap();
 
-    for email in ["new@example.test", "half@example.test"] {
-        app.post("/api/v1/tokens")
-            .json(json!({ "email": email, "password": "correct horse battery", "device_name": "Bot" }))
-            .await
-            .assert_invalid(&["email"]);
-    }
+    // Unverified: no token at all.
+    app.post("/api/v1/tokens")
+        .json(json!({ "email": "new@example.test", "password": "correct horse battery", "device_name": "Bot" }))
+        .await
+        .assert_status(403);
+
+    // Verified but still in the welcome steps: a setup token, which `/me` refuses.
+    let response = app
+        .post("/api/v1/tokens")
+        .json(json!({ "email": "half@example.test", "password": "correct horse battery", "device_name": "Bot" }))
+        .await;
+    let token = response.json()["token"].as_str().unwrap().to_owned();
+    app.get("/api/v1/me").token(&token).await.assert_status(401);
 }
 
 #[laravel::test]

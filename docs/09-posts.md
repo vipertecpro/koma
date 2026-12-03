@@ -86,7 +86,8 @@ Every screen that shows posts (profiles, episode pages, the post page, the app's
 goes through one function, `hydrate` in [`src/actions/posts.rs`](../src/actions/posts.rs). Feeds
 find the ids; `hydrate` turns ids into what a reader may see, with one joined query for the posts
 and one for their pictures, whatever the page size. Having one door means the shield can't be
-forgotten by the next page someone adds.
+forgotten by the next page someone adds. (It also takes a `Cover`: what the author marked, the home
+feed's stricter rule, or `?show=1`; see [chapter 12](12-home-feed.md#6-the-shield-in-a-feed-that-comes-to-you).)
 
 `hydrate` knows who is reading:
 
@@ -309,7 +310,7 @@ show.
 
 Two scenarios in [`benchmarks/scenarios.txt`](../benchmarks/scenarios.txt) measure posts: the
 post page, and the episode with the most posts (`{busy_series}`/`{busy_episode}`, looked up at
-run time). The app's API isn't load-tested: it allows each fan 120 requests a minute, so one
+run time). The app's API isn't load-tested: it allows each fan 300 requests a minute, so one
 test client would only measure the limiter. It reads through the same `hydrate` as the pages.
 
 Before and after the plan fixes, on the same laptop (on battery, so treat these as a comparison

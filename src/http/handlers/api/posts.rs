@@ -23,14 +23,14 @@ pub async fn show(
 }
 
 /// Publishes a post from the app's composer: the same form, rules and picture handling as the
-/// website's.
+/// website's. A post Koma's rules hold comes back with `removed.held` (track B).
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<PostForm>,
 ) -> laravel::Result<Json<PostCard>> {
     // Track C (community): a post in a club, or as a page.
     let (club, page) = crate::http::handlers::posts::posts_place(&user, &form).await?;
-    let mut draft = draft(form).await?;
+    let mut draft = draft(&user, form).await?;
     draft.club = club;
     draft.page = page;
     let id = posts::publish(&user, draft).await?;

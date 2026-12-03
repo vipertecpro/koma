@@ -1,0 +1,154 @@
+{
+  "date": "2026-12-03T16:07:12+0530",
+  "scenario_set": "watchlist+fan_card",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "AC Power",
+    "load_average": "64.00 73.80 56.16",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.5",
+    "oha": "oha 1.16.0",
+    "git_commit": "3f3e01e",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T16:06:03"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8096",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8096",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "built"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 22896
+  },
+  "scenarios": [
+    {
+      "name": "fan_card",
+      "method": "GET",
+      "path": "/@demo/card",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 8077.6355633950025,
+        "p50_ms": 5.93225,
+        "p95_ms": 8.392042,
+        "p99_ms": 12.040291
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 59200,
+      "runs": [
+        {
+          "rps": 8077.6355633950025,
+          "p50_ms": 5.93225,
+          "p95_ms": 8.392042,
+          "p99_ms": 10.593375,
+          "statuses": {
+            "200": 80834
+          },
+          "errors": 0
+        },
+        {
+          "rps": 7440.574480472121,
+          "p50_ms": 6.4062090000000005,
+          "p95_ms": 9.481083,
+          "p99_ms": 13.191583,
+          "statuses": {
+            "200": 74447
+          },
+          "errors": 0
+        },
+        {
+          "rps": 8492.099456523734,
+          "p50_ms": 5.643541,
+          "p95_ms": 7.4142920000000005,
+          "p99_ms": 12.040291,
+          "statuses": {
+            "200": 84970
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/fan_card-run1.json",
+        "raw/fan_card-run2.json",
+        "raw/fan_card-run3.json"
+      ]
+    },
+    {
+      "name": "watchlist",
+      "method": "GET",
+      "path": "/@demo/watchlist",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 14153.19560457345,
+        "p50_ms": 3.346917,
+        "p95_ms": 4.6532919999999995,
+        "p99_ms": 6.602667
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 54848,
+      "runs": [
+        {
+          "rps": 14153.19560457345,
+          "p50_ms": 3.345875,
+          "p95_ms": 4.6532919999999995,
+          "p99_ms": 6.602667,
+          "statuses": {
+            "200": 141597
+          },
+          "errors": 0
+        },
+        {
+          "rps": 12497.771339300993,
+          "p50_ms": 3.631542,
+          "p95_ms": 6.08875,
+          "p99_ms": 9.387125,
+          "statuses": {
+            "200": 125047
+          },
+          "errors": 0
+        },
+        {
+          "rps": 14337.548602576722,
+          "p50_ms": 3.346917,
+          "p95_ms": 4.516083,
+          "p99_ms": 5.582292,
+          "statuses": {
+            "200": 143435
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/watchlist-run1.json",
+        "raw/watchlist-run2.json",
+        "raw/watchlist-run3.json"
+      ]
+    }
+  ]
+}

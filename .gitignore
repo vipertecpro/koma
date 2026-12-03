@@ -20,3 +20,7 @@
 
 # The catalogue importer's downloads and output (docs/06). Fetched data is never committed.
 /storage/catalogue
+
+# A benchmark run's server log can reach hundreds of megabytes (two of track A's were 144 MB and
+# 33 MB and had to be stripped from history), so it stays on the machine that ran it.
+/benchmarks/results/*/server.log

@@ -98,6 +98,98 @@
             "p95_ms": 60,
             "min_rps": 1000
         },
+        "watchlist": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "messages_inbox": {
+            "p95_ms": 40,
+            "min_rps": 1500
+        },
+        "conversation": {
+            "p95_ms": 50,
+            "min_rps": 1000
+        },
+        "messages_pulse": {
+            "p95_ms": 25,
+            "min_rps": 3000
+        },
+        "home": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "home_older": {
+            "p95_ms": 40,
+            "min_rps": 2000
+        },
+        "home_busy": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "saved": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "tag": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "notifications": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "unread": {
+            "p95_ms": 30,
+            "min_rps": 3000
+        },
+        "search": {
+            "p95_ms": 60,
+            "min_rps": 800
+        },
+        "search_kind": {
+            "p95_ms": 60,
+            "min_rps": 800
+        },
+        "quick": {
+            "p95_ms": 40,
+            "min_rps": 1000
+        },
+        "quick_typo": {
+            "p95_ms": 40,
+            "min_rps": 1000
+        },
+        "explore": {
+            "p95_ms": 40,
+            "min_rps": 2000
+        },
+        "preview": {
+            "p95_ms": 25,
+            "min_rps": 3000
+        },
+        "episode_talk_signed": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "comments_signed": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "safety_settings": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "proof_desk": {
+            "p95_ms": 80,
+            "min_rps": 500
+        },
+        "proof_case": {
+            "p95_ms": 60,
+            "min_rps": 800
+        },
+        "desk_rules": {
+            "p95_ms": 60,
+            "min_rps": 800
+        },
         "friends": {
             "p95_ms": 60,
             "min_rps": 1000

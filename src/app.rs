@@ -26,11 +26,7 @@ pub fn configure() -> ApplicationBuilder {
             });
         })
         .with_routing(|routing, _| {
-            routing
-                .web(routes::web::routes)
-                .api(routes::api::routes)
-                .channels(routes::channels::routes)
-                .health("/up");
+            routing.web(routes::web::routes).api(routes::api::routes).health("/up");
         })
         .with_middleware(|middleware, _| {
             // Herd (and nginx on a server) terminate TLS on this machine and forward over loopback.

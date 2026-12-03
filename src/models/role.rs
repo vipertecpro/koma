@@ -75,6 +75,11 @@ impl DeskPolicy {
         DeskPolicy::holds(user, Permission::ContentModerate).await
     }
 
+    // Track A: hiding and showing hashtags is content moderation.
+    pub async fn moderate_tags(user: &User) -> laravel::Result<Access> {
+        DeskPolicy::holds(user, Permission::ContentModerate).await
+    }
+
     /// Removing a post. Like moderating its author, only someone who outranks them may, so a
     /// moderator can't take down an admin's post or their own.
     pub async fn remove_post(user: &User, post: &Post) -> laravel::Result<Access> {
@@ -176,7 +181,54 @@ impl DeskPolicy {
             },
         )
     }
+
+    // Track B (safety): the Proof desk.
+
+    /// Reading the report queue: the same people who review posts and comments.
+    pub async fn view_reports(user: &User) -> laravel::Result<Access> {
+        DeskPolicy::holds(user, Permission::ContentModerate).await
+    }
+
+    /// Deciding reports about `person`: staff who review content and outrank them, so nobody
+    /// decides about their peers, their seniors or themselves. Suspending and banning also need
+    /// `moderate`.
+    pub async fn decide_report(user: &User, person: &User) -> laravel::Result<Access> {
+        let held = DeskPolicy::holds(user, Permission::ContentModerate).await?;
+
+        if !held.allowed() {
+            return Ok(held);
+        }
+        if user.id == person.id {
+            return Ok(Access::deny("This is about you, so someone else decides it."));
+        }
+
+        Ok(
+            match permission::rank(user.id).await? > permission::rank(person.id).await? {
+                true => Access::allow(),
+                false => Access::deny(format!("@{} holds a role at or above yours.", person.handle)),
+            },
+        )
+    }
+
+    /// Adding and deleting word, link and spoiler rules: they change what every fan may post, so
+    /// it takes content review and an admin's rank or the owner's.
+    pub async fn manage_rules(user: &User) -> laravel::Result<Access> {
+        let held = DeskPolicy::holds(user, Permission::ContentModerate).await?;
+
+        if !held.allowed() {
+            return Ok(held);
+        }
+
+        Ok(match permission::rank(user.id).await? >= RULES_RANK {
+            true => Access::allow(),
+            false => Access::deny("Rules are added and deleted by admins and the owner."),
+        })
+    }
+    // End of track B.
 }
+
+/// Track B (safety): the rank that may change Koma's rules, an admin's.
+const RULES_RANK: u8 = 3;
 
 impl DeskPolicy {
     async fn holds(user: &User, needed: Permission) -> laravel::Result<Access> {

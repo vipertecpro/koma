@@ -2324,6 +2324,74 @@ a:focus-visible > .k-portrait img {
     white-space: nowrap;
 }
 
+/* Track B (safety): the report sheet. Its reasons are chips that wrap, so twelve fit on a phone
+   without scrolling; the line under them explains whichever is picked. */
+.k-report {
+    display: grid;
+    gap: 18px;
+}
+.k-report .k-chip {
+    height: 34px;
+    font-size: 13px;
+}
+.k-report__hint {
+    min-height: 2lh;
+    margin: 10px 0 0;
+}
+.k-report__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Track B (safety): the Proof desk. The case a moderator has moved to with j/k carries the focus
+   ring on its whole card, so it's plain which one Enter opens. */
+.k-case {
+    transition: box-shadow 120ms ease;
+}
+.k-case:has(.k-case__open:focus-visible) {
+    box-shadow: var(--k-focus);
+}
+.k-case__open {
+    color: var(--k-text);
+    font-weight: 600;
+    text-decoration: none;
+}
+.k-case__open:focus-visible {
+    outline: none;
+}
+.k-choices label:has(input:checked) .k-kbd {
+    border-color: currentColor;
+    color: inherit;
+}
+.k-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.k-link-button:focus-visible {
+    outline: none;
+    box-shadow: var(--k-focus);
+    border-radius: var(--k-r-xs);
+}
+.k-keys {
+    display: grid;
+    gap: 6px;
+    margin: 10px 0 0;
+}
+.k-keys > div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.k-keys dd {
+    margin: 0;
+}
+/* End of track B. */
+
 /* The system setting, or Koma's own "Reduce motion" choice in Appearance settings. */
 @media (prefers-reduced-motion: reduce) {
     *,
@@ -2340,4 +2408,403 @@ a:focus-visible > .k-portrait img {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+}
+
+/* ---------- Messages (track D) ---------- */
+
+/* A conversation reads like a manga panel: speech balloons with tails, a jagged burst when
+   someone shouts, a dashed whisper for a message that will disappear, and a thought balloon
+   while someone types. */
+.k-chat {
+    --k-balloon-line: var(--k-line-strong);
+    --k-balloon-fill: var(--k-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 0 4px;
+}
+.k-chat__time,
+.k-chat__event {
+    align-self: center;
+    margin: 14px 0 6px;
+    color: var(--k-text-3);
+    font-size: 12px;
+    text-align: center;
+}
+.k-chat__event {
+    max-width: 80%;
+    padding: 3px 10px;
+    border: 1px solid var(--k-line);
+    border-radius: 999px;
+    font-size: 12px;
+}
+.k-chat__author {
+    margin: 10px 0 2px 14px;
+    color: var(--k-text-3);
+    font-size: 12px;
+    font-weight: 600;
+}
+.k-chat__row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+.k-chat__row[data-mine] {
+    justify-content: flex-end;
+}
+/* A flag beside someone else's message. With a mouse it shows on hover or focus, so a busy thread
+   isn't a column of flags; on touch screens it's always there, since there's no hover. */
+.k-chat__report {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    align-self: center;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--k-text-3);
+    cursor: pointer;
+    transition:
+        background var(--k-fast) var(--k-ease),
+        color var(--k-fast) var(--k-ease),
+        opacity var(--k-fast) var(--k-ease);
+}
+.k-chat__report:hover {
+    background: var(--k-danger-soft);
+    color: var(--k-danger);
+}
+.k-chat__report:focus-visible {
+    outline: none;
+    box-shadow: var(--k-focus);
+}
+@media (hover: hover) and (pointer: fine) {
+    .k-chat__report {
+        opacity: 0;
+    }
+    .k-chat__row:hover .k-chat__report,
+    .k-chat__report:focus-visible {
+        opacity: 1;
+    }
+}
+.k-chat__note {
+    align-self: flex-end;
+    margin: 2px 6px 0;
+    color: var(--k-text-3);
+    font-size: 11.5px;
+}
+.k-chat__note[data-theirs] {
+    align-self: flex-start;
+}
+
+.k-balloon {
+    position: relative;
+    max-width: min(80%, 520px);
+    margin-bottom: 2px;
+    padding: 8px 14px;
+    border: 1.5px solid var(--k-balloon-line);
+    border-radius: var(--k-r-xl);
+    background: var(--k-balloon-fill);
+    color: var(--k-text);
+    font-size: 15px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    animation: k-balloon-in var(--k-slow) var(--k-ease-out) both;
+}
+.k-chat__row[data-mine] .k-balloon {
+    --k-balloon-line: color-mix(in oklab, var(--k-accent) 55%, var(--k-line-strong));
+    --k-balloon-fill: var(--k-accent-soft);
+}
+/* The tail, on the last balloon of a run: a line-coloured wedge with a fill-coloured one inside. */
+.k-balloon[data-tail] {
+    margin-bottom: 10px;
+}
+.k-balloon[data-tail]::before,
+.k-balloon[data-tail]::after {
+    content: '';
+    position: absolute;
+    left: 18px;
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.k-balloon[data-tail]::before {
+    bottom: -11px;
+    width: 15px;
+    height: 11px;
+    background: var(--k-balloon-line);
+}
+.k-balloon[data-tail]::after {
+    bottom: -7px;
+    left: 19.5px;
+    width: 10px;
+    height: 7.5px;
+    background: var(--k-balloon-fill);
+}
+.k-chat__row[data-mine] .k-balloon[data-tail]::before,
+.k-chat__row[data-mine] .k-balloon[data-tail]::after {
+    right: 18px;
+    left: auto;
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+.k-chat__row[data-mine] .k-balloon[data-tail]::after {
+    right: 19.5px;
+}
+/* A whisper: manga draws a quiet line with a dashed balloon, and so do we for a message that
+   will disappear. */
+.k-balloon[data-whisper] {
+    border-style: dashed;
+}
+.k-balloon__timer {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 8px;
+    color: var(--k-text-3);
+    font-family: var(--k-font-mono);
+    font-size: 10.5px;
+    vertical-align: 1px;
+}
+/* A shout: when someone writes in capitals, the balloon bursts. The outline is the outer
+   polygon; the fill is the same polygon a little inside it. */
+.k-balloon[data-shout] {
+    --k-burst: polygon(
+        0% 14%,
+        7% 16%,
+        4% 0%,
+        15% 9%,
+        23% 1%,
+        31% 11%,
+        41% 0%,
+        49% 10%,
+        59% 1%,
+        67% 11%,
+        77% 0%,
+        85% 10%,
+        97% 2%,
+        94% 19%,
+        100% 26%,
+        95% 40%,
+        100% 53%,
+        95% 65%,
+        100% 79%,
+        93% 85%,
+        98% 100%,
+        85% 91%,
+        75% 100%,
+        65% 90%,
+        53% 100%,
+        43% 89%,
+        31% 100%,
+        23% 90%,
+        8% 99%,
+        7% 84%,
+        0% 78%,
+        4% 63%,
+        0% 50%,
+        4% 38%,
+        0% 27%
+    );
+    padding: 2px;
+    border: 0;
+    border-radius: 0;
+    background: var(--k-balloon-line);
+    clip-path: var(--k-burst);
+    animation-name: k-burst-in;
+}
+.k-balloon[data-shout]::before,
+.k-balloon[data-shout]::after {
+    display: none;
+}
+.k-balloon__burst {
+    display: block;
+    padding: 20px 30px;
+    background: var(--k-balloon-fill);
+    clip-path: var(--k-burst);
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+@keyframes k-balloon-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+}
+@keyframes k-burst-in {
+    0% {
+        opacity: 0;
+        transform: scale(0.6) rotate(-4deg);
+    }
+    70% {
+        transform: scale(1.06) rotate(1deg);
+    }
+}
+
+/* Someone typing: a thought balloon with its trail of small bubbles. */
+.k-thought {
+    position: relative;
+    display: inline-flex;
+    align-self: flex-start;
+    gap: 5px;
+    margin: 4px 0 14px 14px;
+    padding: 11px 15px;
+    border: 1.5px solid var(--k-line-strong);
+    border-radius: 999px;
+    background: var(--k-surface);
+}
+.k-thought::before,
+.k-thought::after {
+    content: '';
+    position: absolute;
+    border: 1.5px solid var(--k-line-strong);
+    border-radius: 50%;
+    background: var(--k-surface);
+}
+.k-thought::before {
+    bottom: -9px;
+    left: -2px;
+    width: 9px;
+    height: 9px;
+}
+.k-thought::after {
+    bottom: -15px;
+    left: -9px;
+    width: 5px;
+    height: 5px;
+}
+.k-thought > span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--k-text-3);
+    animation: k-thinking 1.2s var(--k-ease) infinite;
+}
+.k-thought > span:nth-child(2) {
+    animation-delay: 0.15s;
+}
+.k-thought > span:nth-child(3) {
+    animation-delay: 0.3s;
+}
+@keyframes k-thinking {
+    0%,
+    60%,
+    100% {
+        opacity: 0.35;
+        transform: none;
+    }
+    30% {
+        opacity: 1;
+        transform: translateY(-3px);
+    }
+}
+
+/* The composer stays at the foot of the conversation, above the phone's tab bar. */
+.k-chat-composer {
+    position: sticky;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    z-index: 5;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 8px;
+    padding: 10px 0 12px;
+    border-top: 1px solid var(--k-line);
+    background: var(--k-bg);
+}
+@media (min-width: 768px) {
+    .k-chat-composer {
+        bottom: 0;
+    }
+}
+.k-chat-composer textarea {
+    min-height: 44px;
+    max-height: 180px;
+    resize: none;
+}
+
+/* A request waiting for an answer. */
+.k-request {
+    display: grid;
+    gap: 12px;
+    margin: 12px 0;
+    padding: 16px;
+    border: 1.5px dashed var(--k-line-strong);
+    border-radius: var(--k-r-lg);
+    background: var(--k-surface);
+}
+
+/* The inbox: one row per conversation, the unread ones in bold with a count. */
+.k-inbox {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r-lg);
+    background: var(--k-surface);
+}
+.k-inbox > li + li {
+    border-top: 1px solid var(--k-line);
+}
+.k-inbox__row {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    color: inherit;
+    text-decoration: none;
+    animation: k-post-in var(--k-slow) var(--k-ease-out) both;
+}
+.k-inbox__row:hover {
+    background: var(--k-surface-2);
+}
+.k-inbox__title,
+.k-inbox__preview {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.k-inbox__title {
+    font-size: 15px;
+    font-weight: 600;
+}
+.k-inbox__preview {
+    color: var(--k-text-2);
+    font-size: 13.5px;
+}
+.k-inbox__row[data-unread] .k-inbox__preview {
+    color: var(--k-text);
+    font-weight: 600;
+}
+.k-inbox__meta {
+    display: grid;
+    justify-items: end;
+    gap: 4px;
+    color: var(--k-text-3);
+    font-size: 12px;
+}
+.k-unread {
+    display: inline-grid;
+    min-width: 20px;
+    height: 20px;
+    place-items: center;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--k-accent-fill);
+    color: var(--k-on-accent);
+    font-size: 11.5px;
+    font-weight: 700;
+}
+/* Two faces for a group, overlapping. */
+.k-faces {
+    position: relative;
+    width: 44px;
+    height: 44px;
+}
+.k-faces > :nth-child(2) {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    box-shadow: 0 0 0 2px var(--k-surface);
 }

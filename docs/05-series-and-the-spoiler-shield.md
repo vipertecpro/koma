@@ -63,6 +63,9 @@ Because it takes plain values and no database, the rule is tested directly in
 draws the covered state with the `SpoilerShield` component from `@koma/ui`: screentone with a
 strip of warning tape, which lifts when you tap it or mark the episode watched.
 
+The home feed applies the rule more strictly: there, a post about an episode counts as a spoiler
+even when its author didn't mark it, because it came to you unasked ([chapter 12](12-home-feed.md#6-the-shield-in-a-feed-that-comes-to-you)).
+
 The mobile API returns the covered episode numbers with each series
 (`GET /api/v1/series/{slug}` → `"covered": [3, 4]`), so the app never has to copy the rule.
 

@@ -77,7 +77,7 @@ Each run writes `benchmarks/results/<YYYY-MM-DD>-<scenarios>/`:
 - `summary.md`: the table to read or paste into a pull request
 - `summary.json`: the same numbers for scripts, with every run, machine and settings
 - `env.txt`: the settings the server ran with (never secrets like `APP_KEY`)
-- `server.log`: anything the server printed
+- `server.log`: anything the server printed, kept out of git (a busy run's log can pass 100 MB)
 - `raw/<scenario>-run<N>.json`: oha's full report for each run
 
 A second run on the same day gets `-2`, `-3` and so on; nothing is overwritten.
@@ -93,8 +93,8 @@ Add a line to `scenarios.txt` (name, method, path, expected status) and a budget
 skipped and reported rather than measured: load-testing a 404 page tells you nothing.
 
 The app's API isn't load-tested here. Every request it answers needs a fan's token, and each
-fan may make 120 a minute, so a single client hammering it measures the rate limiter: after
-the first 120, every answer is a 429. Its reads go through the same code as the web pages
+fan may make 300 a minute, so a single client hammering it measures the rate limiter: after
+the first 300, every answer is a 429. Its reads go through the same code as the web pages
 (`posts::hydrate`, for example), which these scenarios do measure.
 
 Paths can use placeholders looked up in the database when the run starts, so the same file

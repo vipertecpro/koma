@@ -2,9 +2,15 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { Avatar, Disclosure, Icon, Wordmark, browseHref, buttonClass, currentBrowseHref } from '@koma/ui';
 import type { BrowseParams } from '@koma/ui';
 import type { IconName } from '@koma/ui';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 
 import Flash from '@/components/Flash';
+// track D: realtime and messages
+import MessagesLink from '@/components/MessagesLink';
+import { startRealtime } from '@/realtime';
+import { NotificationBell } from '@/components/Notifications';
+import QuickSearch from '@/components/QuickSearch';
 import type { SharedProps } from '@/types';
 
 /**
@@ -13,9 +19,11 @@ import type { SharedProps } from '@/types';
  * of the home indicator. Pages lay out their own width, so heroes can run edge to edge.
  */
 export default function AppLayout({ children }: { children: ReactNode }) {
-    const { auth } = usePage<SharedProps>().props;
+    const { auth, realtime } = usePage<SharedProps>().props;
     const url = usePage().url;
     const me = auth.user;
+    // track D: realtime
+    useEffect(() => startRealtime(realtime, me?.id ?? null), [realtime, me?.id]);
 
     const isCurrent = (href: string) =>
         url === href || url.startsWith(`${href}/`) || url.startsWith(`${href}?`) ? 'page' : undefined;
@@ -62,34 +70,30 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                 </Link>
                             ),
                         )}
+                        {/* Track A: explore. Desktop only; phones reach it through the search icon. */}
+                        <Link
+                            href="/explore"
+                            aria-current={isCurrent('/explore')}
+                            className="rounded-md px-3 py-1.5 text-sm font-medium text-muted no-underline transition-colors hover:text-fg aria-[current=page]:text-fg"
+                        >
+                            Explore
+                        </Link>
                     </nav>
 
-                    <form
-                        action="/series"
-                        method="get"
-                        role="search"
-                        className="ml-auto hidden w-full max-w-72 lg:block"
-                    >
-                        <label htmlFor="global-search" className="sr-only">
-                            Search series
-                        </label>
-                        <input
-                            id="global-search"
-                            name="q"
-                            type="search"
-                            placeholder="Search series"
-                            className="k-input k-input--search h-9 text-sm"
-                        />
-                    </form>
+                    {/* Track A: quick search across series, characters, fans and tags (docs/15). */}
+                    <QuickSearch />
 
                     <div className="ml-auto flex items-center gap-1 lg:ml-0">
+                        {/* Track A: on smaller screens the search icon opens Explore, which has the search box. */}
                         <Link
-                            href="/series"
+                            href="/explore"
                             className={buttonClass('ghost', 'k-button--icon lg:hidden')}
-                            aria-label="Search"
+                            aria-label="Search and explore"
                         >
                             <Icon name="search" />
                         </Link>
+                        {/* track D: messages */}
+                        {me ? <MessagesLink /> : null}
                         {me ? (
                             <>
                                 <Link
@@ -100,6 +104,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                     <Icon name="edit" size={15} />
                                     Post
                                 </Link>
+                                {/* Track A: notifications. */}
+                                <NotificationBell current={isCurrent('/notifications')} />
                                 <AccountMenu />
                             </>
                         ) : (
@@ -241,6 +247,8 @@ function AccountMenu() {
     const links: { href: string; label: string; icon: IconName }[] = [
         { href: `/@${me.handle}`, label: 'Your profile', icon: 'user' },
         { href: `/@${me.handle}/watchlist`, label: 'Watchlist', icon: 'bookmark' },
+        // Track A: saved posts.
+        { href: '/saved', label: 'Saved', icon: 'star' },
         // Track C (community)
         { href: '/friends', label: 'Friends', icon: 'users' },
         { href: '/settings/profile', label: 'Settings', icon: 'settings' },

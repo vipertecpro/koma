@@ -155,6 +155,11 @@ uses browser features only. See [03-design-system.md](03-design-system.md).
 
 ## Mobile, in parallel
 
+> **Changed on 3 December 2026.** The app is now a separate product built from native SuperNative
+> screens (NativePHP Mobile v4), with no React, Inertia or web view. It shares only `/api/v1` and
+> the brand file with the website. See [the rulebook](rulebook.md) and [`parity.md`](parity.md).
+> The original plan follows.
+
 NativePHP 4.9 with Inertia + React screens sharing `@koma/ui`. Laravel on the phone calls
 `/api/v1` server-to-server. Known limits: Android's web view denies camera and microphone until a
 small native plugin grants them (written in M5), there's no native call screen (incoming calls

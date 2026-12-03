@@ -137,10 +137,13 @@ function Review({ comment }: { comment: Comment }) {
                     <>
                         <span className="k-chip k-chip--danger">
                             <Icon name="shield" size={13} />
-                            Removed
+                            {/* Track B (safety): held by Koma's rules until the Proof desk decides. */}
+                            {comment.removed.held ? 'Held by a rule' : 'Removed'}
                         </span>
                         <span className="min-w-0 flex-1 text-sm text-muted">
-                            {comment.removed.reason ?? 'No reason given'}
+                            {comment.removed.held
+                                ? 'Waiting on the Proof desk. Restoring puts it up now.'
+                                : (comment.removed.reason ?? 'No reason given')}
                         </span>
                         <Button
                             size="sm"

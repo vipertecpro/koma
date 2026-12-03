@@ -4,6 +4,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::actions::feed;
 use crate::models::{AuditLog, DeskPolicy, Role, Standing, User};
 use crate::support::permission;
 
@@ -149,6 +150,8 @@ pub async fn show(Authenticated(viewer): Authenticated<User>, user: User) -> lar
         .scalar::<i64>()
         .await?
         .unwrap_or(0);
+    // Track B (safety): how many fans have blocked or muted this person. Never who.
+    let (blocked_by, muted_by) = crate::actions::blocks::counts_against(user_id).await?;
     let all_roles: Vec<RoleChip> = Role::query()
         .order_by(Role::id.asc())
         .get()
@@ -160,9 +163,13 @@ pub async fn show(Authenticated(viewer): Authenticated<User>, user: User) -> lar
         })
         .collect();
 
+    let for_feed = user.clone();
+
     Ok(inertia::render(
         "Desk/People/Show",
         props! {
+            // Track A: the home feed's health for this person, counts and one timing only.
+            feed => inertia::defer(async move || feed::health(&for_feed).await),
             person => serde_json::json!({
                 "id": user.id,
                 "name": user.name,
@@ -180,6 +187,8 @@ pub async fn show(Authenticated(viewer): Authenticated<User>, user: User) -> lar
                 "following_count": user.following_count,
                 "joined": user.created_at.strftime("%-d %B %Y").to_string(),
                 "last_seen": user.last_seen_at.map(|at| at.strftime("%-d %b %Y, %H:%M UTC").to_string()),
+                "blocked_by": blocked_by,
+                "muted_by": muted_by,
             }),
             roles,
             all_roles,

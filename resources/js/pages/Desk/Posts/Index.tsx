@@ -95,16 +95,19 @@ function Review({ post }: { post: Post }) {
 
     return (
         <div className="k-card overflow-hidden">
-            <PostCard post={{ ...post, removed: null, is_own: false }} />
+            <PostCard post={{ ...post, removed: null, is_own: false }} readOnly />
             <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2 px-4 py-3">
                 {post.removed ? (
                     <>
                         <span className="k-chip k-chip--danger">
                             <Icon name="shield" size={13} />
-                            Removed
+                            {/* Track B (safety): held by Koma's rules until the Proof desk decides. */}
+                            {post.removed.held ? 'Held by a rule' : 'Removed'}
                         </span>
                         <span className="min-w-0 flex-1 text-sm text-muted">
-                            {post.removed.reason ?? 'No reason given'}
+                            {post.removed.held
+                                ? 'Waiting on the Proof desk. Restoring puts it up now.'
+                                : (post.removed.reason ?? 'No reason given')}
                         </span>
                         <Button
                             size="sm"

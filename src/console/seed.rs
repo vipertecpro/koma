@@ -8,6 +8,8 @@ use crate::seeding::bulk::{self, Keep};
 use crate::seeding::catalogue;
 use crate::seeding::comments;
 use crate::seeding::fans::{self, Profile};
+// track D: messages
+use crate::seeding::messages;
 use crate::seeding::posts;
 // Track C (community)
 use crate::seeding::community;
@@ -141,9 +143,54 @@ pub async fn seed(
         talked.removed,
         started.elapsed().as_secs_f64()
     ));
+    // track D: messages
+    let started = Instant::now();
+    let wrote = messages::seed(total, seed).await?;
+    console.success(format!(
+        "{} conversations ({} of them groups) with {} messages, in {:.2}s.",
+        wrote.conversations,
+        wrote.groups,
+        wrote.messages,
+        started.elapsed().as_secs_f64()
+    ));
+    vacuum("conversations, conversation_members, messages").await?;
+
+    // Track A: tags read from the posts, reactions and saves.
+    let started = Instant::now();
+    let social = crate::seeding::social::seed(total, seed).await?;
+    console.success(format!(
+        "{} hashtags on {} posts, {} reactions and {} saved posts in {:.2}s.",
+        social.tags,
+        social.tagged,
+        social.reactions,
+        social.saves,
+        started.elapsed().as_secs_f64()
+    ));
+    let started = Instant::now();
+    let notified = crate::seeding::notifications::seed().await?;
+    console.success(format!(
+        "{} notification groups, {} unread, in {:.2}s.",
+        notified.groups,
+        notified.unread,
+        started.elapsed().as_secs_f64()
+    ));
+    // Track B (safety): blocks and mutes, after the follows they end, then reports and decisions.
+    let started = Instant::now();
+    let guarded = crate::seeding::safety::seed(total, seed).await?;
+    console.success(format!(
+        "{} blocks, {} mutes, {} open reports, {} decisions and {} rules in {:.2}s.",
+        guarded.blocks,
+        guarded.mutes,
+        guarded.reports,
+        guarded.decisions,
+        guarded.rules,
+        started.elapsed().as_secs_f64()
+    ));
+    // End of track B.
     vacuum(
         "series, episodes, characters, character_series, watchlist_entries, places, place_stamps, users, posts, \
-         comments",
+         comments, hashtags, post_hashtags, post_reactions, post_reaction_counts, comment_reactions, \
+         comment_reaction_counts, saved_posts, notifications, notification_actors",
     )
     .await?;
 

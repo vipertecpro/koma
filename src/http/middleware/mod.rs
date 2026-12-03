@@ -63,7 +63,8 @@ fn content_security_policy(nonce: &str) -> String {
         format!("style-src 'self' 'unsafe-inline'{dev}"),
         format!("img-src 'self' data: blob: {IMAGE_HOSTS}{dev}"),
         format!("font-src 'self'{dev}"),
-        format!("connect-src 'self'{socket}"),
+        // track D: realtime. The realtime socket, when it lives on another origin.
+        format!("connect-src 'self'{socket}{}", realtime_origin()),
         // Official trailers and free episodes play in YouTube's own player (privacy-enhanced mode).
         "frame-src https://www.youtube-nocookie.com".to_owned(),
         "frame-ancestors 'none'".to_owned(),
@@ -72,6 +73,12 @@ fn content_security_policy(nonce: &str) -> String {
         "object-src 'none'".to_owned(),
     ]
     .join("; ")
+}
+
+fn realtime_origin() -> String {
+    crate::config::realtime::client()
+        .map(|client| format!(" {}", client.origin()))
+        .unwrap_or_default()
 }
 
 /// The dev server's origin, from the file Vite writes while it runs. Only ever read locally.
@@ -143,6 +150,18 @@ pub async fn desk_access(auth: Auth<User>, request: Request, next: Next) -> lara
         return Ok(Redirect::to("/settings/security")
             .with("status", "Staff need two-step sign-in before opening The Desk.")
             .into_response());
+    }
+
+    Ok(next.run(request).await)
+}
+
+/// Refuses a channel grant with a plain `403` while realtime has no credentials, as production
+/// does today. Clients are already told `realtime: null`; a stale tab or a script still asking
+/// gets the same refusal as a channel it may not join, and the page keeps polling.
+#[middleware]
+pub async fn realtime_grants(request: Request, next: Next) -> laravel::Result<Response> {
+    if !crate::routes::channels::signable() {
+        return Err(laravel::abort(403));
     }
 
     Ok(next.run(request).await)

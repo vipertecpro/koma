@@ -1,0 +1,109 @@
+{
+  "date": "2026-12-03T19:09:00+0530",
+  "scenario_set": "safety_settings+proof_desk",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "Battery Power",
+    "load_average": "53.96 62.34 37.51",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.5",
+    "oha": "oha 1.16.0",
+    "git_commit": "9ca4149",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T19:08:24"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "built"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 14000
+  },
+  "scenarios": [
+    {
+      "name": "safety_settings",
+      "method": "GET",
+      "path": "/settings/safety as demo@koma.test",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 10670.49276029448,
+        "p50_ms": 4.520542,
+        "p95_ms": 7.399625,
+        "p99_ms": 11.179375
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 54864,
+      "runs": [
+        {
+          "rps": 7533.178968543642,
+          "p50_ms": 5.788125,
+          "p95_ms": 12.219917,
+          "p99_ms": 22.5105,
+          "statuses": {
+            "200": 75375
+          },
+          "errors": 0
+        },
+        {
+          "rps": 10670.49276029448,
+          "p50_ms": 4.520542,
+          "p95_ms": 6.240166,
+          "p99_ms": 7.803333,
+          "statuses": {
+            "200": 106768
+          },
+          "errors": 0
+        },
+        {
+          "rps": 11190.30050726105,
+          "p50_ms": 3.8755,
+          "p95_ms": 7.399625,
+          "p99_ms": 11.179375,
+          "statuses": {
+            "200": 111963
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/safety_settings-run1.json",
+        "raw/safety_settings-run2.json",
+        "raw/safety_settings-run3.json"
+      ]
+    },
+    {
+      "name": "proof_desk",
+      "method": "GET",
+      "path": "/desk/proofs as moderator@koma.test",
+      "expected_status": 200,
+      "status": "skipped",
+      "reason": "answered 302, expected 200"
+    }
+  ]
+}

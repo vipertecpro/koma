@@ -1,4 +1,4 @@
-import { Form, Head, Link, router } from '@inertiajs/react';
+import { Deferred, Form, Head, Link, router } from '@inertiajs/react';
 import { Avatar, Button, Card, Icon, TextField, buttonClass } from '@koma/ui';
 import type { ReactNode } from 'react';
 
@@ -20,6 +20,9 @@ interface Person {
     moderation_note: string | null;
     followers_count: number;
     following_count: number;
+    /** How many fans have blocked or muted them. The Desk never learns who. */
+    blocked_by: number;
+    muted_by: number;
     joined: string;
     last_seen: string | null;
 }
@@ -32,8 +35,21 @@ interface Entry {
     at: string;
 }
 
+/** The home feed's health for this person: counts and one timing, never what is in it. */
+interface FeedHealth {
+    following: number;
+    following_capped: boolean;
+    watching: number;
+    watching_capped: boolean;
+    dropped: number;
+    posts_7d: number;
+    newest_at: string | null;
+    query_ms: number;
+}
+
 interface Props {
     person: Person;
+    feed?: FeedHealth;
     roles: { id: number; name: string }[];
     history: Entry[];
     sessions: number;
@@ -43,7 +59,7 @@ interface Props {
     can_moderate: boolean;
 }
 
-export default function Show({ person, roles, history, sessions, devices, permissions, can_moderate }: Props) {
+export default function Show({ person, roles, history, sessions, devices, permissions, can_moderate, feed }: Props) {
     const can = (permission: string) => permissions.includes(permission);
     const base = `/desk/people/${person.id}`;
     const act = (method: 'post' | 'delete', path: string) =>
@@ -72,6 +88,14 @@ export default function Show({ person, roles, history, sessions, devices, permis
             value: (
                 <span className="k-num">
                     {person.followers_count} / {person.following_count}
+                </span>
+            ),
+        },
+        {
+            label: 'Blocked / muted by',
+            value: (
+                <span className="k-num">
+                    {person.blocked_by} / {person.muted_by} fans
                 </span>
             ),
         },
@@ -131,6 +155,15 @@ export default function Show({ person, roles, history, sessions, devices, permis
                                 </div>
                             ))}
                         </dl>
+                    </Card>
+
+                    <Card title="Home feed" padded={false}>
+                        <Deferred
+                            data="feed"
+                            fallback={<p className="m-0 px-[18px] py-6 text-sm text-muted">Measuring their feed…</p>}
+                        >
+                            {feed ? <FeedPanel feed={feed} /> : <span />}
+                        </Deferred>
                     </Card>
 
                     <Card
@@ -292,5 +325,47 @@ export default function Show({ person, roles, history, sessions, devices, permis
                 </div>
             </div>
         </DeskLayout>
+    );
+}
+
+/** Why someone's feed might be empty or slow, without showing a single post from it. */
+function FeedPanel({ feed }: { feed: FeedHealth }) {
+    const rows: { label: string; value: ReactNode }[] = [
+        {
+            label: 'Fans followed',
+            value: (
+                <span className="k-num">
+                    {feed.following}
+                    {feed.following_capped ? ' (only the first 2,000 are read)' : ''}
+                </span>
+            ),
+        },
+        {
+            label: 'Series feeding it',
+            value: (
+                <span className="k-num">
+                    {feed.watching}
+                    {feed.watching_capped ? ' (only the latest 500 are read)' : ''}
+                    {feed.dropped ? `, ${feed.dropped} dropped and left out` : ''}
+                </span>
+            ),
+        },
+        { label: 'Posts this week', value: <span className="k-num">{feed.posts_7d}</span> },
+        { label: 'Newest post', value: feed.newest_at ?? <span className="text-subtle">Nothing yet</span> },
+        { label: 'First page took', value: <span className="k-num">{feed.query_ms} ms</span> },
+    ];
+
+    return (
+        <dl className="m-0 divide-y divide-line">
+            {rows.map(({ label, value }) => (
+                <div
+                    key={label}
+                    className="grid gap-1 px-4 py-2.5 text-sm sm:grid-cols-[176px_minmax(0,1fr)] sm:gap-4 sm:px-[18px]"
+                >
+                    <dt className="text-muted">{label}</dt>
+                    <dd className="m-0 min-w-0 text-fg">{value}</dd>
+                </div>
+            ))}
+        </dl>
     );
 }

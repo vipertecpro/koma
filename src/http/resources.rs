@@ -1,7 +1,7 @@
 //! The shapes Koma sends to pages and API clients. Models never go out whole, so a new column
 //! can't leak into a response by accident.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::models::{Link, Standing, User};
 use crate::support::artwork;
@@ -101,7 +101,8 @@ impl Me {
 use crate::models::{Character, Episode, Series};
 
 /// A series as cards and lists show it.
-#[derive(Clone, Debug, Serialize)]
+// Track A: Deserialize, so /explore can keep cards in the cache.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SeriesCard {
     pub id: i64,
     pub slug: String,
@@ -147,7 +148,8 @@ impl From<&Series> for SeriesCard {
 }
 
 /// A character in a cast list or rail.
-#[derive(Clone, Debug, Serialize)]
+// Track A: Deserialize, so /explore can keep cards in the cache.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CharacterCard {
     pub slug: String,
     pub name: String,

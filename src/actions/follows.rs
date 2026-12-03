@@ -1,17 +1,34 @@
 use laravel::db;
+use laravel::validation::invalid;
 
+use crate::actions::blocks;
+use crate::actions::feed::MAX_FOLLOWS;
+use crate::actions::notifications::{self, About};
 use crate::models::User;
 
-/// Follows `followee` as `follower`. Following twice, or yourself, changes nothing. The counters
-/// move in the same transaction as the row, so they never drift from the truth.
+/// Follows `followee` as `follower`. Following twice, or yourself, changes nothing, and neither
+/// does following across a block. The counters move in the same transaction as the row, so they
+/// never drift from the truth.
+///
+/// A fan follows at most 2,000 others: the home feed reads that many, so a limit here means it
+/// never silently leaves anyone out.
 pub async fn follow(follower: &User, followee: &User) -> laravel::Result<bool> {
     if follower.id == followee.id {
         return Ok(false);
+    }
+    if follower.following_count >= MAX_FOLLOWS && !is_following(follower.id, followee.id).await? {
+        invalid!(follow => "You follow 2,000 fans, the most Koma allows. Unfollow someone to make room.");
     }
 
     let (follower_id, followee_id) = (follower.id, followee.id);
 
     db::transaction(async |_| {
+        // The same lock blocking takes, so a block made at this moment is seen here, or sees this.
+        lock_pair(follower_id, followee_id).await?;
+        if blocks::between(follower_id, followee_id).await? {
+            return Ok(false);
+        }
+
         let inserted = db::query!(
             "INSERT INTO follows (follower_id, followee_id) VALUES ({follower_id}, {followee_id}) \
              ON CONFLICT DO NOTHING"
@@ -21,6 +38,8 @@ pub async fn follow(follower: &User, followee: &User) -> laravel::Result<bool> {
 
         if inserted.rows_affected() == 1 {
             adjust_counts(follower_id, followee_id, 1).await?;
+            // Track A: the fan followed hears about it (docs/14).
+            notifications::notify(followee_id, follower, About::Follow).await?;
         }
 
         Ok(inserted.rows_affected() == 1)
@@ -55,12 +74,35 @@ pub async fn is_following(follower_id: i64, followee_id: i64) -> laravel::Result
     .unwrap_or(false))
 }
 
-async fn adjust_counts(follower_id: i64, followee_id: i64, by: i64) -> laravel::Result<()> {
-    // A follows B while B follows A: lock both fans in id order, so the two transactions can't
-    // each hold one row and wait for the other.
-    db::query!("SELECT id FROM users WHERE id IN ({follower_id}, {followee_id}) ORDER BY id FOR NO KEY UPDATE")
+/// Ends any follow between two fans, both ways, with the counts. Blocking calls it inside its
+/// own transaction, after `lock_pair`.
+pub async fn sever(a: i64, b: i64) -> laravel::Result<()> {
+    let followers = db::query!(
+        "DELETE FROM follows WHERE (follower_id = {a} AND followee_id = {b}) OR (follower_id = {b} AND followee_id = {a}) \
+         RETURNING follower_id"
+    )
+    .select_as::<i64>()
+    .await?;
+    for follower in followers {
+        let followee = if follower == a { b } else { a };
+        adjust_counts(follower, followee, -1).await?;
+    }
+
+    Ok(())
+}
+
+/// Locks both fans' rows in id order. A follows B while B follows A (or blocks A): the two
+/// transactions can't each hold one row and wait for the other.
+pub async fn lock_pair(a: i64, b: i64) -> laravel::Result<()> {
+    db::query!("SELECT id FROM users WHERE id IN ({a}, {b}) ORDER BY id FOR NO KEY UPDATE")
         .select()
         .await?;
+
+    Ok(())
+}
+
+async fn adjust_counts(follower_id: i64, followee_id: i64, by: i64) -> laravel::Result<()> {
+    lock_pair(follower_id, followee_id).await?;
     db::query!("UPDATE users SET following_count = following_count + {by} WHERE id = {follower_id}")
         .update()
         .await?;

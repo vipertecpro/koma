@@ -7,7 +7,8 @@ use laravel::validation::{ValidRequest, invalid};
 use serde_json::json;
 
 use crate::actions::sign_in::refuse_if_blocked;
-use crate::actions::{tokens, two_factor};
+use crate::actions::{tokens, two_factor, verification};
+use crate::http::handlers::api::setup::Setup;
 use crate::http::resources::Me;
 use crate::models::User;
 use crate::support::permission;
@@ -27,7 +28,7 @@ pub struct SignIn {
 }
 
 /// Signs the mobile app in and returns a token it keeps in the phone's secure storage.
-pub async fn store(form: ValidRequest<SignIn>) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn store(form: ValidRequest<SignIn>) -> laravel::Result<Response> {
     let limit = Limit::per_minute(5);
     let key = format!("api-login:{}|{}", form.email, form.request().ip());
 
@@ -39,9 +40,22 @@ pub async fn store(form: ValidRequest<SignIn>) -> laravel::Result<Json<serde_jso
     };
 
     refuse_if_blocked(&user)?;
-    // Verifying an email is what makes an account cost something, so the app can't skip it.
-    if !user.is_set_up() {
-        invalid!(email => "Finish setting up your account on the website first: verify your email and pick your interests.");
+
+    // An account whose email nobody has proved gets no token at all. The password was right, so
+    // saying so reveals nothing new; a fresh code goes out (capped per day) and the app moves to
+    // `POST /accounts/verification`.
+    if user.email_verified_at.is_none() {
+        rate_limit::clear(&key).await?;
+        if let Err(error) = verification::send_code(&user).await {
+            tracing::error!(%error, "the verification code couldn't be sent");
+        }
+
+        return Ok(Json(json!({
+            "message": "Verify your email first: we sent you a new code.",
+            "setup": Setup::from(&user),
+        }))
+        .with_status(StatusCode::FORBIDDEN)
+        .into_response());
     }
 
     if user.has_two_factor() {
@@ -63,10 +77,17 @@ pub async fn store(form: ValidRequest<SignIn>) -> laravel::Result<Json<serde_jso
     }
 
     rate_limit::clear(&key).await?;
+    // An account that hasn't finished the welcome steps gets a `setup` token, which opens only
+    // the setup endpoints (`actions::tokens`).
     let token = tokens::issue(&user, &form.device_name).await?;
     let is_staff = !permission::of(user.id).await?.is_empty();
 
-    Ok(Json(json!({ "token": token, "user": Me::new(&user, is_staff) })))
+    Ok(Json(json!({
+        "token": token,
+        "user": Me::new(&user, is_staff),
+        "setup": Setup::from(&user),
+    }))
+    .into_response())
 }
 
 /// Signs this device out by revoking the token it used.

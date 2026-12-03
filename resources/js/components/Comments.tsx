@@ -3,6 +3,8 @@ import { Avatar, Button, Icon, seriesTheme } from '@koma/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import { ClampedText, timeAgo } from '@/components/Post';
+import { ReactionBar } from '@/components/Reactions';
+import { Reporting } from '@/components/Report';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import type { Comment, Discussion as Page, Post, Replies, SharedProps } from '@/types';
 
@@ -38,7 +40,13 @@ export function Discussion({ post, discussion, thread }: { post: Post; discussio
     }, [thread]);
 
     if (post.removed) {
-        return <p className="k-discussion__note">Comments are closed while this post is removed.</p>;
+        return (
+            <p className="k-discussion__note">
+                {post.removed.held
+                    ? 'Comments open once a moderator has looked at this post.'
+                    : 'Comments are closed while this post is removed.'}
+            </p>
+        );
     }
     if (post.covered) {
         return (
@@ -218,6 +226,7 @@ function CommentItem({
     const [busy, setBusy] = useState(false);
     const reply = comment.parent_id !== null;
     const own = comment.is_own ? 'Delete your comment?' : 'Delete this comment from your post?';
+    const signedIn = usePage<SharedProps>().props.auth.user !== null;
 
     return (
         <article className="k-comment" data-reply={reply || undefined} aria-label={`Comment by ${comment.author.name}`}>
@@ -251,6 +260,14 @@ function CommentItem({
                     <ClampedText text={comment.body} lines={8} className="k-comment__text" />
                 ) : null}
 
+                {comment.removed ? null : (
+                    <ReactionBar
+                        url={`/comments/${comment.id}/reaction`}
+                        counts={comment.reactions}
+                        mine={comment.my_reaction}
+                    />
+                )}
+
                 <div className="k-comment__actions">
                     {comment.spoiler && !comment.covered ? (
                         <span className="k-comment__action k-comment__spoiler">
@@ -274,6 +291,18 @@ function CommentItem({
                             <Icon name="trash" size={14} />
                             Delete
                         </button>
+                    ) : null}
+                    {signedIn && !comment.is_own && !confirming ? (
+                        <Reporting
+                            target={{ type: 'comment', id: comment.id, label: reply ? 'this reply' : 'this comment' }}
+                        >
+                            {(open) => (
+                                <button type="button" className="k-comment__action" onClick={open}>
+                                    <Icon name="flag" size={14} />
+                                    Report
+                                </button>
+                            )}
+                        </Reporting>
                     ) : null}
                     {confirming ? (
                         <span className="k-post__confirm" style={{ marginLeft: 8 }}>

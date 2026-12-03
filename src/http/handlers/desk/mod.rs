@@ -16,6 +16,15 @@ pub mod roles;
 pub mod suspensions;
 pub mod two_factor_resets;
 pub mod verified_badges;
+// track D: messages
+pub mod conversations;
+// Track A: hashtags.
+pub mod tag_hidings;
+pub mod tags;
+
+// Track B (safety).
+pub mod proofs;
+pub mod rules;
 // Track C (community)
 pub mod clubs;
 pub mod events;

@@ -42,6 +42,8 @@ server_env() {
     echo "SERVER_PORT=$PORT"
     echo "SESSION_DRIVER=$SESSION_DRIVER"
     echo "LOG_LEVEL=warn"
+    # Signed-in reads such as /home allow one fan 120 a minute; a load test is one fan.
+    echo "KOMA_READS_PER_MINUTE=100000000"
 }
 
 # What the server effectively ran with: our overrides, then the settings it read from
@@ -97,16 +99,30 @@ http_status() {
     curl -s -o /dev/null -w '%{http_code}' -X "$method" "$@" "$(base_url)$path" || true
 }
 
-# inertia_headers PATH PARTIAL prints, one per line, the headers of the request a page makes
+# inertia_headers PATH PARTIAL [CURL OPTIONS...] prints, one per line, the headers of the request a page makes
 # for a deferred prop: an Inertia partial reload of PARTIAL, written "Component:prop,prop".
 # The asset version comes from the page itself; a stale one would get a 409 and a full reload.
 inertia_headers() {
-    local version
-    version="$(curl -s "$(base_url)$1" |
+    local version page="$1" partial="$2"
+    shift 2
+    version="$(curl -s "$@" "$(base_url)$page" |
         perl -0ne 'print $1 if m{<script data-page="app" type="application/json">(.*?)</script>}s' |
         jq -r .version)"
     printf '%s\n' -H "X-Inertia: true" -H "X-Inertia-Version: $version" \
-        -H "X-Inertia-Partial-Component: ${2%%:*}" -H "X-Inertia-Partial-Data: ${2#*:}"
+        -H "X-Inertia-Partial-Component: ${partial%%:*}" -H "X-Inertia-Partial-Data: ${partial#*:}"
+}
+
+# sign_in EMAIL prints a Cookie header value for a session signed in as EMAIL, with the seeded
+# password. Browsers prove a request is same-origin with Sec-Fetch-Site, which they only send
+# over HTTPS; the benchmark server speaks plain HTTP, so the header is set by hand. Prints
+# nothing when the sign-in didn't take: a wrong password goes back to /login, and an account
+# with two-step sign-in stops at /login/two-step.
+sign_in() {
+    local headers
+    headers="$(curl -s -o /dev/null -D - -X POST -H "Sec-Fetch-Site: same-origin" \
+        --data-urlencode "email=$1" --data-urlencode "password=password" "$(base_url)/login")"
+    grep -qiE '^location: .*/login(/two-step)?[[:space:]]*$' <<<"$headers" && return 0
+    sed -nE 's/^[Ss]et-[Cc]ookie: ([^;]+).*/\1/p' <<<"$headers" | paste -sd ';' - | sed 's/;/; /g'
 }
 
 wait_for_up() {

@@ -12,7 +12,14 @@
 # A fifth column, "Component:prop", measures the request a page makes afterwards for a
 # deferred prop (an Inertia partial reload) instead of the page itself.
 #
-# name      method  path            expected status  [partial reload]
+# The words after the status, in any order: a partial reload ("Component:prop", above) and whom
+# to sign in as first (password "password"), written "as=EMAIL", "as:EMAIL", a bare email or a
+# placeholder that resolves to one. Its session cookie goes with every request. "-" is an empty
+# column. A POST's query string is sent as its form body. {demo_id} is demo@koma.test's id,
+# {demo_conversation} their busiest conversation; {busy_fan} is the fan whose feed reads the most
+# rows; {mid_post} is a cursor halfway down a feed.
+#
+# name      method  path            expected status  [partial reload]  [as=email]
 up          GET     /up             200
 meta        GET     /api/v1/meta    200
 landing     GET     /               200
@@ -47,6 +54,51 @@ series_type      GET  /series?format=movie                         200
 series_donghua   GET  /series?origin=cn                            200
 series_az        GET  /series?letter=m                             200
 series_combined  GET  /series?genre=Action&format=tv&sort=newest   200
+# track F: API parity. A fan's watchlist through the keyset query the API pages with
+# (watchlist::lines, the (user_id, updated_at) index); GET /api/v1/users/{handle}/watchlist runs the
+# same statement fifty lines at a time behind the per-fan API limit.
+watchlist        GET  /@demo/watchlist                             200
+# track D: realtime. Signing a subscription (channel_auth) is no longer measured: its
+# `channel-grants` bucket allows 30 a minute per fan, so one client would measure the limiter.
+# track D: messages. The inbox (one range of the fan's own membership rows, each preview through a
+# lateral join), the newest page of the demo's longest conversation (30 messages decrypted), and the
+# badge's pulse, which a page without a live connection asks every 30 seconds.
+messages_inbox  GET  /messages                          200  -  as:demo@koma.test
+conversation    GET  /messages/{demo_conversation}      200  -  as:demo@koma.test
+messages_pulse  GET  /messages/pulse                    200  -  as:demo@koma.test
+# Track A: the home feed, signed in. The demo fan's first page; a page halfway down, as the
+# request a scroll makes (the feed prop alone, every rail skipped); and the busiest feed's first.
+home         GET  /home                     200  -          demo@koma.test
+home_older   GET  /home?before={mid_post}   200  Home:feed  demo@koma.test
+home_busy    GET  /home                     200  -          {busy_fan}
+saved        GET  /saved                    200  -          demo@koma.test
+tag          GET  /tags/{busy_tag}          200  -          -
+# Track A: notifications for the fan with the most groups ({busy_inbox}), and the unread count
+# the header and the app ask for.
+notifications GET /notifications           200  -          {busy_inbox}
+unread       GET  /notifications/unread     200  -          demo@koma.test
+# Track A: search and explore. {series_word} is a word of the most-watched title and {series_typo}
+# the same word misspelt; explore is the same for everyone and cached for five minutes.
+search       GET  /search?q={series_word}               200  -          -
+search_kind  GET  /search?q={series_word}&kind=series   200  -          -
+quick        GET  /search/quick?q={series_word}         200  -          demo@koma.test
+quick_typo   GET  /search/quick?q={series_typo}         200  -          demo@koma.test
+explore      GET  /explore                              200  -          -
+preview      GET  /previews/series/{series}             200  -          demo@koma.test
+# Track B (safety). B1: blocking and muting, signed in as the demo account, which has blocked two
+# fans and muted two. Every list leaves them out with one array parameter, so the signed-in
+# episode and comments should cost about what a guest's do. Settings → Safety lists both.
+episode_talk_signed  GET  /series/{busy_series}/ep/{busy_episode}  200  as=demo@koma.test
+comments_signed      GET  /p/{busy_post}                           200  Posts/Show:discussion  as=demo@koma.test
+safety_settings      GET  /settings/safety                         200  as=demo@koma.test
+# B2: reports. Settings → Safety now lists the demo account's own reports too, and the Proof
+# desk groups every open report, signed in as the seeded moderator.
+proof_desk           GET  /desk/proofs                             200  as=moderator@koma.test
+# B3: the Proof desk's busiest case: every open report, the text, the fan's history.
+proof_case           GET  /desk/proofs/post/{reported_post}        200  as=moderator@koma.test
+# B4: the rules page lists every rule with its hold counts.
+desk_rules           GET  /desk/rules                              200  as=moderator@koma.test
+# End of track B.
 # Track C (community). Friends: the demo fan's friends tab, two follows joined on each other.
 friends          GET  /@demo/friends                               200
 # Clubs: browsing by size (keyset on members_count), and a public club's page with its board,

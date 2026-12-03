@@ -8,6 +8,9 @@ mod post;
 mod role;
 mod series;
 mod user;
+// track D: messages
+mod conversation;
+mod message;
 // Track C (community)
 mod club;
 mod event;
@@ -25,6 +28,9 @@ pub use role::{DeskPolicy, Role};
 pub use role::Hosted;
 pub use series::{Series, SeriesFactory};
 pub use user::{Link, Standing, User, UserFactory, handle_from};
+// track D: messages
+pub use conversation::{Conversation, ConversationDeskPolicy};
+pub use message::Message;
 // Track C (community)
 pub use club::{Club, ClubFactory};
 pub use event::{Event, EventFactory};

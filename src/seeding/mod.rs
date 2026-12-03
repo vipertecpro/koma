@@ -7,7 +7,15 @@ pub mod bulk;
 pub mod catalogue;
 pub mod comments;
 pub mod fans;
+// track D: messages
+pub mod messages;
 mod names;
 pub mod posts;
+// Track A: hashtags, reactions, saved posts and notifications.
+pub mod notifications;
+pub mod social;
+
+// Track B (safety): blocks and mutes, then reports, decisions, rules and appeals.
+pub mod safety;
 // Track C (community)
 pub mod community;

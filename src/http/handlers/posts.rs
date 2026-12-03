@@ -84,12 +84,18 @@ pub async fn store(
         (_, Some(page)) => Some(format!("/pages/{}", page.slug)),
         _ => None,
     };
-    let mut draft = draft(form).await?;
+    let mut draft = draft(&user, form).await?;
     draft.club = club;
     draft.page = page;
+    // Track B (safety): a post the rules hold opens with that said, instead of "Posted.". Only its
+    // author can see it, so it opens on its own page rather than in the club or on the page.
+    let (status, back) = match draft.hold {
+        Some(_) => (crate::actions::rules::HELD_MESSAGE, None),
+        None => ("Posted.", back),
+    };
     let id = posts::publish(&user, draft).await?;
 
-    Ok(Redirect::to(back.unwrap_or_else(|| format!("/p/{id}"))).with("status", "Posted."))
+    Ok(Redirect::to(back.unwrap_or_else(|| format!("/p/{id}"))).with("status", status))
 }
 
 /// `/p/{id}`. Anyone may read a post, except a removed one, which only its author still sees.

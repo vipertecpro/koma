@@ -1,0 +1,260 @@
+{
+  "date": "2026-12-03T19:53:59+0530",
+  "scenario_set": "channel_auth+messages_inbox+conversation+messages_pulse",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "Battery Power",
+    "load_average": "14.93 7.92 8.28",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.5",
+    "oha": "oha 1.16.0",
+    "git_commit": "d0a430b",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T19:51:41"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "vite-dev-server"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 23424
+  },
+  "scenarios": [
+    {
+      "name": "channel_auth",
+      "method": "POST",
+      "path": "/broadcasting/auth?socket_id=1.1&channel_name=private-users.1 (signed in)",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 21693.98463750781,
+        "p50_ms": 2.2040409999999997,
+        "p95_ms": 2.8765,
+        "p99_ms": 3.6471250000000004
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 63392,
+      "runs": [
+        {
+          "rps": 19997.947961545626,
+          "p50_ms": 2.2953330000000003,
+          "p95_ms": 3.304667,
+          "p99_ms": 6.305791,
+          "statuses": {
+            "200": 200065
+          },
+          "errors": 0
+        },
+        {
+          "rps": 21693.98463750781,
+          "p50_ms": 2.2040409999999997,
+          "p95_ms": 2.8765,
+          "p99_ms": 3.6471250000000004,
+          "statuses": {
+            "200": 217004
+          },
+          "errors": 0
+        },
+        {
+          "rps": 22233.195851967954,
+          "p50_ms": 2.195917,
+          "p95_ms": 2.68875,
+          "p99_ms": 3.102083,
+          "statuses": {
+            "200": 222416
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/channel_auth-run1.json",
+        "raw/channel_auth-run2.json",
+        "raw/channel_auth-run3.json"
+      ]
+    },
+    {
+      "name": "messages_inbox",
+      "method": "GET",
+      "path": "/messages (signed in)",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 8504.283234003318,
+        "p50_ms": 5.664459,
+        "p95_ms": 7.288167,
+        "p99_ms": 9.371
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 68544,
+      "runs": [
+        {
+          "rps": 8600.775681498662,
+          "p50_ms": 5.568625,
+          "p95_ms": 7.288167,
+          "p99_ms": 9.371,
+          "statuses": {
+            "200": 86065
+          },
+          "errors": 0
+        },
+        {
+          "rps": 8267.451038057308,
+          "p50_ms": 5.8007919999999995,
+          "p95_ms": 7.81925,
+          "p99_ms": 10.304416,
+          "statuses": {
+            "200": 82722
+          },
+          "errors": 0
+        },
+        {
+          "rps": 8504.283234003318,
+          "p50_ms": 5.664459,
+          "p95_ms": 7.220792,
+          "p99_ms": 8.134709,
+          "statuses": {
+            "200": 85088
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/messages_inbox-run1.json",
+        "raw/messages_inbox-run2.json",
+        "raw/messages_inbox-run3.json"
+      ]
+    },
+    {
+      "name": "conversation",
+      "method": "GET",
+      "path": "/messages/1 (signed in)",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 5339.546625211151,
+        "p50_ms": 8.924083,
+        "p95_ms": 13.359792,
+        "p99_ms": 17.806833
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 70976,
+      "runs": [
+        {
+          "rps": 6429.876527291021,
+          "p50_ms": 7.405,
+          "p95_ms": 9.9645,
+          "p99_ms": 11.831792,
+          "statuses": {
+            "200": 64337
+          },
+          "errors": 0
+        },
+        {
+          "rps": 5339.546625211151,
+          "p50_ms": 8.924083,
+          "p95_ms": 13.359792,
+          "p99_ms": 17.806833,
+          "statuses": {
+            "200": 53447
+          },
+          "errors": 0
+        },
+        {
+          "rps": 4005.581297202197,
+          "p50_ms": 9.363042,
+          "p95_ms": 17.486874999999998,
+          "p99_ms": 91.289791,
+          "statuses": {
+            "200": 40499
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/conversation-run1.json",
+        "raw/conversation-run2.json",
+        "raw/conversation-run3.json"
+      ]
+    },
+    {
+      "name": "messages_pulse",
+      "method": "GET",
+      "path": "/messages/pulse (signed in)",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 14705.855095201057,
+        "p50_ms": 3.1437079999999997,
+        "p95_ms": 4.988125,
+        "p99_ms": 7.8368329999999995
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 56128,
+      "runs": [
+        {
+          "rps": 5687.999901231276,
+          "p50_ms": 3.164625,
+          "p95_ms": 13.798084000000001,
+          "p99_ms": 184.762959,
+          "statuses": {
+            "200": 56904
+          },
+          "errors": 0
+        },
+        {
+          "rps": 15378.450517581425,
+          "p50_ms": 2.961292,
+          "p95_ms": 4.839291,
+          "p99_ms": 7.798125000000001,
+          "statuses": {
+            "200": 153847
+          },
+          "errors": 0
+        },
+        {
+          "rps": 14705.855095201057,
+          "p50_ms": 3.1437079999999997,
+          "p95_ms": 4.988125,
+          "p99_ms": 7.8368329999999995,
+          "statuses": {
+            "200": 147112
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/messages_pulse-run1.json",
+        "raw/messages_pulse-run2.json",
+        "raw/messages_pulse-run3.json"
+      ]
+    }
+  ]
+}

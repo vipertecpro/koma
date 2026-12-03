@@ -10,7 +10,13 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::actions::blocks::{self, Visibility};
+use crate::actions::mentions;
+use crate::actions::notifications::{self, About};
 use crate::actions::posts::{self, Author, PostCard, Reader, Removal};
+use crate::actions::reactions::{self, On, Tally};
+// Track B (safety): word, link and spoiler rules.
+use crate::actions::rules;
 use crate::models::{Comment, User};
 
 pub const MAX_BODY: usize = 1_000;
@@ -48,6 +54,9 @@ pub struct CommentCard {
     /// Shown only to staff, in The Desk.
     pub removed: Option<Removal>,
     pub replies_count: i32,
+    /// Track A: reactions, most used first, and this reader's own.
+    pub reactions: Vec<Tally>,
+    pub my_reaction: Option<String>,
     /// The first replies under a comment; a reply's own list is always empty.
     pub replies: Vec<CommentCard>,
     /// Where the rest of the thread starts, when there is more of it to read.
@@ -94,8 +103,20 @@ pub async fn open_thread(comment: &Comment, fan: &User) -> laravel::Result<Comme
     Ok(root)
 }
 
-/// Writes a comment, or a reply when `thread` is given, and counts it on the post and thread.
-pub async fn write(author: &User, post_id: i64, thread: Option<&Comment>, form: CommentForm) -> laravel::Result<i64> {
+/// A comment just written, and whether Koma's rules held it for a moderator (track B).
+pub struct Written {
+    pub id: i64,
+    pub held: bool,
+}
+
+/// Writes a comment, or a reply when `thread` is given, and counts it on the post and thread. A
+/// comment the rules hold is written already down and isn't counted until a moderator lets it up.
+pub async fn write(
+    author: &User,
+    post_id: i64,
+    thread: Option<&Comment>,
+    form: CommentForm,
+) -> laravel::Result<Written> {
     let body = posts::clean(&form.body);
     if body.is_empty() {
         invalid!(body => "Write something first.");
@@ -103,6 +124,14 @@ pub async fn write(author: &User, post_id: i64, thread: Option<&Comment>, form: 
     if body.chars().count() > MAX_BODY {
         invalid!(body => "Keep it to 1,000 characters.");
     }
+    blocks::refuse_mentions(author.id, &body).await?;
+    // Track B (safety): under a spoiler post, a comment is behind the post's shield already.
+    let under_spoiler = db::query!("SELECT spoiler FROM posts WHERE id = {post_id}")
+        .scalar::<bool>()
+        .await?
+        .unwrap_or(false);
+    let hold = rules::check(&body, form.spoiler || under_spoiler).await?;
+    let held = hold.is_some();
 
     let (user_id, spoiler) = (author.id, form.spoiler);
     let parent_id = thread.map(|thread| thread.id);
@@ -118,20 +147,64 @@ pub async fn write(author: &User, post_id: i64, thread: Option<&Comment>, form: 
         }
 
         let id = db::query!(
-            "INSERT INTO comments (post_id, user_id, parent_id, body, spoiler, created_at, updated_at) \
-             VALUES ({post_id}, {user_id}, {parent_id}, {body}, {spoiler}, now(), now()) RETURNING id"
+            "INSERT INTO comments (post_id, user_id, parent_id, body, spoiler, held, removed_at, created_at, updated_at) \
+             VALUES ({post_id}, {user_id}, {parent_id}, {body}, {spoiler}, {held}, CASE WHEN {held} THEN now() END, \
+                 now(), now()) RETURNING id"
         )
         .scalar::<i64>()
         .await?
         .ok_or_else(|| laravel::abort(500))?;
 
-        add(post_id, 1).await?;
-        if let Some(thread) = parent_id {
-            add_replies(thread, 1).await?;
+        match &hold {
+            Some(hold) => rules::file(hold, "comment", id, user_id, &body).await?,
+            None => {
+                add(post_id, 1).await?;
+                if let Some(thread) = parent_id {
+                    add_replies(thread, 1).await?;
+                }
+            }
         }
 
-        Ok(id)
+        // Track A: who hears about it (docs/14). Not while the rules hold it: nobody else can see it.
+        // A moderator letting it up announces it then (`restore`).
+        if !held {
+            announce(author, post_id, parent_id, id, &body).await?;
+        }
+
+        Ok(Written { id, held })
     })
+    .await
+}
+
+/// Tells who should hear about a comment once others can read it: the post's author, or the
+/// thread's starter for a reply, and the fans it mentions.
+async fn announce(author: &User, post_id: i64, thread: Option<i64>, id: i64, body: &str) -> laravel::Result<()> {
+    let (recipient, about) = match thread {
+        Some(thread_id) => (
+            db::query!("SELECT user_id FROM comments WHERE id = {thread_id}")
+                .scalar::<i64>()
+                .await?,
+            About::Reply { post_id, thread_id },
+        ),
+        None => (
+            db::query!("SELECT user_id FROM posts WHERE id = {post_id}")
+                .scalar::<i64>()
+                .await?,
+            About::Comment { post_id },
+        ),
+    };
+    if let Some(recipient) = recipient {
+        notifications::notify(recipient, author, about).await?;
+    }
+
+    mentions::notify(
+        author,
+        body,
+        About::CommentMention {
+            post_id,
+            comment_id: id,
+        },
+    )
     .await
 }
 
@@ -184,23 +257,36 @@ pub async fn delete(comment: &Comment) -> laravel::Result<()> {
     .await
 }
 
-/// Staff taking a comment down. It stays, so it can be restored. False when it already was.
+/// Staff taking a comment down. It stays, so it can be restored. False when it already was. A
+/// comment held by the rules is already down and was never counted; removing it gives it the
+/// staff member's reason and ends the hold, and leaves the counts alone.
 pub async fn remove(staff: &User, comment: &Comment, reason: &str) -> laravel::Result<bool> {
     let (id, staff_id) = (comment.id, staff.id);
     let (post_id, parent_id) = (comment.post_id, comment.parent_id);
 
+    #[derive(db::FromRow)]
+    struct Removed {
+        replies_count: i32,
+        was_held: bool,
+    }
+
     db::transaction(async |_| {
         lock_post(post_id).await?;
-        let replies = db::query!(
-            "UPDATE comments SET removed_at = now(), removed_by = {staff_id}, removal_reason = {reason}, \
-             updated_at = now() WHERE id = {id} AND removed_at IS NULL RETURNING replies_count"
+        let removed = db::query!(
+            "UPDATE comments c SET removed_at = coalesce(c.removed_at, now()), removed_by = {staff_id}, \
+                 removal_reason = {reason}, held = false, updated_at = now() \
+             FROM (SELECT id, held FROM comments WHERE id = {id}) old \
+             WHERE c.id = old.id AND (c.removed_at IS NULL OR c.held) \
+             RETURNING c.replies_count, old.held AS was_held"
         )
-        .scalar::<i32>()
+        .select_one_as::<Removed>()
         .await?;
-        let Some(replies) = replies else {
+        let Some(removed) = removed else {
             return Ok(false);
         };
-        recount_after(post_id, parent_id, replies, -1).await?;
+        if !removed.was_held {
+            recount_after(post_id, parent_id, removed.replies_count, -1).await?;
+        }
 
         Ok(true)
     })
@@ -213,16 +299,28 @@ pub async fn restore(comment: &Comment) -> laravel::Result<bool> {
 
     db::transaction(async |_| {
         lock_post(post_id).await?;
-        let replies = db::query!(
-            "UPDATE comments SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, updated_at = now() \
-             WHERE id = {id} AND removed_at IS NOT NULL RETURNING replies_count"
-        )
-        .scalar::<i32>()
-        .await?;
-        let Some(replies) = replies else {
+        // Read under the post's lock, so of two moderators letting it up at once, one restores it
+        // and announces it, and the other finds it up already.
+        let held = db::query!("SELECT held FROM comments WHERE id = {id} AND removed_at IS NOT NULL")
+            .scalar::<bool>()
+            .await?;
+        let Some(held) = held else {
             return Ok(false);
         };
+        let replies = db::query!(
+            "UPDATE comments SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, held = false, \
+                 updated_at = now() \
+             WHERE id = {id} RETURNING replies_count"
+        )
+        .scalar::<i32>()
+        .await?
+        .unwrap_or(0);
         recount_after(post_id, parent_id, replies, 1).await?;
+        // Held by the rules, it was never announced (see `write`). A comment staff took down had
+        // been, so putting it back says nothing.
+        if held && let Some(author) = User::find(comment.user_id).await? {
+            announce(&author, post_id, parent_id, id, &comment.body).await?;
+        }
 
         Ok(true)
     })
@@ -300,10 +398,15 @@ async fn add_replies(thread: i64, by: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// One comment, if this reader may see it: its author isn't banned and staff haven't removed it.
+/// One comment, if this reader may see it: its author isn't banned, no block stands between them
+/// and staff haven't removed it.
 pub async fn find(id: i64, reader: Reader) -> laravel::Result<Option<CommentCard>> {
     let (viewer, staff) = reader_parts(reader);
-    Ok(hydrate(&[id], viewer, staff, None).await?.into_iter().next())
+    let visibility = Visibility::of(viewer).await?;
+    Ok(hydrate(&[id], viewer, staff, None, visibility.everywhere())
+        .await?
+        .into_iter()
+        .next())
 }
 
 /// A page of the post's comments, newest first, each with its first replies. Nothing while the
@@ -316,17 +419,21 @@ pub async fn on_post(post: &PostCard, viewer: Option<i64>, before: Option<i64>) 
         });
     }
 
+    // A thread is a list the reader didn't ask for by author: muted fans leave it as well as blocked.
+    let visibility = Visibility::of(viewer).await?;
+    let hidden = visibility.in_lists();
     let (post_id, before, limit) = (post.id, before.unwrap_or(i64::MAX), PAGE + 1);
     let mut ids = db::query!(
         "SELECT id FROM comments WHERE post_id = {post_id} AND parent_id IS NULL AND removed_at IS NULL \
-         AND id < {before} ORDER BY id DESC LIMIT {limit}"
+         AND id < {before} AND user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
+         ORDER BY id DESC LIMIT {limit}"
     )
     .select_as::<i64>()
     .await?;
     let next = (ids.len() as i64 > PAGE).then(|| ids[PAGE as usize - 1]);
     ids.truncate(PAGE as usize);
 
-    let comments = with_replies(&ids, post, viewer).await?;
+    let comments = with_replies(&ids, post, viewer, hidden).await?;
 
     Ok(Comments { comments, next })
 }
@@ -346,10 +453,12 @@ pub async fn in_thread(
         });
     }
 
+    let visibility = Visibility::of(viewer).await?;
+    let hidden = visibility.in_lists();
     let (thread_id, after, limit) = (thread.id, after.unwrap_or(0), THREAD_PAGE + 1);
     let mut ids = db::query!(
         "SELECT id FROM comments WHERE parent_id = {thread_id} AND removed_at IS NULL AND id > {after} \
-         ORDER BY id LIMIT {limit}"
+         AND user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) ORDER BY id LIMIT {limit}"
     )
     .select_as::<i64>()
     .await?;
@@ -358,7 +467,7 @@ pub async fn in_thread(
 
     Ok(Replies {
         thread: thread.id,
-        replies: hydrate(&ids, viewer, false, Some(post)).await?,
+        replies: hydrate(&ids, viewer, false, Some(post), hidden).await?,
         next,
     })
 }
@@ -402,13 +511,19 @@ pub async fn for_desk(removed: bool, author_id: Option<i64>, before: Option<i64>
     ids.truncate(PAGE as usize);
 
     Ok(Comments {
-        comments: hydrate(&ids, None, true, None).await?,
+        comments: hydrate(&ids, None, true, None, "").await?,
         next,
     })
 }
 
-/// The comments, each with its first replies, in the order given.
-async fn with_replies(ids: &[i64], post: &PostCard, viewer: Option<i64>) -> laravel::Result<Vec<CommentCard>> {
+/// The comments, each with its first replies, in the order given. Replies by fans in `hidden`
+/// are skipped, so a thread's preview still shows two replies when there are two to show.
+async fn with_replies(
+    ids: &[i64],
+    post: &PostCard,
+    viewer: Option<i64>,
+    hidden: &str,
+) -> laravel::Result<Vec<CommentCard>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -424,6 +539,7 @@ async fn with_replies(ids: &[i64], post: &PostCard, viewer: Option<i64>) -> lara
     let previews = db::query!(
         "SELECT t.id AS parent_id, r.id FROM unnest(string_to_array({list}, ',')::bigint[]) AS t(id) \
          CROSS JOIN LATERAL (SELECT c.id FROM comments c WHERE c.parent_id = t.id AND c.removed_at IS NULL \
+                             AND c.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
                              ORDER BY c.id LIMIT {per_thread}) AS r \
          LIMIT {limit}"
     )
@@ -432,7 +548,7 @@ async fn with_replies(ids: &[i64], post: &PostCard, viewer: Option<i64>) -> lara
 
     let mut all = ids.to_vec();
     all.extend(previews.iter().map(|preview| preview.id));
-    let mut cards = hydrate(&all, viewer, false, Some(post)).await?;
+    let mut cards = hydrate(&all, viewer, false, Some(post), hidden).await?;
     let replies = cards.split_off(cards.iter().take_while(|card| card.parent_id.is_none()).count());
 
     for card in &mut cards {
@@ -464,20 +580,24 @@ struct Row {
     replies_count: i32,
     removed_at: Option<Timestamp>,
     removal_reason: Option<String>,
+    held: bool,
     created_at: Timestamp,
     author_name: String,
     author_handle: String,
     author_avatar: Option<String>,
     author_verified: bool,
+    my_reaction: Option<String>,
 }
 
 /// Loads comments by id, in the order given. With `post`, spoilers follow that post's shield for
-/// this reader; without one (The Desk) nothing is covered.
+/// this reader; without one (The Desk) nothing is covered. Fans never get comments by the fans
+/// in `hidden` (see `blocks::Visibility`).
 async fn hydrate(
     ids: &[i64],
     viewer: Option<i64>,
     staff: bool,
     post: Option<&PostCard>,
+    hidden: &str,
 ) -> laravel::Result<Vec<CommentCard>> {
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -485,15 +605,17 @@ async fn hydrate(
 
     // The same shape as posts::hydrate: one array parameter and a LIMIT, so one cached plan fits
     // every page size.
-    let (list, limit) = (join(ids), ids.len() as i64);
+    let (list, limit, viewer_id) = (join(ids), ids.len() as i64, viewer.unwrap_or(0));
     let rows = match staff {
         false => {
             db::query!(
                 "SELECT c.id, c.post_id, c.user_id, c.parent_id, c.body, c.spoiler, c.replies_count, c.removed_at, \
-                    c.removal_reason, c.created_at, u.name AS author_name, u.handle AS author_handle, \
-                    u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified \
+                    c.removal_reason, c.held, c.created_at, u.name AS author_name, u.handle AS author_handle, \
+                    u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
+                    (SELECT r.kind FROM comment_reactions r WHERE r.comment_id = c.id AND r.user_id = {viewer_id}) AS my_reaction \
                  FROM comments c JOIN users u ON u.id = c.user_id \
                  WHERE c.id = ANY(string_to_array({list}, ',')::bigint[]) AND u.banned_at IS NULL \
+                   AND c.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
                  LIMIT {limit}"
             )
             .select_as::<Row>()
@@ -502,8 +624,9 @@ async fn hydrate(
         true => {
             db::query!(
                 "SELECT c.id, c.post_id, c.user_id, c.parent_id, c.body, c.spoiler, c.replies_count, c.removed_at, \
-                    c.removal_reason, c.created_at, u.name AS author_name, u.handle AS author_handle, \
-                    u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified \
+                    c.removal_reason, c.held, c.created_at, u.name AS author_name, u.handle AS author_handle, \
+                    u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
+                    NULL::text AS my_reaction \
                  FROM comments c JOIN users u ON u.id = c.user_id \
                  WHERE c.id = ANY(string_to_array({list}, ',')::bigint[]) \
                  LIMIT {limit}"
@@ -513,16 +636,21 @@ async fn hydrate(
         }
     };
 
+    let mut tallies = reactions::tallies(On::Comments, ids).await?;
+
     let mut cards = Vec::with_capacity(rows.len());
     for id in ids {
         let Some(row) = rows.iter().find(|row| row.id == *id) else {
             continue;
         };
-        // Fans never see a removed comment, even their own: The Desk is where removals live.
-        if row.removed_at.is_some() && !staff {
+        let is_own = viewer == Some(row.user_id);
+        // Fans never see a removed comment, even their own: The Desk is where removals live. The
+        // one exception is a comment the rules hold, which its author may open by itself (track B):
+        // the app shows it as held right after writing it. Lists never include it.
+        let held_own = row.held && is_own;
+        if row.removed_at.is_some() && !staff && !held_own {
             continue;
         }
-        let is_own = viewer == Some(row.user_id);
         let covered = row.spoiler && !is_own && post.is_some_and(|post| post.shields_spoilers);
 
         cards.push(CommentCard {
@@ -541,14 +669,17 @@ async fn hydrate(
             posted_at: iso(row.created_at),
             is_own,
             can_delete: is_own || post.is_some_and(|post| post.is_own),
-            removed: match staff {
+            removed: match staff || held_own {
                 true => row.removed_at.map(|at| Removal {
                     at: iso(at),
                     reason: row.removal_reason.clone(),
+                    held: row.held,
                 }),
                 false => None,
             },
             replies_count: row.replies_count,
+            reactions: tallies.remove(&row.id).unwrap_or_default(),
+            my_reaction: row.my_reaction.clone(),
             replies: Vec::new(),
             replies_next: None,
         });

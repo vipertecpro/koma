@@ -1,0 +1,9 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Hi {{ name }}</h1>
+    <p>Someone signed in to your Koma account asked to change its email address to <strong>{{ masked }}</strong>. Your account stays on this address until a code sent to the new one is entered. Every other browser and phone was signed out.</p>
+    <p>If you asked for this, there's nothing more to do.</p>
+    <p>If you didn't, someone may know your password. Reset it from the sign-in page, and reply to this email if you need help.</p>
+{% endblock %}

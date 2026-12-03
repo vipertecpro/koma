@@ -12,15 +12,20 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::actions::blocks::{self, Visibility};
+use crate::actions::notifications::About;
+use crate::actions::reactions::{self, On, Tally};
 use crate::actions::spoilers::{self, Progress};
-use crate::actions::{avatars, post_pictures};
+use crate::actions::{avatars, hashtags, mentions, post_pictures};
+// Track B (safety): word, link and spoiler rules.
+use crate::actions::rules;
 use crate::models::{Episode, Post, Series, User};
 
 pub const MAX_BODY: usize = 2_000;
 pub const MAX_PICTURES: usize = 4;
 /// Fan art is often tall; 2,048 pixels keeps it sharp on a phone without storing a camera's 48 MP.
 const MAX_SIDE: u32 = 2_048;
-const PAGE: i64 = 20;
+pub(crate) const PAGE: i64 = 20;
 
 /// A picture ready to store. It has been decoded and encoded again, so camera metadata such as
 /// GPS location is gone, and anything that only claimed to be a picture has been refused.
@@ -67,6 +72,8 @@ pub struct Draft {
     pub episode_number: Option<i32>,
     pub spoiler: bool,
     pub pictures: Vec<Picture>,
+    /// Track B (safety): the rule that holds it for a moderator, if one does.
+    pub hold: Option<rules::Hold>,
     /// The club it's posted in, if any (track C). Set by `clubs::for_posting`, which checks the
     /// author is a member.
     pub club: Option<InClub>,
@@ -93,9 +100,13 @@ pub struct AsPage {
 /// Stores the pictures, then writes the post and its pictures in one transaction. If storing or
 /// the write fails, the files stored so far are deleted again and the first error is returned.
 pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
-    // A private club's pictures never touch the public disk.
+    // A private club's pictures never touch the public disk (track C), and a held post's start on
+    // the private disk, like a removed post's (track B).
     let private = draft.club.as_ref().is_some_and(|club| club.private);
-    let disk = storage::disk(if private { "local" } else { "public" })?;
+    let disk = storage::disk(match private || draft.hold.is_some() {
+        true => "local",
+        false => "public",
+    })?;
     let mut paths = Vec::with_capacity(draft.pictures.len());
     for picture in &draft.pictures {
         let path = format!("posts/{}.jpg", laravel::str::random(32).to_lowercase());
@@ -112,11 +123,14 @@ pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
     let images_count = draft.pictures.len() as i16;
     let club_id = draft.club.as_ref().map(|club| club.id);
     let page_id = draft.page.as_ref().map(|page| page.id);
+    let held = draft.hold.is_some();
 
     let written = db::transaction(async |_| {
         let id = db::query!(
-            "INSERT INTO posts (user_id, body, series_id, episode_number, spoiler, images_count, club_id, page_id, created_at, updated_at) \
-             VALUES ({user_id}, {body}, {series_id}, {episode_number}, {spoiler}, {images_count}, {club_id}, {page_id}, now(), now()) \
+            "INSERT INTO posts (user_id, body, series_id, episode_number, spoiler, images_count, held, removed_at, \
+                 club_id, page_id, created_at, updated_at) \
+             VALUES ({user_id}, {body}, {series_id}, {episode_number}, {spoiler}, {images_count}, {held}, \
+                 CASE WHEN {held} THEN now() END, {club_id}, {page_id}, now(), now()) \
              RETURNING id"
         )
         .scalar::<i64>()
@@ -133,6 +147,15 @@ pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
             )
             .statement()
             .await?;
+        }
+        // Track A: a held post's tags are linked but not counted until a moderator lets it up, and
+        // nobody hears about it while only its author can see it.
+        hashtags::attach(id, &hashtags::parse(body), !held).await?;
+        // Track B (safety): a held post waits on the Proof desk under a report from the rules.
+        match &draft.hold {
+            Some(hold) => rules::file(hold, "post", id, user_id, body).await?,
+            // Track A: fans named in the post hear about it (docs/14).
+            None => mentions::notify(author, body, About::PostMention { post_id: id }).await?,
         }
 
         Ok(id)
@@ -153,36 +176,76 @@ pub async fn delete(post: &Post) -> laravel::Result<()> {
     let paths = db::query!("SELECT path FROM post_images WHERE post_id = {id}")
         .select_as::<String>()
         .await?;
-    db::query!("DELETE FROM posts WHERE id = {id}").delete().await?;
+    db::transaction(async |_| {
+        // A removed post's tags were already taken off their counts. Locked, so a removal
+        // landing at the same moment can't take them off twice.
+        let live = db::query!("SELECT removed_at IS NULL FROM posts WHERE id = {id} FOR UPDATE")
+            .scalar::<bool>()
+            .await?;
+        if live == Some(true) {
+            hashtags::adjust(id, -1).await?;
+        }
+        db::query!("DELETE FROM posts WHERE id = {id}").delete().await?;
+
+        Ok(())
+    })
+    .await?;
     post_pictures::delete(&paths).await;
 
     Ok(())
 }
 
 /// Staff taking a post down. It stays in the database, so it can be restored, and its author
-/// still sees it with the reason. False when it was already removed.
+/// still sees it with the reason. False when it was already removed. A post held by the rules is
+/// already down; removing it gives it the staff member's reason and ends the hold.
 pub async fn remove(staff: &User, post: &Post, reason: &str) -> laravel::Result<bool> {
     let (id, staff_id) = (post.id, staff.id);
-    let changed = db::query!(
-        "UPDATE posts SET removed_at = now(), removed_by = {staff_id}, removal_reason = {reason}, updated_at = now() \
-         WHERE id = {id} AND removed_at IS NULL"
+    // Whether it was live before: a held post's tags were never counted, so only a live one's
+    // come off.
+    let was_live = db::query!(
+        "UPDATE posts SET removed_at = coalesce(removed_at, now()), removed_by = {staff_id}, \
+             removal_reason = {reason}, held = false, updated_at = now() \
+         WHERE id = {id} AND (removed_at IS NULL OR held) \
+         RETURNING old.removed_at IS NULL"
     )
-    .update()
+    .scalar::<bool>()
     .await?;
+    if was_live == Some(true) {
+        hashtags::adjust(id, -1).await?;
+    }
 
-    Ok(changed == 1)
+    Ok(was_live.is_some())
 }
 
 pub async fn restore(post: &Post) -> laravel::Result<bool> {
     let id = post.id;
-    let changed = db::query!(
-        "UPDATE posts SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, updated_at = now() \
-         WHERE id = {id} AND removed_at IS NOT NULL"
-    )
-    .update()
-    .await?;
 
-    Ok(changed == 1)
+    db::transaction(async |_| {
+        // Locked, so of two moderators letting it up at once, one restores and announces it, and
+        // the other finds it up already.
+        let held = db::query!("SELECT held FROM posts WHERE id = {id} AND removed_at IS NOT NULL FOR UPDATE")
+            .scalar::<bool>()
+            .await?;
+        let Some(held) = held else {
+            return Ok(false);
+        };
+        db::query!(
+            "UPDATE posts SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, held = false, \
+                 updated_at = now() \
+             WHERE id = {id}"
+        )
+        .update()
+        .await?;
+        hashtags::adjust(id, 1).await?;
+        // Held by the rules, it was never announced (see `publish`): the fans it names hear now. A
+        // post staff took down had been, so putting it back says nothing.
+        if held && let Some(author) = User::find(post.user_id).await? {
+            mentions::notify(&author, &post.body, About::PostMention { post_id: id }).await?;
+        }
+
+        Ok(true)
+    })
+    .await
 }
 
 /// Tidies what a fan wrote before it's checked and kept:
@@ -256,6 +319,10 @@ pub struct PostCard {
     pub pictures: Vec<PostPicture>,
     pub pictures_count: i16,
     pub comments_count: i32,
+    /// Track A: reactions, most used first, and this reader's own; whether this reader saved it.
+    pub reactions: Vec<Tally>,
+    pub my_reaction: Option<String>,
+    pub saved: bool,
     pub series: Option<PostSeries>,
     /// The club it was posted in. Only ever set for a reader who may see inside the club.
     pub club: Option<PostClub>,
@@ -316,6 +383,8 @@ pub struct PostPage {
 pub struct Removal {
     pub at: String,
     pub reason: Option<String>,
+    /// Track B (safety): held by Koma's rules until a moderator decides, rather than removed.
+    pub held: bool,
 }
 
 /// One page of posts and the cursor for the next, newest first.
@@ -332,11 +401,55 @@ pub enum Reader {
     Staff,
 }
 
-/// One post, if this reader may see it. `reveal` uncovers a spoiler the reader chose to see.
-pub async fn find(id: i64, reader: Reader, reveal: bool) -> laravel::Result<Option<PostCard>> {
-    Ok(hydrate(&[id], reader, reveal).await?.into_iter().next())
+/// What the shield covers on a screen.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Cover {
+    /// Profiles, episode pages and the post page: what the author marked as a spoiler.
+    Marked,
+    /// The home feed, which brings posts to you unasked: marked spoilers, and any post about an
+    /// episode the shield covers for you, marked or not (docs/12).
+    UnseenEpisodes,
+    /// The reader chose to see it (`?show=1`).
+    Revealed,
 }
 
+/// The post a fan wants to react to, save or comment on: one they can see that staff haven't
+/// taken down.
+pub async fn open(post_id: i64, fan: &User) -> laravel::Result<PostCard> {
+    match find(post_id, Reader::Fan(Some(fan.id)), true).await? {
+        Some(post) if post.removed.is_none() => Ok(post),
+        // `find` already leaves out a post across a block, so a blocked fan gets 404 too.
+        _ => Err(laravel::abort(404)),
+    }
+}
+
+impl Reader {
+    /// The signed-in fan reading, if any. Staff read The Desk as nobody in particular.
+    pub fn viewer(self) -> Option<i64> {
+        match self {
+            Reader::Fan(viewer) => viewer,
+            Reader::Staff => None,
+        }
+    }
+}
+
+/// One post, if this reader may see it. `reveal` uncovers a spoiler the reader chose to see.
+/// Asked for by name, so a mute doesn't hide it; a block does.
+pub async fn find(id: i64, reader: Reader, reveal: bool) -> laravel::Result<Option<PostCard>> {
+    let cover = match reveal {
+        true => Cover::Revealed,
+        false => Cover::Marked,
+    };
+    let visibility = Visibility::of(reader.viewer()).await?;
+
+    Ok(hydrate(&[id], reader, cover, visibility.everywhere())
+        .await?
+        .into_iter()
+        .next())
+}
+
+/// A profile's posts. The profile itself answers 404 across a block, so only a block is left out
+/// here too: someone who goes to a muted fan's profile sees what they post.
 pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
     let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
     let ids = db::query!(
@@ -345,23 +458,31 @@ pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> l
     )
     .select_as::<i64>()
     .await?;
+    let visibility = Visibility::of(reader.viewer()).await?;
 
-    feed(ids, reader).await
+    feed(ids, reader, Cover::Marked, visibility.everywhere()).await
 }
 
+/// An episode's talk: a list the reader didn't ask for by author, so muted fans are left out as
+/// well as blocked ones, before the page is cut, so a page is still twenty posts.
 pub async fn about_episode(series_id: i64, episode: i32, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
     let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
+    let visibility = Visibility::of(reader.viewer()).await?;
+    let hidden = visibility.in_lists();
     let ids = db::query!(
         "SELECT id FROM posts WHERE series_id = {series_id} AND episode_number = {episode} \
-         AND removed_at IS NULL AND club_id IS NULL AND page_id IS NULL AND id < {before} ORDER BY id DESC LIMIT {limit}"
+         AND removed_at IS NULL AND club_id IS NULL AND page_id IS NULL AND id < {before} \
+         AND user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) ORDER BY id DESC LIMIT {limit}"
     )
     .select_as::<i64>()
     .await?;
 
-    feed(ids, reader).await
+    feed(ids, reader, Cover::Marked, hidden).await
 }
 
-/// A page's posts, newest first (track C). `hydrate` hides them while the page is suspended.
+/// A page's posts, newest first (track C). `hydrate` hides them while the page is suspended. The
+/// page speaks, not the fan who wrote it, so a block or a mute of a person leaves them in: hiding
+/// them would tell the reader who manages the page.
 pub async fn on_page(page_id: i64, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
     let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
     let ids = db::query!(
@@ -371,21 +492,24 @@ pub async fn on_page(page_id: i64, reader: Reader, before: Option<i64>) -> larav
     .select_as::<i64>()
     .await?;
 
-    feed(ids, reader).await
+    feed(ids, reader, Cover::Marked, "").await
 }
 
 /// A club's feed, newest first. The caller has checked the reader may see inside the club, and
-/// `hydrate` checks again.
+/// `hydrate` checks again. Blocked and muted fans are left out before the page is cut, like an
+/// episode's talk.
 pub async fn in_club(club_id: i64, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
     let (before, limit) = (before.unwrap_or(i64::MAX), PAGE + 1);
+    let visibility = Visibility::of(reader.viewer()).await?;
+    let hidden = visibility.in_lists();
     let ids = db::query!(
         "SELECT id FROM posts WHERE club_id = {club_id} AND removed_at IS NULL AND id < {before} \
-         ORDER BY id DESC LIMIT {limit}"
+         AND user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) ORDER BY id DESC LIMIT {limit}"
     )
     .select_as::<i64>()
     .await?;
 
-    feed(ids, reader).await
+    feed(ids, reader, Cover::Marked, hidden).await
 }
 
 /// The Desk's list: live or removed posts, optionally by one author. Banned authors' posts are
@@ -423,15 +547,17 @@ pub async fn for_desk(removed: bool, author_id: Option<i64>, before: Option<i64>
         }
     };
 
-    feed(ids, Reader::Staff).await
+    feed(ids, Reader::Staff, Cover::Marked, "").await
 }
 
-async fn feed(mut ids: Vec<i64>, reader: Reader) -> laravel::Result<Feed> {
+/// Turns up to 21 ids, newest first, into a page of 20 and the cursor for the next: the 21st
+/// only says whether there is one. Posts by the fans in `hidden` are left out (`hydrate`).
+pub(crate) async fn feed(mut ids: Vec<i64>, reader: Reader, cover: Cover, hidden: &str) -> laravel::Result<Feed> {
     let next = (ids.len() as i64 > PAGE).then(|| ids[PAGE as usize - 1]);
     ids.truncate(PAGE as usize);
 
     Ok(Feed {
-        posts: hydrate(&ids, reader, false).await?,
+        posts: hydrate(&ids, reader, cover, hidden).await?,
         next,
     })
 }
@@ -447,6 +573,7 @@ struct Row {
     comments_count: i32,
     removed_at: Option<Timestamp>,
     removal_reason: Option<String>,
+    held: bool,
     created_at: Timestamp,
     author_name: String,
     author_handle: String,
@@ -460,6 +587,8 @@ struct Row {
     aired_at: Option<Timestamp>,
     watched: Option<i32>,
     watch_status: Option<String>,
+    my_reaction: Option<String>,
+    saved: bool,
     club_slug: Option<String>,
     club_name: Option<String>,
     club_private: Option<bool>,
@@ -483,8 +612,11 @@ struct PictureRow {
 }
 
 /// Loads posts by id, in the order given, with what the shield needs: the episode's air date
-/// and the reader's own progress through the series, in the same query.
-async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<Vec<PostCard>> {
+/// and the reader's own progress through the series, in the same query. Posts by the fans in
+/// `hidden` (see `blocks::Visibility`) are left out for fans; staff see everything. A page's post
+/// speaks as the page, so a block or mute of the fan who wrote it doesn't hide it: that would tell
+/// the reader who manages the page (track C).
+pub(crate) async fn hydrate(ids: &[i64], reader: Reader, cover: Cover, hidden: &str) -> laravel::Result<Vec<PostCard>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -505,11 +637,13 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
         false => {
             db::query!(
                 "SELECT p.id, p.user_id, p.body, p.episode_number, p.spoiler, p.images_count, p.comments_count, p.removed_at, \
-                    p.removal_reason, p.created_at, u.name AS author_name, u.handle AS author_handle, \
+                    p.removal_reason, p.held, p.created_at, u.name AS author_name, u.handle AS author_handle, \
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
                     false AS author_banned, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
                     s.spoiler_window_days, e.aired_at, w.progress AS watched, w.status AS watch_status, \
+                    (SELECT r.kind FROM post_reactions r WHERE r.post_id = p.id AND r.user_id = {reader_id}) AS my_reaction, \
+                    EXISTS (SELECT 1 FROM saved_posts sp WHERE sp.user_id = {reader_id} AND sp.post_id = p.id) AS saved, \
                     c.slug AS club_slug, c.name AS club_name, (c.visibility = 'private') AS club_private, \
                     (c.suspended_at IS NOT NULL) AS club_suspended, (cm.user_id IS NOT NULL) AS club_member, \
                     pg.slug AS page_slug, pg.name AS page_name, (pg.verified_at IS NOT NULL) AS page_verified, \
@@ -523,6 +657,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
              LEFT JOIN club_members cm ON cm.club_id = p.club_id AND cm.user_id = {reader_id} \
              LEFT JOIN pages pg ON pg.id = p.page_id \
              WHERE p.id = ANY(string_to_array({list}, ',')::bigint[]) AND u.banned_at IS NULL \
+               AND (p.page_id IS NOT NULL OR p.user_id <> ALL(string_to_array({hidden}, ',')::bigint[])) \
              LIMIT {limit}"
             )
             .select_as::<Row>()
@@ -532,11 +667,12 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
         true => {
             db::query!(
                 "SELECT p.id, p.user_id, p.body, p.episode_number, p.spoiler, p.images_count, p.comments_count, p.removed_at, \
-                    p.removal_reason, p.created_at, u.name AS author_name, u.handle AS author_handle, \
+                    p.removal_reason, p.held, p.created_at, u.name AS author_name, u.handle AS author_handle, \
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
                     (u.banned_at IS NOT NULL) AS author_banned, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
                     s.spoiler_window_days, e.aired_at, NULL::int AS watched, NULL::text AS watch_status, \
+                    NULL::text AS my_reaction, false AS saved, \
                     c.slug AS club_slug, c.name AS club_name, (c.visibility = 'private') AS club_private, \
                     (c.suspended_at IS NOT NULL) AS club_suspended, false AS club_member, \
                     pg.slug AS page_slug, pg.name AS page_name, (pg.verified_at IS NOT NULL) AS page_verified, \
@@ -561,6 +697,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
     )
     .select_as::<PictureRow>()
     .await?;
+    let mut tallies = reactions::tallies(On::Posts, ids).await?;
 
     let now = laravel::now().timestamp();
     let mut cards = Vec::with_capacity(rows.len());
@@ -587,8 +724,12 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
         if page_suspended && !staff {
             continue;
         }
-        let shields_spoilers = !reveal && !staff && covers_spoilers(row, now);
-        let covered = row.spoiler && !is_own && shields_spoilers;
+        let shields_spoilers = cover != Cover::Revealed && !staff && covers_spoilers(row, now);
+        let claims = match cover {
+            Cover::UnseenEpisodes => row.spoiler || row.episode_number.is_some(),
+            Cover::Marked | Cover::Revealed => row.spoiler,
+        };
+        let covered = claims && !is_own && shields_spoilers;
         // A removed post's pictures, and a banned fan's, are off the public disk. Staff see them
         // through The Desk; the author of a removed post sees how many there were, not the pictures.
         let withheld = row.removed_at.is_some() || row.author_banned;
@@ -635,6 +776,9 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
             },
             pictures_count: row.images_count,
             comments_count: row.comments_count,
+            reactions: tallies.remove(&row.id).unwrap_or_default(),
+            my_reaction: row.my_reaction.clone(),
+            saved: row.saved,
             series: row
                 .series_slug
                 .clone()
@@ -670,6 +814,7 @@ async fn hydrate(ids: &[i64], reader: Reader, reveal: bool) -> laravel::Result<V
             removed: row.removed_at.map(|at| Removal {
                 at: iso(at),
                 reason: row.removal_reason.clone(),
+                held: row.held,
             }),
             shields_spoilers,
         });
@@ -734,7 +879,7 @@ pub struct PostForm {
 }
 
 /// Checks the form against the catalogue and turns its pictures into ones safe to keep.
-pub async fn draft(form: PostForm) -> laravel::Result<Draft> {
+pub async fn draft(author: &User, form: PostForm) -> laravel::Result<Draft> {
     let body = clean(form.body.as_deref().unwrap_or_default());
     if body.chars().count() > MAX_BODY {
         invalid!(body => "Keep it to 2,000 characters.");
@@ -742,6 +887,9 @@ pub async fn draft(form: PostForm) -> laravel::Result<Draft> {
     if body.is_empty() && form.photos.is_empty() {
         invalid!(body => "Write something or add a picture.");
     }
+    blocks::refuse_mentions(author.id, &body).await?;
+    // Track B (safety): word, link and spoiler rules read the text and the pictures' descriptions.
+    let hold = rules::check(&format!("{body}\n{}", form.alts.join("\n")), form.spoiler).await?;
 
     let slug = form.series.as_deref().map(str::trim).filter(|slug| !slug.is_empty());
     let series = match slug {
@@ -778,6 +926,7 @@ pub async fn draft(form: PostForm) -> laravel::Result<Draft> {
         episode_number,
         spoiler: form.spoiler,
         pictures,
+        hold,
         club: None,
         page: None,
     })

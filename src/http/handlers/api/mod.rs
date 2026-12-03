@@ -5,6 +5,8 @@ pub mod comments;
 pub mod discover;
 pub mod episode_posts;
 pub mod fan_cards;
+pub mod feed; // track A
+pub mod feed_new; // track A
 pub mod followers;
 pub mod following;
 pub mod follows;
@@ -22,6 +24,39 @@ pub mod upcoming;
 pub mod user_posts;
 pub mod watched_episodes;
 pub mod watchlist_entries;
+
+// track F: API parity
+pub mod accounts;
+pub mod email_verification;
+pub mod onboarding;
+pub mod password_reset_links;
+pub mod password_resets;
+pub mod settings;
+pub mod setup;
+pub mod user_cards;
+pub mod verification_codes;
+pub mod watchlists;
+
+// track D: realtime and messages
+pub mod conversations;
+pub mod realtime;
+// Track A: reactions, saved posts, hashtags, notifications, search, explore and previews.
+pub mod comment_reactions;
+pub mod explore;
+pub mod notification_reads;
+pub mod notification_settings;
+pub mod notifications;
+pub mod post_reactions;
+pub mod previews;
+pub mod saved_posts;
+pub mod search;
+pub mod tags;
+pub mod unread_notifications;
+// Track B (safety).
+pub mod blocks;
+pub mod decisions;
+pub mod mutes;
+pub mod reports;
 // Track C (community)
 pub mod clubs;
 pub mod events;
