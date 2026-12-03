@@ -14,6 +14,9 @@ const LABELS: Record<NotificationKind, { title: string; note: string }> = {
     oshi_birthday: { title: '推し birthdays', note: 'On your 推し’s birthday, in Japan time.' },
     message: { title: 'Messages', note: 'When someone writes to you, one line per conversation.' },
     group_added: { title: 'Group chats', note: 'When a fan adds you to a group chat or invites you to one.' },
+    club: { title: 'Clubs', note: 'When someone asks to join a club you run, and when a club lets you in.' },
+    page: { title: 'Pages', note: 'When you can post as a page, and the answer to a verification request.' },
+    event: { title: 'Events', note: 'A new time or a cancellation, and reminders a day and an hour before.' },
 };
 
 /** Which kinds of notification the fan gets. Each switch saves on its own. */

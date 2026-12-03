@@ -20,7 +20,7 @@ pub const PAGE: i64 = 20;
 /// costs the same as everyone else.
 pub const MAX_UNREAD: i64 = 100;
 /// What a fan can turn off in Settings. The database checks the same list.
-pub const KINDS: [&str; 8] = [
+pub const KINDS: [&str; 11] = [
     "follow",
     "reaction",
     "comment",
@@ -29,6 +29,10 @@ pub const KINDS: [&str; 8] = [
     "oshi_birthday",
     "message",
     "group_added",
+    // Track C (community)
+    "club",
+    "page",
+    "event",
 ];
 
 /// What happened. The kind and its subject travel together, so a caller can't pair a reaction
@@ -187,6 +191,122 @@ async fn ring(fans: Vec<i64>) -> laravel::Result<()> {
     .await
 }
 
+/// Track C: news about a club, a page or an event. None has an actor: a club's or page's event
+/// speaks as the club or page, and staff answer verifications, so the bell never names who is
+/// behind it. The subject travels with it, so the list can check the fan may still see it.
+#[derive(Clone, Copy, Debug)]
+pub enum News {
+    /// Someone asked to join a club the recipient owns or moderates.
+    ClubRequest { club_id: i64 },
+    /// The recipient's request to join was approved.
+    ClubJoined { club_id: i64 },
+    /// The recipient can now post as the page.
+    PageManager { page_id: i64 },
+    /// Staff answered the page's request to be verified.
+    PageVerification { page_id: i64, approved: bool },
+    /// An event the recipient answered has a new time.
+    EventMoved { event_id: i64 },
+    /// An event the recipient answered is off.
+    EventCancelled { event_id: i64 },
+}
+
+impl News {
+    fn kind(self) -> &'static str {
+        match self {
+            News::ClubRequest { .. } | News::ClubJoined { .. } => "club",
+            News::PageManager { .. } | News::PageVerification { .. } => "page",
+            News::EventMoved { .. } | News::EventCancelled { .. } => "event",
+        }
+    }
+
+    fn group_key(self) -> String {
+        match self {
+            News::ClubRequest { club_id } => format!("club_request:{club_id}"),
+            News::ClubJoined { club_id } => format!("club_joined:{club_id}"),
+            News::PageManager { page_id } => format!("page_manager:{page_id}"),
+            News::PageVerification {
+                page_id,
+                approved: true,
+            } => format!("page_verified:{page_id}"),
+            News::PageVerification {
+                page_id,
+                approved: false,
+            } => format!("page_declined:{page_id}"),
+            News::EventMoved { event_id } => format!("event_moved:{event_id}"),
+            News::EventCancelled { event_id } => format!("event_cancelled:{event_id}"),
+        }
+    }
+
+    /// The club, page and event it's about.
+    fn subject(self) -> (Option<i64>, Option<i64>, Option<i64>) {
+        match self {
+            News::ClubRequest { club_id } | News::ClubJoined { club_id } => (Some(club_id), None, None),
+            News::PageManager { page_id } | News::PageVerification { page_id, .. } => (None, Some(page_id), None),
+            News::EventMoved { event_id } | News::EventCancelled { event_id } => (None, None, Some(event_id)),
+        }
+    }
+}
+
+/// Track C: tells these fans the news, in one statement, inside the caller's transaction. Like
+/// `notify`, a kind the recipient turned off is never stored, banned fans hear nothing, and news
+/// that arrives again while unread moves its group to the top instead of adding another.
+pub async fn tell(recipients: &[i64], news: News) -> laravel::Result<()> {
+    if recipients.is_empty() {
+        return Ok(());
+    }
+    let mut recipients = recipients.to_vec();
+    recipients.sort_unstable();
+    recipients.dedup();
+    let list = recipients.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let (kind, key) = (news.kind(), news.group_key());
+    let (club_id, page_id, event_id) = news.subject();
+
+    let told = db::query!(
+        "INSERT INTO notifications (user_id, kind, group_key, club_id, page_id, event_id, created_at, updated_at) \
+         SELECT u.id, {kind}, {key}, {club_id}, {page_id}, {event_id}, now(), now() \
+         FROM users u WHERE u.id = ANY(string_to_array({list}, ',')::bigint[]) AND u.banned_at IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM notification_mutes m WHERE m.user_id = u.id AND m.kind = {kind}) \
+         ORDER BY u.id \
+         ON CONFLICT (user_id, group_key) WHERE read_at IS NULL \
+         DO UPDATE SET seq = nextval('notifications_seq'), updated_at = now() \
+         RETURNING user_id"
+    )
+    .select_as::<i64>()
+    .await?;
+
+    ring(told).await
+}
+
+/// Track C: web reminders for events, a day and an hour before, to fans who answered and kept
+/// reminders on, as the app schedules its own (`events::reminders`). Safe to run every few
+/// minutes: each reminder is told once per start time, even after it's read, and a moved event's
+/// start again. An event that starts within the hour gets only the hour's. `now` is the app's
+/// clock in UTC, as the event columns are. Returns how many were told.
+pub async fn event_reminders(now: Timestamp) -> laravel::Result<u64> {
+    let hour = now + laravel::time::SignedDuration::from_hours(1);
+    let day = now + laravel::time::SignedDuration::from_hours(24);
+    let told = db::query!(
+        "INSERT INTO notifications (user_id, kind, group_key, event_id, created_at, updated_at) \
+         SELECT r.user_id, 'event', 'event_reminder:' || e.id || ':' || w.kind || ':' \
+                    || extract(epoch FROM e.starts_at)::bigint, e.id, now(), now() \
+         FROM events e JOIN event_rsvps r ON r.event_id = e.id AND r.remind \
+         JOIN users u ON u.id = r.user_id AND u.banned_at IS NULL \
+         CROSS JOIN LATERAL (SELECT CASE WHEN e.starts_at <= {hour} THEN 'hour_before' ELSE 'day_before' END AS kind) w \
+         WHERE e.starts_at > {now} AND e.starts_at <= {day} AND e.cancelled_at IS NULL AND e.suspended_at IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM notification_mutes m WHERE m.user_id = r.user_id AND m.kind = 'event') \
+           AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = r.user_id \
+               AND n.group_key = 'event_reminder:' || e.id || ':' || w.kind || ':' || extract(epoch FROM e.starts_at)::bigint) \
+         ON CONFLICT DO NOTHING \
+         RETURNING user_id"
+    )
+    .select_as::<i64>()
+    .await?;
+    let count = told.len() as u64;
+    ring(told).await?;
+
+    Ok(count)
+}
+
 /// Tells every fan whose 推し was born today (in Japan, with 29 February kept on the 28th in
 /// common years) about it. Safe to run every hour: a fan hears once per birthday, even after
 /// reading it. Returns how many fans were told.
@@ -280,6 +400,13 @@ struct Row {
     conversation_id: Option<i64>,
     conversation_kind: Option<String>,
     member_status: Option<String>,
+    group_key: String,
+    club_slug: Option<String>,
+    club_name: Option<String>,
+    page_slug: Option<String>,
+    page_name: Option<String>,
+    event_id: Option<i64>,
+    event_title: Option<String>,
 }
 
 /// A page of the fan's notifications, the latest activity first. Groups whose post or comment
@@ -304,7 +431,9 @@ pub async fn page(fan: &User, before: Option<i64>) -> laravel::Result<Notificati
                 WHEN n.comment_id IS NOT NULL THEN (SELECT left(c.body, 140) FROM comments c WHERE c.id = n.comment_id) \
                 ELSE (SELECT left(p.body, 140) FROM posts p WHERE p.id = n.post_id) END AS excerpt, \
            ch.slug AS character_slug, ch.name AS character_name, ch.image_url AS character_image, \
-           n.conversation_id, cv.kind AS conversation_kind, cm.status AS member_status \
+           n.conversation_id, cv.kind AS conversation_kind, cm.status AS member_status, \
+           n.group_key, nclub.slug AS club_slug, nclub.name AS club_name, npage.slug AS page_slug, \
+           npage.name AS page_name, n.event_id, nevent.title AS event_title \
          FROM notifications n \
          LEFT JOIN LATERAL ( \
            SELECT u.name, u.handle, u.avatar_path, u.verified_at IS NOT NULL AS verified \
@@ -317,8 +446,11 @@ pub async fn page(fan: &User, before: Option<i64>) -> laravel::Result<Notificati
          LEFT JOIN characters ch ON ch.id = n.character_id \
          LEFT JOIN conversations cv ON cv.id = n.conversation_id \
          LEFT JOIN conversation_members cm ON cm.conversation_id = n.conversation_id AND cm.user_id = n.user_id \
+         LEFT JOIN clubs nclub ON nclub.id = n.club_id \
+         LEFT JOIN pages npage ON npage.id = n.page_id \
+         LEFT JOIN events nevent ON nevent.id = n.event_id \
          WHERE n.user_id = {user_id} AND n.seq < {before} \
-           AND (n.kind = 'oshi_birthday' OR actor.handle IS NOT NULL) \
+           AND (n.kind IN ('oshi_birthday', 'club', 'page', 'event') OR actor.handle IS NOT NULL) \
            AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p JOIN users pu ON pu.id = p.user_id \
                 WHERE p.id = n.post_id AND p.removed_at IS NULL AND pu.banned_at IS NULL \
                 AND (p.page_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM blocks b \
@@ -337,6 +469,16 @@ pub async fn page(fan: &User, before: Option<i64>) -> laravel::Result<Notificati
                     WHERE (b.blocker_id = n.user_id AND b.blocked_id IN (c.user_id, t.user_id)) \
                        OR (b.blocked_id = n.user_id AND b.blocker_id IN (c.user_id, t.user_id))))) \
            AND (n.conversation_id IS NULL OR cm.status IN ('active', 'request')) \
+           AND (n.club_id IS NULL OR EXISTS (SELECT 1 FROM clubs sc JOIN club_members sm ON sm.club_id = sc.id \
+                AND sm.user_id = n.user_id WHERE sc.id = n.club_id AND sc.suspended_at IS NULL \
+                AND (n.group_key NOT LIKE 'club_request:%' OR sm.role IN ('owner', 'moderator')))) \
+           AND (n.page_id IS NULL OR EXISTS (SELECT 1 FROM pages sp JOIN page_managers spm ON spm.page_id = sp.id \
+                AND spm.user_id = n.user_id WHERE sp.id = n.page_id AND sp.suspended_at IS NULL)) \
+           AND (n.event_id IS NULL OR EXISTS (SELECT 1 FROM events se LEFT JOIN clubs sec ON sec.id = se.club_id \
+                LEFT JOIN pages sep ON sep.id = se.page_id WHERE se.id = n.event_id AND se.suspended_at IS NULL \
+                AND (sec.id IS NULL OR (sec.suspended_at IS NULL AND (sec.visibility = 'public' OR EXISTS ( \
+                    SELECT 1 FROM club_members sem WHERE sem.club_id = sec.id AND sem.user_id = n.user_id)))) \
+                AND (sep.id IS NULL OR sep.suspended_at IS NULL))) \
          ORDER BY n.seq DESC LIMIT {limit}"
     )
     .select_as::<Row>()
@@ -353,6 +495,7 @@ pub async fn page(fan: &User, before: Option<i64>) -> laravel::Result<Notificati
 }
 
 fn card(row: Row, own_handle: &str) -> Notification {
+    let news = news_line(&row);
     let actor = row.actor_handle.clone().map(|handle| Author {
         name: row.actor_name.clone().unwrap_or_default(),
         handle,
@@ -373,22 +516,26 @@ fn card(row: Row, own_handle: &str) -> Notification {
         request: row.member_status.as_deref() == Some("request"),
     });
     let others = (row.actors - 1).max(0);
-    let url = match (&character, &conversation, row.post_id) {
-        (Some(character), _, _) => format!("/characters/{}", character.slug),
-        (None, Some(conversation), _) => format!("/messages/{}", conversation.id),
-        (None, None, Some(post_id)) => format!("/p/{post_id}"),
-        (None, None, None) => format!("/@{own_handle}/followers"),
+    let url = match (&character, &conversation, row.post_id, &news) {
+        (Some(character), _, _, _) => format!("/characters/{}", character.slug),
+        (None, Some(conversation), _, _) => format!("/messages/{}", conversation.id),
+        (None, None, Some(post_id), _) => format!("/p/{post_id}"),
+        (None, None, None, Some((_, url))) => url.clone(),
+        (None, None, None, None) => format!("/@{own_handle}/followers"),
     };
 
     Notification {
-        summary: summary(
-            &row.kind,
-            actor.as_ref(),
-            others,
-            row.comment_id.is_some(),
-            character.as_ref(),
-            conversation.as_ref(),
-        ),
+        summary: match news {
+            Some((line, _)) => line,
+            None => summary(
+                &row.kind,
+                actor.as_ref(),
+                others,
+                row.comment_id.is_some(),
+                character.as_ref(),
+                conversation.as_ref(),
+            ),
+        },
         id: row.id,
         kind: row.kind,
         read: row.read,
@@ -402,6 +549,38 @@ fn card(row: Row, own_handle: &str) -> Notification {
         conversation,
         url,
     }
+}
+
+/// Track C: the line and the address for news about a club, a page or an event.
+fn news_line(row: &Row) -> Option<(String, String)> {
+    let what = row.group_key.split(':').next().unwrap_or_default();
+    let club = row.club_slug.as_ref().zip(row.club_name.as_ref());
+    let page = row.page_slug.as_ref().zip(row.page_name.as_ref());
+    let event = row.event_id.zip(row.event_title.as_ref());
+    let reminder = row.group_key.split(':').nth(2).unwrap_or_default();
+
+    Some(match (what, club, page, event) {
+        ("club_request", Some((slug, name)), _, _) => {
+            (format!("New requests to join {name}"), format!("/clubs/{slug}/manage"))
+        }
+        ("club_joined", Some((slug, name)), _, _) => (format!("You're in {name}"), format!("/clubs/{slug}")),
+        ("page_manager", _, Some((slug, name)), _) => (format!("You can now post as {name}"), format!("/pages/{slug}")),
+        ("page_verified", _, Some((slug, name)), _) => (format!("{name} is verified"), format!("/pages/{slug}")),
+        ("page_declined", _, Some((slug, name)), _) => (
+            format!("{name}'s verification request wasn't approved"),
+            format!("/pages/{slug}"),
+        ),
+        ("event_moved", _, _, Some((id, title))) => (format!("{title} has a new time"), format!("/events/{id}")),
+        ("event_cancelled", _, _, Some((id, title))) => (format!("{title} is cancelled"), format!("/events/{id}")),
+        ("event_reminder", _, _, Some((id, title))) => (
+            match reminder {
+                "hour_before" => format!("{title} starts within the hour"),
+                _ => format!("{title} starts within a day"),
+            },
+            format!("/events/{id}"),
+        ),
+        _ => return None,
+    })
 }
 
 fn summary(
@@ -454,7 +633,7 @@ pub async fn unread(user_id: i64) -> laravel::Result<i64> {
         "SELECT count(*) FROM ( \
            SELECT 1 FROM notifications n \
            WHERE n.user_id = {user_id} AND n.read_at IS NULL \
-             AND (n.kind = 'oshi_birthday' OR EXISTS ( \
+             AND (n.kind IN ('oshi_birthday', 'club', 'page', 'event') OR EXISTS ( \
                    SELECT 1 FROM notification_actors a JOIN users u ON u.id = a.actor_id \
                    WHERE a.notification_id = n.id AND u.banned_at IS NULL \
                      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = {user_id} AND b.blocked_id = a.actor_id) \
@@ -480,6 +659,16 @@ pub async fn unread(user_id: i64) -> laravel::Result<i64> {
              AND (n.conversation_id IS NULL OR EXISTS (SELECT 1 FROM conversation_members cm \
                    WHERE cm.conversation_id = n.conversation_id AND cm.user_id = n.user_id \
                      AND cm.status IN ('active', 'request'))) \
+             AND (n.club_id IS NULL OR EXISTS (SELECT 1 FROM clubs sc JOIN club_members sm ON sm.club_id = sc.id \
+                  AND sm.user_id = n.user_id WHERE sc.id = n.club_id AND sc.suspended_at IS NULL \
+                  AND (n.group_key NOT LIKE 'club_request:%' OR sm.role IN ('owner', 'moderator')))) \
+             AND (n.page_id IS NULL OR EXISTS (SELECT 1 FROM pages sp JOIN page_managers spm ON spm.page_id = sp.id \
+                  AND spm.user_id = n.user_id WHERE sp.id = n.page_id AND sp.suspended_at IS NULL)) \
+             AND (n.event_id IS NULL OR EXISTS (SELECT 1 FROM events se LEFT JOIN clubs sec ON sec.id = se.club_id \
+                  LEFT JOIN pages sep ON sep.id = se.page_id WHERE se.id = n.event_id AND se.suspended_at IS NULL \
+                  AND (sec.id IS NULL OR (sec.suspended_at IS NULL AND (sec.visibility = 'public' OR EXISTS ( \
+                      SELECT 1 FROM club_members sem WHERE sem.club_id = sec.id AND sem.user_id = n.user_id)))) \
+                  AND (sep.id IS NULL OR sep.suspended_at IS NULL))) \
            LIMIT {max}) unread"
     )
     .scalar::<i64>()
@@ -565,7 +754,10 @@ pub struct SettingForm {
             "mention",
             "oshi_birthday",
             "message",
-            "group_added"
+            "group_added",
+            "club",
+            "page",
+            "event"
         )
     )]
     pub kind: String,

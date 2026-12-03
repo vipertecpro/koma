@@ -58,7 +58,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
 /// Who's going, for the host team and for others going.
 pub async fn going(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<Json<Value>> {
     match visible(&event, Some(user.id)).await?.can_see_going {
-        true => Ok(Json(json!({ "data": events::going(event.id).await? }))),
+        true => Ok(Json(json!({ "data": events::going(event.id, Some(user.id)).await? }))),
         false => Err(laravel::abort(403)),
     }
 }

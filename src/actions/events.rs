@@ -27,9 +27,12 @@ use laravel::validation::invalid;
 use serde::Serialize;
 use serde_json::json;
 
+use crate::actions::blocks::{self, Visibility};
 use crate::actions::clubs::{self, iso, one_line};
+use crate::actions::notifications::{self, News};
 use crate::actions::posts::{self, Reader};
 use crate::actions::{audit, pages};
+use crate::events::signals::Signal;
 use crate::http::resources::PersonSummary;
 use crate::models::{Club, Event, Page, User};
 
@@ -384,12 +387,15 @@ fn parse_cursor(cursor: Option<&str>) -> (Timestamp, i64) {
 }
 
 /// The people going, for the host team and for others going. Banned fans drop out of the list
-/// but stay in the count, as with club members.
-pub async fn going(event_id: i64) -> laravel::Result<Vec<PersonSummary>> {
-    // track B: block filter goes here (leave out fans the reader has blocked)
+/// but stay in the count, as with club members, and so do fans a block stands between with the
+/// reader (track B; `None` for staff), before the list is cut.
+pub async fn going(event_id: i64, reader: Option<i64>) -> laravel::Result<Vec<PersonSummary>> {
+    let visibility = Visibility::of(reader).await?;
+    let hidden = visibility.everywhere();
     let ids = db::query!(
         "SELECT r.user_id FROM event_rsvps r JOIN users u ON u.id = r.user_id \
          WHERE r.event_id = {event_id} AND r.status = 'going' AND u.banned_at IS NULL \
+           AND r.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
          ORDER BY r.created_at, r.user_id LIMIT {GOING_SHOWN}"
     )
     .select_as::<i64>()
@@ -679,17 +685,57 @@ pub async fn update(event: &Event, settings: Settings) -> laravel::Result<()> {
         capacity,
         ..
     } = settings;
-    db::query!(
-        "UPDATE events SET title = {title}, description = {description}, kind = {kind}, online = {online}, \
-                starts_at = {starts_at}, ends_at = {ends_at}, time_zone = {time_zone}, city = {city}, venue = {venue}, \
-                address = {address}, link = {link}, where_for_going = {where_for_going}, capacity = {capacity}, \
-                updated_at = {now} \
-         WHERE id = {event_id} AND cancelled_at IS NULL"
+    db::transaction(async |_| {
+        let saved = db::query!(
+            "UPDATE events SET title = {title}, description = {description}, kind = {kind}, online = {online}, \
+                    starts_at = {starts_at}, ends_at = {ends_at}, time_zone = {time_zone}, city = {city}, venue = {venue}, \
+                    address = {address}, link = {link}, where_for_going = {where_for_going}, capacity = {capacity}, \
+                    updated_at = {now} \
+             WHERE id = {event_id} AND cancelled_at IS NULL"
+        )
+        .update()
+        .await?;
+        // Track A: everyone who answered hears about the new time. The app reschedules its own
+        // reminders from `reminders`, whose keys carry the start time.
+        if moved && saved == 1 {
+            tell_answered(event, News::EventMoved { event_id }).await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Track A: news for the fans who answered, going or interested, but not the fan who made the
+/// event. No actor: a club's or page's event speaks as the club or page.
+async fn tell_answered(event: &Event, news: News) -> laravel::Result<()> {
+    let (event_id, host_id) = (event.id, event.user_id);
+    let fans = db::query!("SELECT user_id FROM event_rsvps WHERE event_id = {event_id} AND user_id <> {host_id}")
+        .select_as::<i64>()
+        .await?;
+    notifications::tell(&fans, news).await
+}
+
+/// Track D: the new counts reach the fan who made the event and the fans who answered (the most
+/// recent thousand), on their own channels, so an open event page keeps up without reloading.
+/// Anyone else sees them on their next load. Ids and counts only, and best-effort: an answer that
+/// committed isn't failed by a signal that couldn't be queued.
+async fn signal_counts(event: &Event, answer: &Answer) -> laravel::Result<()> {
+    let (event_id, host_id) = (event.id, event.user_id);
+    let mut fans = db::query!(
+        "SELECT user_id FROM event_rsvps WHERE event_id = {event_id} AND user_id <> {host_id} \
+         ORDER BY updated_at DESC LIMIT 1000"
     )
-    .update()
+    .select_as::<i64>()
     .await?;
-    if moved {
-        // track A: notification goes here (tell people going and interested about the new time)
+    fans.push(host_id);
+    let payload = json!({
+        "event_id": event_id,
+        "going_count": answer.going_count,
+        "interested_count": answer.interested_count,
+        "full": answer.full,
+    });
+    if let Err(error) = Signal::new("events.counts", fans, payload).dispatch().await {
+        tracing::warn!("The event's counts weren't sent: {error}");
     }
 
     Ok(())
@@ -699,14 +745,19 @@ pub async fn update(event: &Event, settings: Settings) -> laravel::Result<()> {
 pub async fn cancel(event: &Event) -> laravel::Result<bool> {
     let now = laravel::now().timestamp();
     let event_id = event.id;
-    let cancelled = db::query!(
-        "UPDATE events SET cancelled_at = {now}, updated_at = {now} WHERE id = {event_id} AND cancelled_at IS NULL"
-    )
-    .update()
-    .await?;
-    // track A: notification goes here (tell people going and interested it's off)
-
-    Ok(cancelled == 1)
+    db::transaction(async |_| {
+        let cancelled = db::query!(
+            "UPDATE events SET cancelled_at = {now}, updated_at = {now} WHERE id = {event_id} AND cancelled_at IS NULL"
+        )
+        .update()
+        .await?;
+        // Track A: everyone who answered hears it's off, once.
+        if cancelled == 1 {
+            tell_answered(event, News::EventCancelled { event_id }).await?;
+        }
+        Ok(cancelled == 1)
+    })
+    .await
 }
 
 /// A fan's answer and the counts after it.
@@ -727,8 +778,13 @@ pub async fn answer(event: &Event, fan: &User, status: &str, remind: Option<bool
         invalid!(status => "This event isn't taking answers any more.");
     }
     let (event_id, user_id) = (event.id, fan.id);
-    // track B: block filter goes here (a fan the host blocked can't answer)
-    db::transaction(async |_| {
+    // Track B: across a block with the fan who hosts it, the event isn't there to answer, as a
+    // post isn't. A club's or a page's event speaks as the club or page, so who made it is never
+    // consulted: refusing would say who that was.
+    if event.club_id.is_none() && event.page_id.is_none() && blocks::between(event.user_id, user_id).await? {
+        return Err(laravel::abort(404));
+    }
+    let answer = db::transaction(async |_| {
         lock(event_id).await?;
         let old = db::query!("SELECT status FROM event_rsvps WHERE event_id = {event_id} AND user_id = {user_id}")
             .scalar::<String>()
@@ -757,14 +813,16 @@ pub async fn answer(event: &Event, fan: &User, status: &str, remind: Option<bool
         .await?;
         counts(event_id, Some(status.to_owned()), remind).await
     })
-    .await
-    // track D: realtime goes here (push the new counts to people viewing the event)
+    .await?;
+    signal_counts(event, &answer).await?;
+
+    Ok(answer)
 }
 
 /// Takes the fan's answer back.
 pub async fn withdraw(event: &Event, fan: &User) -> laravel::Result<Answer> {
     let (event_id, user_id) = (event.id, fan.id);
-    db::transaction(async |_| {
+    let answer = db::transaction(async |_| {
         lock(event_id).await?;
         let old =
             db::query!("DELETE FROM event_rsvps WHERE event_id = {event_id} AND user_id = {user_id} RETURNING status")
@@ -781,7 +839,10 @@ pub async fn withdraw(event: &Event, fan: &User) -> laravel::Result<Answer> {
         }
         counts(event_id, None, None).await
     })
-    .await
+    .await?;
+    signal_counts(event, &answer).await?;
+
+    Ok(answer)
 }
 
 async fn lock(event_id: i64) -> laravel::Result<()> {

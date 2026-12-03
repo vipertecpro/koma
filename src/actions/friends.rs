@@ -11,6 +11,7 @@
 use laravel::db;
 use serde::Serialize;
 
+use crate::actions::blocks::Visibility;
 use crate::http::resources::PersonSummary;
 use crate::models::User;
 
@@ -25,8 +26,8 @@ const WATCHERS_SAMPLED: i64 = 60;
 /// of the last row, as on the followers page, so every page costs the same.
 pub async fn page(user_id: i64, before: Option<&str>, size: i64) -> laravel::Result<(Vec<User>, Option<String>)> {
     let (at, id) = parse_cursor(before);
-    // A friendship is as old as the later of its two follows.
-    // track B: block filter goes here (hide friends the viewer has blocked)
+    // A friendship is as old as the later of its two follows. Who the reader may see is the
+    // handler's to apply, as on followers (track B).
     let rows = db::default_connection_for::<db::sqlx::Postgres>()?
         .query(
             "SELECT f.followee_id, extract(epoch FROM greatest(f.created_at, b.created_at))::float8 AS made \
@@ -98,7 +99,10 @@ pub async fn suggestions(user_id: i64, limit: i64) -> laravel::Result<Vec<Sugges
         shared: i64,
     }
     let (friends_sampled, series_sampled, watchers_sampled) = (FRIENDS_SAMPLED, SERIES_SAMPLED, WATCHERS_SAMPLED);
-    // track B: block filter goes here (never suggest someone either side has blocked)
+    // Track B: never someone a block stands between, either way, or whom the fan muted. Left out
+    // before the LIMIT, so a muted crowd can't use up the suggestions.
+    let visibility = Visibility::of(Some(user_id)).await?;
+    let hidden = visibility.in_lists();
     let by_friends = db::query!(
         "WITH friends AS ( \
              SELECT f.followee_id AS id FROM follows f \
@@ -106,6 +110,7 @@ pub async fn suggestions(user_id: i64, limit: i64) -> laravel::Result<Vec<Sugges
              WHERE f.follower_id = {user_id} ORDER BY f.created_at DESC LIMIT {friends_sampled}) \
          SELECT x.followee_id AS id, count(*) AS shared FROM follows x \
          WHERE x.follower_id IN (SELECT id FROM friends) AND x.followee_id <> {user_id} \
+           AND x.followee_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
            AND NOT EXISTS (SELECT 1 FROM follows m WHERE m.follower_id = {user_id} AND m.followee_id = x.followee_id) \
          GROUP BY x.followee_id ORDER BY shared DESC, x.followee_id LIMIT {limit}"
     )
@@ -131,6 +136,7 @@ pub async fn suggestions(user_id: i64, limit: i64) -> laravel::Result<Vec<Sugges
              WHERE e.series_id = m.series_id AND e.status IN ('watching', 'completed') AND e.user_id <> {user_id} \
              LIMIT {watchers_sampled}) w \
          WHERE NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = {user_id} AND f.followee_id = w.user_id) \
+           AND w.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
          GROUP BY w.user_id ORDER BY shared DESC, w.user_id LIMIT {limit}"
     )
     .select_as::<ByWatching>()

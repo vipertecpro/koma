@@ -1,6 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Button, Card, Icon, buttonClass, formatCount, pop } from '@koma/ui';
-import { useState } from 'react';
+import { Button, Card, Icon, buttonClass, formatCount, pop, useChannel } from '@koma/ui';
+import { useEffect, useState } from 'react';
 
 import { eventKindLabel, goingLine } from '@/components/EventTile';
 import EventTime from '@/components/EventTime';
@@ -19,9 +19,38 @@ function hostHref(host: EventHost): string {
           : `/@${host.slug}`;
 }
 
+/** The counts a `events.counts` signal carries (track D): ids and numbers only. */
+interface LiveCounts {
+    event_id: number;
+    going_count: number;
+    interested_count: number;
+    full: boolean;
+}
+
+function isLiveCounts(data: unknown): data is LiveCounts {
+    return typeof data === 'object' && data !== null && typeof (data as LiveCounts).event_id === 'number';
+}
+
 /** C40–C41: one event, your answer, and who's going for the people allowed to see. */
-export default function Show({ event, going }: { event: EventDetail; going: PersonSummary[] }) {
-    const signedIn = usePage<SharedProps>().props.auth.user !== null;
+export default function Show({ event: loaded, going }: { event: EventDetail; going: PersonSummary[] }) {
+    const me = usePage<SharedProps>().props.auth.user;
+    const signedIn = me !== null;
+    // Track D: an answer anywhere moves the counts on this page too, for the host and fans who
+    // answered; everyone else sees them on the next load.
+    const [counts, setCounts] = useState<Omit<LiveCounts, 'event_id'> | null>(null);
+    useEffect(() => setCounts(null), [loaded]);
+    useChannel(me ? `private-users.${me.id}` : null, {
+        'events.counts': (data) => {
+            if (isLiveCounts(data) && data.event_id === loaded.id) {
+                setCounts({
+                    going_count: data.going_count,
+                    interested_count: data.interested_count,
+                    full: data.full,
+                });
+            }
+        },
+    });
+    const event: EventDetail = counts ? { ...loaded, ...counts } : loaded;
     const base = `/events/${event.id}`;
     const open = !event.cancelled && !event.ended;
 
@@ -255,10 +284,11 @@ function Answer({ event, base }: { event: EventDetail; base: string }) {
                         />
                         <span>
                             Remind me a day and an hour before
-                            <span className="block text-xs text-subtle">Through the Koma app on your phone.</span>
+                            <span className="block text-xs text-subtle">
+                                In your notifications here, and through the Koma app on your phone.
+                            </span>
                         </span>
                     </label>
-                    {/* track A: web reminder notifications go here */}
                     <Button
                         variant="ghost"
                         disabled={busy}

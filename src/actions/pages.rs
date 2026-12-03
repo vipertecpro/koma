@@ -20,6 +20,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::clubs::{RESERVED, iso, one_line, slug_base};
+use crate::actions::notifications::{self, News};
 use crate::actions::{audit, post_pictures, posts};
 use crate::http::resources::PersonSummary;
 use crate::models::{Page, User};
@@ -450,7 +451,11 @@ pub async fn add_manager(page: &Page, handle: &str) -> laravel::Result<User> {
     if added == 0 && !standing(page_id, Some(user_id)).await?.manages() {
         invalid!(handle => format!("A page can have up to {MAX_MANAGERS} managers."));
     }
-    // track A: notification goes here (tell them they can post as the page)
+    // Track A: the new manager hears they can post as the page. Nobody else does: who manages a
+    // page is for its managers.
+    if added == 1 {
+        notifications::tell(&[user_id], News::PageManager { page_id }).await?;
+    }
 
     Ok(person)
 }
@@ -628,7 +633,11 @@ pub async fn review(staff: &User, page: &Page, approve: bool, note: &str, reques
             Some(request),
         )
         .await?;
-        // track A: notification goes here (tell the owner the answer)
+        // Track A: the owner hears the answer. No actor: which staff member answered stays on The Desk.
+        let owner = db::query!("SELECT user_id FROM page_managers WHERE page_id = {page_id} AND role = 'owner'")
+            .select_as::<i64>()
+            .await?;
+        notifications::tell(&owner, News::PageVerification { page_id, approved: approve }).await?;
         Ok(true)
     })
     .await

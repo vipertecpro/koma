@@ -61,11 +61,15 @@ export const KIND_ICON: Record<NotificationKind, IconName> = {
     oshi_birthday: 'cake',
     message: 'message',
     group_added: 'users',
+    club: 'users',
+    page: 'star',
+    event: 'calendar',
 };
 
 const thing = (item: AppNotification) => (item.comment_id !== null ? 'comment' : 'post');
 
-const VERB: Record<Exclude<NotificationKind, 'oshi_birthday'>, (item: AppNotification) => string> = {
+/** Kinds with an actor. 推し birthdays and club, page and event news have none and read `summary`. */
+const VERB: Record<Exclude<NotificationKind, 'oshi_birthday' | 'club' | 'page' | 'event'>, (item: AppNotification) => string> = {
     follow: () => 'followed you',
     reaction: (item) => `reacted to your ${thing(item)}`,
     comment: () => 'commented on your post',
@@ -114,7 +118,7 @@ export function NotificationItem({ item, onRead }: { item: AppNotification; onRe
                 </span>
                 <span className="k-notice__body">
                     <span className="k-notice__text">
-                        {item.kind === 'oshi_birthday' || !item.actor ? (
+                        {!item.actor || !(item.kind in VERB) ? (
                             item.character ? (
                                 <>
                                     It's <strong>{item.character.name}</strong>'s birthday today.{' '}
@@ -129,7 +133,7 @@ export function NotificationItem({ item, onRead }: { item: AppNotification; onRe
                                 {item.others > 0
                                     ? ` and ${item.others} ${item.others === 1 ? 'other' : 'others'}`
                                     : ''}{' '}
-                                {VERB[item.kind](item)}
+                                {VERB[item.kind as keyof typeof VERB](item)}
                             </>
                         )}
                     </span>

@@ -2,6 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::actions::blocks::{self, Visibility};
 use crate::actions::friends;
 use crate::http::resources::PersonSummary;
 use crate::models::{Standing, User};
@@ -26,13 +27,24 @@ pub async fn index(
 }
 
 /// `GET /users/{handle}/friends`, as the profile's friends tab shows them.
-pub async fn show(user: User, Query(cursor): Query<Cursor>) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn show(
+    Authenticated(viewer): Authenticated<User>,
+    user: User,
+    Query(cursor): Query<Cursor>,
+) -> laravel::Result<Json<serde_json::Value>> {
     if user.standing() == Standing::Banned {
         return Err(laravel::abort(404));
     }
+    // Track B: as the website's friends tab.
+    blocks::refuse_if_hidden(Some(&viewer), &user).await?;
+    let visibility = Visibility::of(Some(viewer.id)).await?;
 
     let (people, next) = friends::page(user.id, cursor.before.as_deref(), 30).await?;
-    let people: Vec<PersonSummary> = people.iter().map(PersonSummary::from).collect();
+    let people: Vec<PersonSummary> = people
+        .iter()
+        .filter(|person| !visibility.hides(person.id))
+        .map(PersonSummary::from)
+        .collect();
 
     Ok(Json(json!({ "data": people, "next": next })))
 }

@@ -5,6 +5,7 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
+use crate::actions::blocks::Visibility;
 use crate::actions::clubs::{self, ClubForm, Joined, NoticeForm, Role, Standing};
 use crate::actions::posts::{self, Reader};
 use crate::models::{Club, User};
@@ -89,7 +90,11 @@ pub async fn members(
     Query(cursor): Query<Cursor>,
 ) -> laravel::Result<Json<Value>> {
     readable(&club, &user).await?;
-    let (data, next) = clubs::members(club.id, cursor.before.as_deref()).await?;
+    let (mut data, next) = clubs::members(club.id, cursor.before.as_deref()).await?;
+    // Track B: members a block stands between with the reader are left out, as on followers.
+    // The manage page lists everyone, since moderators may need to remove someone they blocked.
+    let visibility = Visibility::of(Some(user.id)).await?;
+    data.retain(|member| !visibility.hides(member.person.id));
     Ok(Json(json!({ "data": data, "next": next })))
 }
 

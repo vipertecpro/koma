@@ -281,7 +281,11 @@ export type NotificationKind =
     | 'mention'
     | 'oshi_birthday'
     | 'message'
-    | 'group_added';
+    | 'group_added'
+    // Track C: news about a club, a page or an event. Never has an actor; `summary` is the line.
+    | 'club'
+    | 'page'
+    | 'event';
 
 export interface AppNotification {
     id: number;

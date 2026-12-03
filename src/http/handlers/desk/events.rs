@@ -81,7 +81,7 @@ pub async fn show(Authenticated(staff): Authenticated<User>, Params(id): Params<
                     "reason": event.suspension_reason,
                 })),
             }),
-            going => events::going(event.id).await?,
+            going => events::going(event.id, None).await?,
         },
     ))
 }

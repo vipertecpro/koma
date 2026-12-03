@@ -88,7 +88,7 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<InertiaPage
     let viewer = auth.user().await?.map(|viewer| viewer.id);
     let detail = visible(&event, viewer).await?;
     let going = match detail.can_see_going {
-        true => events::going(event.id).await?,
+        true => events::going(event.id, viewer).await?,
         false => Vec::new(),
     };
 

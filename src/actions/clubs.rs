@@ -24,6 +24,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 use serde_json::json;
 
+use crate::actions::notifications::{self, News};
 use crate::actions::{audit, post_pictures, posts};
 use crate::http::resources::PersonSummary;
 use crate::models::{Club, Series, User};
@@ -393,13 +394,26 @@ pub async fn join(club: &Club, fan: &User, message: &str) -> laravel::Result<Joi
             return Ok(Joined::Already);
         }
         let message: String = one_line(message).chars().take(300).collect();
-        let asked = db::query!(
-            "INSERT INTO club_requests (club_id, user_id, message) VALUES ({club_id}, {user_id}, {message}) \
-             ON CONFLICT DO NOTHING"
-        )
-        .update()
+        let asked = db::transaction(async |_| {
+            let asked = db::query!(
+                "INSERT INTO club_requests (club_id, user_id, message) VALUES ({club_id}, {user_id}, {message}) \
+                 ON CONFLICT DO NOTHING"
+            )
+            .update()
+            .await?;
+            // Track A: the owner and moderators hear there's someone at the door, one line per club
+            // while unread. Who asked is on the requests list, for them only.
+            if asked == 1 {
+                let team = db::query!(
+                    "SELECT user_id FROM club_members WHERE club_id = {club_id} AND role IN ('owner', 'moderator')"
+                )
+                .select_as::<i64>()
+                .await?;
+                notifications::tell(&team, News::ClubRequest { club_id }).await?;
+            }
+            Ok(asked)
+        })
         .await?;
-        // track A: notification goes here (tell the club's moderators someone asked to join)
         return Ok(match asked {
             1 => Joined::Requested,
             _ => Joined::Already,
@@ -443,7 +457,8 @@ pub async fn approve(club: &Club, user_id: i64) -> laravel::Result<bool> {
             return Ok(false);
         }
         add_member(club_id, user_id).await?;
-        // track A: notification goes here (tell the fan they're in)
+        // Track A: the fan hears they're in.
+        notifications::tell(&[user_id], News::ClubJoined { club_id }).await?;
         Ok(true)
     })
     .await
@@ -640,7 +655,8 @@ pub struct Member {
     pub joined_at: String,
 }
 
-/// The owner and moderators, then a page of everyone, the most recently joined first.
+/// The owner and moderators, then a page of everyone, the most recently joined first. Who the
+/// reader may see is the handler's to apply, as on followers (track B).
 pub async fn members(club_id: i64, before: Option<&str>) -> laravel::Result<(Vec<Member>, Option<String>)> {
     let (at, id) = parse_time_cursor(before);
     let limit = MEMBERS_PAGE + 1;
@@ -650,7 +666,6 @@ pub async fn members(club_id: i64, before: Option<&str>) -> laravel::Result<(Vec
         role: String,
         joined: f64,
     }
-    // track B: block filter goes here (hide members the viewer has blocked)
     let mut rows = db::query!(
         "SELECT m.user_id, m.role, extract(epoch FROM m.created_at)::float8 AS joined \
          FROM club_members m JOIN users u ON u.id = m.user_id AND u.banned_at IS NULL \
