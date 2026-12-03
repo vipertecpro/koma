@@ -291,7 +291,7 @@ The answers to [rulebook](rulebook.md) section 3 for these endpoints that aren't
 |---|---|
 | Unverified? | No token at all. Sign-in answers `403` and sends a new code; the website keeps the session but sends every page to `/verify` |
 | Suspended or banned? | Their tokens answer `401`, setup tokens too; finishing joining refuses them like sign-in does. A banned fan's watchlist and card are `404` |
-| Blocked? | Not built yet; `// track B` markers in `api/watchlists.rs` and `api/user_cards.rs` show where the filter goes |
+| Blocked? | A watchlist or card across a block, either way, is `404`, the same as a fan who doesn't exist (`blocks::refuse_if_hidden`) |
 | Same request twice? | Joining twice with one address: the second is a taken address, so its owner gets a notice. Two right codes: the first verifies, the second is `422` (the code is gone). Two-step confirm, new recovery codes and a password change: a lock lets one run and the other gets `409`, so neither shows dead codes or a revoked token. Two `upgrade`s: delete-first, so only one gets a full token |
 | End of a list, or the cursor row deleted? | The watchlist cursor is a position, not a row id, so a deleted line doesn't break it; `next` is `null` at the end; a cursor that doesn't parse starts from the top |
 | Long or unusual input? | Name 60, handle 3–30 of `[a-z0-9_.]`, email 255, device name 100; names and bios take CJK, emoji and right-to-left text and are escaped in mail templates |

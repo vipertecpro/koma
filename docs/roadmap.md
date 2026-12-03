@@ -161,16 +161,18 @@ A track lists any finding it leaves open here when it merges, with the reason.
 | B7: restoring held content from The Desk leaves its hold report open | Minor; deciding it closes it |
 | B8: blocking or muting yourself reports success | Minor; nothing is stored |
 | B9: the web profile of someone you blocked still sends their 推し and stamps | Minor; public data |
-| B10: mention refusal can be sidestepped | Minor; a block still hides the post from them |
+| B10: mention refusal can be sidestepped | Minor; a block still hides the post from them. Since the A-B-G gate (N11) the refusal and the notifications read mentions with one parser, full-width `＠` included |
 | B11: block and mute lists have no cursor and ignore the fan's time zone | Minor; lists are short |
 | B12: Proof desk suspensions and bans are audited only as `report.decided` | Minor; the entry holds the outcome |
 | B13: rules read picture descriptions, but the case shows only the body | Minor; staff can open the post |
 | B14: the block check for comments and reports isn't settled by the database | Minor; a block in the same instant as a comment |
 | Merge A-B-D: the home feed's "new posts" pill isn't live | D's per-fan signal doesn't fit: it needs a fan-out to followers. The app polls `GET /feed/new`; the website refreshes on load |
 | Merge A-B-D: reporters and the fan aren't notified of decisions; staff aren't alerted to urgent reports | A's notifications need an actor; these need actor-less kinds. Reporters see outcomes in Settings → Safety meanwhile |
-| Merge A-B-D: a direct conversation with someone blocked stays in the inbox, read-only, and its unread messages still count | Nothing new can arrive in it; hiding it needs the same filter as requests on the inbox |
-| Merge A-B-D: a held post that's let up sends no mention notifications | Mentions are told at publish time only |
-| Merge A-B-D: benchmarks not re-run after block filters were added to the feed, notifications and messages queries | Each filter is an indexed `NOT EXISTS`; re-run at the merge gate |
+| Merge A-B-D: a direct conversation with someone blocked stays in the inbox, read-only, and its unread messages still count | Nothing new can arrive in it; hiding it needs the same filter as requests on the inbox. Since A-B-G (N8) it's marked `closed` and the website shows no composer |
+| Merge A-B-D: benchmarks not re-run after block filters were added to the feed, notifications and messages queries | Each filter is an indexed `NOT EXISTS`; re-run at the merge gate. A-B-G added more: the bell's post and comment checks (N4), the group text filter on a conversation, the inbox preview and the pulse (N1, N3) |
+| A-B-G N8 (app): the app still offers a composer in a closed direct conversation | Low; the send answers `404`. The API now sends `closed`, so the Conversation screen can hide it with the block and mute screens |
+| A-B-G N9: a message notification can outlive its message | Low; after the sweep deletes an unread disappearing message, the bell's line is cleared only from the bell. The sweep's recount could mark it read |
+| A-B-G N10: in a group or a send, a block isn't re-checked under the conversation's lock | Low; same class as B14: a block committing in the same instant lets one message or invitation through, which the read-time filters then hide |
 | G: NewMessage reuses one `client_id` after the recipient changes, so the server's dedupe could open the first conversation | Low; only after a send to the first recipient reached the server |
 | G: revoking a token that couldn't be stored is tried only once | Low; the token is the fan's own and can be revoked under devices |
 | G: a 3 s timeout on a password change or interests could orphan the new full token | Low; the same, the fan's own token under devices |

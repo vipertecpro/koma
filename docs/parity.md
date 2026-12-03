@@ -26,9 +26,9 @@ a row has a gap. The Desk is for staff and stays on the website.
 |---|---|---|---|---|
 | Sign in, with two-step | `/login`, `/login/two-step` | `POST /tokens` (takes `code`; answers `setup`, or `403` when unverified), `DELETE /tokens/current` | Login; a `setup` token continues to the welcome steps, and a `403` opens the code screen | ✓ |
 | Sign up | `/join`, `/join/verify` | `POST /accounts`, `POST /accounts/verification`, `…/resend` | Join, JoinVerify | ✓ |
-| Verify email | `/verify` | `GET /me/setup`, `POST /me/verification`, `…/resend` | Welcome (verify) | ✓ |
+| Verify email | `/verify` | `GET /me/setup`, `POST /me/verification`, `…/resend` | Welcome (verify); Settings → Email verifies a changed address | ✓ |
 | Reset password | `/forgot`, `/reset/{token}` | `POST /password-reset-links`, `POST /password-resets` | ForgotPassword, ResetPassword (the emailed link opens the website until the app claims `/reset/{token}`) | ✓ |
-| Onboarding (handle, interests) | `/welcome`, `/welcome/interests` | `POST /me/onboarding/profile`, `PUT /me/onboarding/interests` | Welcome (profile, interests) | ✓ |
+| Onboarding (handle, interests) | `/welcome`, `/welcome/interests` | `POST /me/onboarding/profile`, `PUT /me/onboarding/interests` | Welcome (profile, interests); the photo and cover the endpoint takes aren't sent from the app | ◐ photos in the app |
 | Home | `/home` | `GET /discover`, `GET /me/upcoming` | Home | ✓ |
 | Browse series | `/series?sort=…&format=…` | `GET /series`, `GET /meta` (the menu) | Series | ✓ |
 | Series page, watchlist, watched episodes | `/series/{slug}` | `GET /series/{slug}`, `PUT /series/{slug}/watchlist`, watched episodes | Series | ✓ |
@@ -42,12 +42,12 @@ a row has a gap. The Desk is for staff and stays on the website.
 | Follow, followers, following | `/@handle/followers`, `/@handle/following` | `POST`/`DELETE /users/{handle}/follow`, followers, following | Connections | ✓ |
 | A fan's watchlist | `/@handle/watchlist` | `GET /users/{handle}/watchlist` | Watchlist | ✓ |
 | Fan card | `/@handle/card` | `GET /me/card`, `GET /users/{handle}/card` | Fan card (own), FanCard (others') | ✓ |
-| Edit profile | `/settings/profile` | `POST /me/profile` | Settings → Profile; the photo is chosen on the website | ◐ photo in the app |
+| Edit profile | `/settings/profile` | `POST /me/profile` | Settings → Profile; the photo and cover can be removed here but are chosen on the website | ◐ photos in the app |
 | Email and password | `/settings/account` | `PUT /me/email`, `PUT /me/password` | Settings → Email, Password | ✓ |
 | Two-step setup, browsers, devices | `/settings/security` | `GET /me/security`, `/me/two-factor`, `…/confirmation`, `/me/recovery-codes`, `DELETE /me/devices/{id}`, `DELETE /me/browser-sessions` | Settings → Security (two-step, recovery codes, phones, browsers) | ✓ |
 | Inbox and message requests | `/messages` | `GET /conversations?folder=`, `GET /conversations/pulse` | Inbox (inbox and requests) | ✓ |
 | Start a conversation or a group | `/messages/new` | `POST /conversations`, `GET /contacts` | NewMessage, NewGroup | ✓ |
-| A conversation: read, send, typing, read position | `/messages/{id}` | `GET /conversations/{id}`, `POST …/messages`, `…/read`, `…/typing` | Conversation, with an outbox keyed by `client_id`; typing and "seen" aren't shown | ◐ typing and seen in the app |
+| A conversation: read, send, typing, read position | `/messages/{id}` | `GET /conversations/{id}`, `POST …/messages`, `…/read`, `…/typing` | Conversation, with an outbox keyed by `client_id`; disappearing messages leave an open conversation when due; typing and "seen" aren't shown, and there's no report flag | ◐ typing, seen and report in the app |
 | Accept or decline a request | `/messages/{id}` | `POST`/`DELETE /conversations/{id}/acceptance` | Conversation | ✓ |
 | Group name, members, roles, disappearing messages | `/messages/{id}/settings` | `PUT /conversations/{id}`, `…/members`, `…/members/{handle}` | ConversationSettings (name, timer, members) | ✓ |
 | Read receipts setting | `/messages` | `PUT /me/read-receipts` | Inbox | ✓ |
@@ -60,7 +60,7 @@ a row has a gap. The Desk is for staff and stays on the website.
 | Block and mute (track B) | the profile's menu, `/settings/safety` | `POST`/`DELETE /users/{handle}/block`, `POST`/`DELETE /users/{handle}/mute`, `GET /me/blocks`, `GET /me/mutes` | ✗ | ◐ app |
 | Report a post, comment, profile or message (track B) | the report sheet on each, `/settings/safety` | `GET /reports/reasons`, `POST /reports`, `GET /me/reports` | ✗ | ◐ app |
 | Decisions about your own things (track B) | `/settings/safety` | `GET /me/decisions` | ✗ | ◐ app |
-| Appearance | `/settings/appearance` | ✗ | Settings → Appearance: follows the phone's light/dark | ◐ |
+| Appearance | `/settings/appearance` | ✗ | Settings → Appearance says the app follows the phone's light, dark and reduced-motion settings (owner decision: appearance stays on the device) | ✓ on the device |
 | App lock (biometrics) | not on the web | not needed | Settings | app only |
 
 ## Being built now (parallel tracks)
@@ -69,6 +69,12 @@ Each track builds the website pages and the API, and adds its rows here when it 
 app rebuild (E) merged without screens for D's, F's, A's and B's endpoints; track G added D's and
 F's. A's and B's rows wait for native screens, and their app column stays ✗ until a native screen
 calls them.
+
+**The app now carries private messages without block, mute or report.** Since G, the app has the
+inbox, conversations and groups, but no way to block or mute a fan, no report flag on a message
+(the website has one), and no bell, so it never shows the `message` and `group_added`
+notifications either. That is the gap that matters most before a store submission, and it is the
+next app track: native screens for A's and B's areas, block, mute and report first.
 
 | Track | Features |
 |---|---|
