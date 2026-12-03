@@ -126,12 +126,12 @@ pub async fn page(
     let sql = match direction {
         Direction::Followers => {
             "SELECT follower_id, extract(epoch FROM created_at)::float8 FROM follows \
-             WHERE followee_id = $1 AND (created_at, follower_id) < (to_timestamp($2), $3) \
+             WHERE followee_id = $1 AND (created_at, follower_id) < (to_timestamp($2) AT TIME ZONE 'UTC', $3) \
              ORDER BY created_at DESC, follower_id DESC LIMIT $4"
         }
         Direction::Following => {
             "SELECT followee_id, extract(epoch FROM created_at)::float8 FROM follows \
-             WHERE follower_id = $1 AND (created_at, followee_id) < (to_timestamp($2), $3) \
+             WHERE follower_id = $1 AND (created_at, followee_id) < (to_timestamp($2) AT TIME ZONE 'UTC', $3) \
              ORDER BY created_at DESC, followee_id DESC LIMIT $4"
         }
     };

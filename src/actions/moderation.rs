@@ -11,7 +11,8 @@ use crate::actions::tokens;
 pub async fn suspend(user_id: i64, days: i64, reason: &str) -> laravel::Result<()> {
     let days = days.clamp(1, 365) as i32;
     db::query!(
-        "UPDATE users SET suspended_until = now() + make_interval(days => {days}), moderation_note = {reason}, \
+        // UTC without a zone, as `User::standing` reads it against the app's clock.
+        "UPDATE users SET suspended_until = (now() AT TIME ZONE 'UTC') + make_interval(days => {days}), moderation_note = {reason}, \
          updated_at = now() WHERE id = {user_id}"
     )
     .update()

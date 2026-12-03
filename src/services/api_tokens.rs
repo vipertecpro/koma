@@ -24,8 +24,10 @@ impl RequestGuard for ApiTokens {
 
         let hash = tokens::hash(token);
         let row = db::query!(
-            "UPDATE api_tokens SET last_used_at = now(), expires_at = now() + interval '90 days' \
-             WHERE token_hash = {hash} AND expires_at > now() AND scope = 'full' \
+            // The columns hold UTC without a zone, as `tokens::issue` writes them from the app's
+            // clock, so the database's own clock is read in UTC too, whatever the session's zone.
+            "UPDATE api_tokens SET last_used_at = (now() AT TIME ZONE 'UTC'), expires_at = (now() AT TIME ZONE 'UTC') + interval '90 days' \
+             WHERE token_hash = {hash} AND expires_at > (now() AT TIME ZONE 'UTC') AND scope = 'full' \
              RETURNING user_id"
         )
         .scalar::<i64>()
@@ -57,9 +59,9 @@ impl RequestGuard for SetupTokens {
 
         let hash = tokens::hash(token);
         let row = db::query!(
-            "UPDATE api_tokens SET last_used_at = now(), expires_at = CASE scope \
-             WHEN 'full' THEN now() + interval '90 days' ELSE expires_at END \
-             WHERE token_hash = {hash} AND expires_at > now() \
+            "UPDATE api_tokens SET last_used_at = (now() AT TIME ZONE 'UTC'), expires_at = CASE scope \
+             WHEN 'full' THEN (now() AT TIME ZONE 'UTC') + interval '90 days' ELSE expires_at END \
+             WHERE token_hash = {hash} AND expires_at > (now() AT TIME ZONE 'UTC') \
              RETURNING user_id"
         )
         .scalar::<i64>()

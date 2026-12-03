@@ -20,9 +20,9 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     let row = db::query!(
         "SELECT \
            (SELECT reltuples::bigint FROM pg_class WHERE oid = 'users'::regclass), \
-           (SELECT count(*) FROM users WHERE created_at > now() - interval '1 day'), \
+           (SELECT count(*) FROM users WHERE created_at > (now() AT TIME ZONE 'UTC') - interval '1 day'), \
            (SELECT count(*) FROM users WHERE verified_at IS NOT NULL), \
-           (SELECT count(*) FROM users WHERE suspended_until > now()), \
+           (SELECT count(*) FROM users WHERE suspended_until > (now() AT TIME ZONE 'UTC')), \
            (SELECT count(*) FROM users WHERE banned_at IS NOT NULL), \
            (SELECT count(DISTINCT user_id) FROM role_user)"
     )

@@ -167,7 +167,7 @@ pub async fn lines(user_id: i64, before: Option<&str>, size: i64) -> laravel::Re
         "SELECT series_id, status, progress, score, (extract(epoch FROM updated_at) * 1000000)::bigint \
          FROM watchlist_entries \
          WHERE user_id = {user_id} AND (updated_at, series_id) < \
-               (to_timestamp({secs}::float8) + {rem}::float8 * interval '1 microsecond', {id}) \
+               ((to_timestamp({secs}::float8) AT TIME ZONE 'UTC') + {rem}::float8 * interval '1 microsecond', {id}) \
          ORDER BY updated_at DESC, series_id DESC LIMIT {limit}"
     )
     .select()

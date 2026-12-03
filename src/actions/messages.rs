@@ -320,7 +320,7 @@ async fn reachable(handles: &[String], asker: i64) -> laravel::Result<HashMap<St
     let found = db::query!(
         "SELECT id, handle FROM users WHERE handle = ANY(string_to_array({list}, ',')) AND id <> {asker} \
          AND onboarded_at IS NOT NULL AND banned_at IS NULL \
-         AND (suspended_until IS NULL OR suspended_until <= now()) \
+         AND (suspended_until IS NULL OR suspended_until <= (now() AT TIME ZONE 'UTC')) \
          AND id <> ALL(string_to_array({hidden}, ',')::bigint[])"
     )
     .select_as::<Found>()
@@ -2051,7 +2051,7 @@ pub async fn contacts(fan_id: i64) -> laravel::Result<Vec<Person>> {
         "SELECT u.id, u.name, u.handle, u.avatar_path, u.verified_at IS NOT NULL AS verified \
          FROM follows f JOIN users u ON u.id = f.followee_id \
          WHERE f.follower_id = {fan_id} AND u.onboarded_at IS NOT NULL AND u.banned_at IS NULL \
-         AND (u.suspended_until IS NULL OR u.suspended_until <= now()) \
+         AND (u.suspended_until IS NULL OR u.suspended_until <= (now() AT TIME ZONE 'UTC')) \
          AND u.id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
          ORDER BY f.created_at DESC, u.id LIMIT 60"
     )

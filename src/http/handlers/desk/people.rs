@@ -46,12 +46,12 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(filters): Que
         .query(
             "SELECT id FROM users \
              WHERE ($1 = '' OR handle LIKE '%' || $1 || '%' OR lower(name) LIKE '%' || $1 || '%' OR lower(email) = $1) \
-               AND ($2 <> 'active' OR (banned_at IS NULL AND (suspended_until IS NULL OR suspended_until <= now()))) \
-               AND ($2 <> 'suspended' OR suspended_until > now()) \
+               AND ($2 <> 'active' OR (banned_at IS NULL AND (suspended_until IS NULL OR suspended_until <= (now() AT TIME ZONE 'UTC')))) \
+               AND ($2 <> 'suspended' OR suspended_until > (now() AT TIME ZONE 'UTC')) \
                AND ($2 <> 'banned' OR banned_at IS NOT NULL) \
                AND (NOT $3 OR EXISTS (SELECT 1 FROM role_user WHERE role_user.user_id = users.id)) \
                AND (NOT $4 OR verified_at IS NOT NULL) \
-               AND (created_at, id) < (to_timestamp($5), $6) \
+               AND (created_at, id) < (to_timestamp($5) AT TIME ZONE 'UTC', $6) \
              ORDER BY created_at DESC, id DESC LIMIT 51",
         )
         .bind(&q)
