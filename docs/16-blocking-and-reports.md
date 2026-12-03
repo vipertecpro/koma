@@ -291,7 +291,7 @@ the table's check constraint, and `the_reasons_match_everywhere` in
 CREATE TABLE reports (
     id bigserial PRIMARY KEY,
     reporter_id bigint REFERENCES users (id) ON DELETE SET NULL,
-    target_type text NOT NULL,            -- 'post', 'comment' or 'user', for now
+    target_type text NOT NULL,            -- 'post', 'comment', 'user' or 'message'
     target_id bigint NOT NULL,
     target_user_id bigint NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     reason text NOT NULL,
@@ -308,6 +308,14 @@ A foreign key would need one column per kind of thing. Messages, market listings
 be reportable too, so a report names a **type and an id**, and a new kind of thing needs three
 changes: widen `reports_target_type_check`, add an arm to `reports::target` that looks the thing
 up the way the reporter would read it, and offer the sheet on its page.
+
+Messages were the first to follow that recipe, at the merge with track D. A message's report keeps
+**no excerpt**: messages are private to their members, so their text never lands in a plain-text
+table. Staff read a reported message on The Desk's conversation page, one at a time and audited
+(chapter 23), and only while a report about it is open. A member can report a message they could
+read (`conversation_desk::reportable`); an outsider gets `404`, its author the usual "your own
+things" answer. On the Proof desk a message is decided like a profile: warn, suspend or ban,
+never "removed".
 
 Two columns are copies on purpose:
 

@@ -8,7 +8,7 @@ the website, the API and the app is in [`parity.md`](parity.md); the rules are i
 
 ✓ done · ◐ partly · ⧗ being built · · not started
 
-Last updated: 4 December 2026.
+Last updated: 4 December 2026 (A and B merged).
 
 ## Built, on main
 
@@ -26,9 +26,12 @@ Last updated: 4 December 2026.
 | D: realtime updates, messages, message requests, groups | C27–C30 · A13 | ✓ | ✓ | ⧗ G | Track ✓, Merge ✓ (D-E-F) | 22, 23 |
 | E: the app rebuilt as native SuperNative screens, with the shared brand | every app screen | n/a | n/a | ✓ | Track ✓, Merge ✓ (D-E-F) | koma-mobile |
 | F: the API for every website feature the app lacked: sign up, verify, reset, onboarding, a fan's watchlist, edit profile, email and password, two-step, browsers and devices, others' fan cards | | n/a | ✓ | ⧗ G | Track ✓, Merge ✓ (D-E-F) | 24 |
+| A: home feed, reactions, saved posts, hashtags, notifications, search, explore, quick search, hover previews | C09, C12, C47–C50 | ✓ | ✓ | ✗ | Plan ✓, Track ✓, Merge pending (A-B) | 12–15 |
+| B: block and mute, reports (posts, comments, profiles and messages), the Proof desk, word, site and spoiler rules | C52 · A10 | ✓ | ✓ | ✗ | Track ✓, Merge pending (A-B) | 16–17 |
 
 **App** follows [`parity.md`](parity.md): track E's native screens cover every row marked ✓. A
-row marked ◐ G or ⧗ G has API endpoints with no native screen yet; track G builds them.
+row marked ◐ G or ⧗ G has API endpoints with no native screen yet; track G builds them. A's and B's
+rows (✗) have their API but no native screens yet; they need a track of their own after G.
 
 ## Being built: the parallel tracks
 
@@ -37,17 +40,17 @@ who then runs the Fable merge gate.
 
 | Track | Area | Pages | Fable gates | Docs |
 |---|---|---|---|---|
-| A | Home feed, reactions, saved, hashtags, notifications, explore, search, quick search, hover previews | C09, C12, C47–C50 | Plan ✓ | 12–15 |
-| B | Block and mute, reports, appeals, legal pages, error pages | C08, C52, C53 · A10, A11 | | 16–17 |
+| B2 | Appeals, legal pages, error pages, staff two-step on The Desk | C08, C52, C53 · A10, A11 | | 16–17 |
 | C | Friends, clubs, pages and verification, events, market | C25, C33–C46 · A16–A19 | | 18–21 |
 | G | Native app screens for the merged API: sign up, verify, reset, onboarding, settings, a fan's watchlist and card, messages (polling via `/conversations/pulse`) | | | koma-mobile |
 
 **Merge notes.** Tracks B, C and D each made one koma-mobile commit of React screens (block and
 mute, friends, realtime in the web view) before the switch to a native app reached them. Those
 commits are not merged: track E's native app replaces the React one, and native screens for those
-areas follow once their server side is on main (track G for D's messages). F, D and E are merged;
-on koma, A, B and C follow one at a time, because they change the same shared files. B wires the
-block-filter markers (`// track B: block filter goes here`) on both doors.
+areas follow once their server side is on main (track G for D's messages). F, D and E are merged,
+then A and B together, with their cross-track hooks wired in one commit at the merge (blocks in
+A's lists and D's messages, message reports, message notifications, the bell's live count). C
+follows on its own, because it changes the same shared files.
 
 ## Still to build
 
@@ -71,6 +74,7 @@ block-filter markers (`// track B: block filter goes here`) on both doors.
 | The AniList permission email | Using AniList data in the catalogue |
 | The player engine | The watch page |
 | The production realtime choice | Calls, live, and realtime at scale |
+| Who decides reports about the owner (or about a moderator's only senior) | Nobody outranks the owner, so such reports stay open for good, marked "Above your rank" (docs/17); a second owner-rank reviewer or an outside one would close them |
 
 **Settled by default** (the owner can change any of them):
 
@@ -81,12 +85,16 @@ block-filter markers (`// track B: block filter goes here`) on both doors.
 | Codes | 10 sent and 30 wrong guesses per account a day; a new email stays pending until its code comes back |
 | Password resets | Finish by the emailed link; the app may later claim `/reset/{token}` as a universal link |
 | Appearance | Stays on the device; the app follows the phone |
-| Messages | Encrypted at rest; a reported disappearing message is still deleted by the sweep |
+| Messages | Encrypted at rest; a reported disappearing message waits for its decision (the sweep skips it while a report is open), then disappears; a message's report keeps no excerpt; a message is warned, suspended or banned over, never "removed" |
 | Moderation | Removed pictures stay on the private disk; removed content isn't erased; restoring needs a rank at or above the remover's |
 | Comments | A post's comment count counts only comments the reader can see |
 | Catalogue | "Donghua" for Chinese animation and "Aeni" for Korean; sub and dub left out; fan requests not in the menu |
 | Browse | A to Z by English title ignoring "The", accented titles under #; Newest means aired or airing; status shown as a chip only when no list covers it; The Desk drops genres that aren't in the menu when saving; a 200-page ceiling |
 | Feed | Pull, not fan-out (revisit at 500 follows at p95 or a 5 ms query); unmarked posts about unwatched episodes are covered on Home; at most 2,000 follows; every watchlist status except dropped; your own posts included; Featured, Popular, Airing and Highest rated leave Home on the website but stay in the app; automatic scrolling for five pages, then a button; a Feed panel on The Desk's person page with no "view as"; 120 reads of Home a minute per fan |
+| Notifications | Replies notify the thread's starter only; excerpts only of the fan's own words, never a message's; the cache, and so the rate limiter, stays on the `database` store until the owner chooses Redis for production; phone push (Firebase) waits for the owner |
+| Search | No search of post text; no voice actors; Postgres trigram search now, Meilisearch later if it outgrows it |
+| Safety | Suspending or banning over a post or comment also removes it; reporters hear "action taken" for any warning, suspension or ban; a fan never hears of a dismissed report; a mute hides a fan from lists but not from what you saved or searched |
+| Rules | Moderators read them, admins and the owner change them; refusals name the word or site, holds never reveal the rule; held items sort right after urgent ones; staff aren't exempt; deleting a rule leaves its holds open |
 | The Desk | Website only |
 
 ## Dependency holds
@@ -109,3 +117,30 @@ A track lists any finding it leaves open here when it merges, with the reason.
 | E: the picker's folder is matched by name (`Gallery`) | The file must also be a real image under the size cap, so a name alone lets nothing through |
 | E: screens may stay in the stack behind Sign in | Not reproduced on a device yet; track G reworks sign-in |
 | E: a retried upload can post twice | Needs an idempotency key on `POST /posts` in koma, as messages have with `client_id` |
+| A3: mentions can flood one fan | Low; bounded by the post and comment throttles |
+| A4: several reads have no bucket of their own | Low; reads are cheap and bounded by their cursors |
+| A5: the 2,000-follow cap is a read-then-write | Low; two follows at once can pass 2,000 by one |
+| A6: `POST /notifications/read` without `id` marks everything read | Low; only the fan's own notifications |
+| A10, A11, A16, A19: hold-to-react swallows the next click; the hover card doesn't follow the page; focus is lost after picking a reaction; the preview is a description only once open | Low; interaction polish, no data at stake |
+| A12: tags whose lowercase form gains a combining mark answer 404 | Low; rare scripts only |
+| A13: The Desk's feed health check can read a lot | Low; staff only, not measured |
+| A14: a birthday notification says "today" forever | Low; wording |
+| A17: reacting to or saving a post deleted a moment earlier | Low, uncertain |
+| A18: notification switches can settle on a stale answer | Low; a second toggle corrects it |
+| B3: link rules miss some ways to write a site | Minor; rules are a first line, reports the second |
+| B4: a comment can be reported when its post or thread is hidden from the reporter | Minor; reporting reveals only that the comment exists |
+| B5: the Proof desk and direct Desk actions take locks in opposite orders | Minor; rare, and a deadlock fails one request, which can be repeated |
+| B6: lifting a suspension or ban marks every earlier one reversed | Minor; history wording only |
+| B7: restoring held content from The Desk leaves its hold report open | Minor; deciding it closes it |
+| B8: blocking or muting yourself reports success | Minor; nothing is stored |
+| B9: the web profile of someone you blocked still sends their 推し and stamps | Minor; public data |
+| B10: mention refusal can be sidestepped | Minor; a block still hides the post from them |
+| B11: block and mute lists have no cursor and ignore the fan's time zone | Minor; lists are short |
+| B12: Proof desk suspensions and bans are audited only as `report.decided` | Minor; the entry holds the outcome |
+| B13: rules read picture descriptions, but the case shows only the body | Minor; staff can open the post |
+| B14: the block check for comments and reports isn't settled by the database | Minor; a block in the same instant as a comment |
+| Merge A-B-D: the home feed's "new posts" pill isn't live | D's per-fan signal doesn't fit: it needs a fan-out to followers. The app polls `GET /feed/new`; the website refreshes on load |
+| Merge A-B-D: reporters and the fan aren't notified of decisions; staff aren't alerted to urgent reports | A's notifications need an actor; these need actor-less kinds. Reporters see outcomes in Settings → Safety meanwhile |
+| Merge A-B-D: a direct conversation with someone blocked stays in the inbox, read-only, and its unread messages still count | Nothing new can arrive in it; hiding it needs the same filter as requests on the inbox |
+| Merge A-B-D: a held post that's let up sends no mention notifications | Mentions are told at publish time only |
+| Merge A-B-D: benchmarks not re-run after block filters were added to the feed, notifications and messages queries | Each filter is an indexed `NOT EXISTS`; re-run at the merge gate |

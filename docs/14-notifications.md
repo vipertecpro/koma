@@ -43,6 +43,8 @@ What belongs in one group is decided by its **group key**:
 | `reply` | `reply:{thread}` | the fan's own comment that started the thread |
 | `mention` | `mention:post:{post}` or `mention:comment:{comment}` | the post or comment that names them |
 | `oshi_birthday` | `oshi_birthday:{character}:{year}` | the character |
+| `message` | `message:{conversation}` | the conversation (never its name or text) |
+| `group_added` | `group_added:{conversation}` | the group the fan was added or invited to |
 
 Two rules make grouping work:
 
@@ -261,10 +263,18 @@ wait for the lock, which starves everyone else. The fix is a cache store built f
 
 ## 11. Waiting on other tracks and the owner
 
-- **Blocking and muting (track B):** `notify`, `page` and `unread` carry a `track B` marker where
-  one more `NOT EXISTS` leaves out fans the recipient blocked or muted.
-- **Live updates (track D):** `notify` carries a `track D` marker where the recipient's private
-  channel should hear that their count changed. Until then the count refreshes on every page.
+- **Blocking and muting (track B), wired at the merge:** `notify_all` stores nothing from a fan
+  the recipient blocked, was blocked by or muted; `page` and `unread` leave out such actors when
+  read, so a group that only they joined disappears and the others count is exact.
+- **Live updates (track D), wired at the merge:** after a notification commits, a
+  `notifications.changed` signal (no payload) goes to the recipient's private channel and the
+  header's bell asks `GET /notifications/unread` again. It's best-effort: a signal that can't be
+  queued is logged, never fails the follow or reaction that caused it.
+- **Messages (track D), wired at the merge:** `message` (one group per conversation) and
+  `group_added` (added, or invited when the fan doesn't follow the adder). The conversation is the
+  subject, so deleting it deletes them; a fan who has left or was removed no longer sees them; the
+  summary never carries a group's name or a message's text. Reading the conversation reads its
+  notifications.
 - **Phone push** (Firebase) waits for the owner's decision.
 - **Owner decisions, with the defaults built:** replies tell only the thread's starter; no Desk
   page; excerpts only of the fan's own words; a muted kind is dropped, not held back; the cache

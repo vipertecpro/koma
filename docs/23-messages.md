@@ -195,6 +195,11 @@ When a conversation's timer is on, each message is stored with
 The test `disappearing_messages_hide_when_due_and_the_sweep_deletes_them` moves time forward and
 checks both.
 
+One exception: **a reported message waits for its decision.** The sweep skips any message with an
+open report (`reported_messages`), so staff can still read it after its time is up; members can't,
+since every query still filters `expires_at`. Once the report is decided the view drops it and the
+next sweep deletes it.
+
 ## Encryption at rest: what it protects, honestly
 
 Message bodies and group names are encrypted with the app key (`APP_KEY`, AES-256 through
@@ -252,11 +257,16 @@ joined and left. **There are no bodies on either page.**
   `message.read_reported` to the audit log before the text is returned. A message that isn't
   reported, isn't in that conversation, is an event, or has already disappeared answers `404`.
 
-**Reports are track B's.** This track defines the interface they plug into: a view
-`reported_messages(message_id, first_reported_at, reports_count)`. The migration creates it empty
-(`WHERE false`). Track B replaces it with `CREATE OR REPLACE VIEW` over its reports table, keeping
-the three columns, and calls `conversation_desk::reportable(message_id, reporter)` to check that
-the reporter could see the message.
+**Reports are track B's**, wired at the merge. `reported_messages(message_id, first_reported_at,
+reports_count)` is a view over **open** reports of kind `message` (migration
+`2026_12_15_090000`), and `reports::file` calls `conversation_desk::reportable(message_id,
+reporter)` to check that the reporter could see the message. The chat shows a flag beside other
+fans' messages that opens the report sheet (chapter 16).
+
+**Blocks are track B's too.** Neither fan finds the other to message or among contacts; neither can
+write in their direct conversation (`404`) or accept a request across the block, and such a request
+leaves the requests list and badge. In a group both stay, but typing, receipts, live updates and
+notifications no longer pass between the two.
 
 ## The app's API
 
@@ -333,14 +343,14 @@ The rulebook's section 3, answered for messages. Obvious answers are left out.
 
 ## Hooks for other tracks
 
-| Marker | Where | For |
-|---|---|---|
-| `// track B: block filter goes here` | `reachable()`, `send_clean()`, `contacts()` in `src/actions/messages.rs` | Blocking: a blocked person reads as unreachable, can't send in a direct conversation, and isn't offered as a contact |
-| `// track B: block filter goes here` | `audience()`, the receipt watchers in `read()`, `accept()` and the requests list in `list()` | Blocking in groups and requests: no typing, receipts or signals between a blocked pair, no accepting a blocked sender's request, and their requests hidden (Fable merge gate M10) |
-| `reported_messages` view, `conversation_desk::reportable()` | Migration; `src/actions/conversation_desk.rs` | Reporting a message |
-| `{/* track B: report a message goes here */}` | `resources/js/pages/Messages/Show.tsx` | The report action on a message |
-| `// track A: notification goes here` | `create_group()`, `send_clean()`, `add_members()` | Notifications when the app is closed |
-| `{/* media track: pictures in messages go here */}` | The composer in `Show.tsx` | Pictures |
+| Marker | Where | For | Status |
+|---|---|---|---|
+| `// track B: block filter goes here` | `reachable()`, `send_clean()`, `contacts()` in `src/actions/messages.rs` | Blocking: a blocked person reads as unreachable, can't send in a direct conversation, and isn't offered as a contact | Wired at the A-B-D merge |
+| `// track B: block filter goes here` | `audience()`, the receipt watchers in `read()`, `accept()` and the requests list in `list()` | Blocking in groups and requests: no typing, receipts or signals between a blocked pair, no accepting a blocked sender's request, and their requests hidden (Fable merge gate M10) | Wired at the A-B-D merge |
+| `reported_messages` view, `conversation_desk::reportable()` | Migration; `src/actions/conversation_desk.rs` | Reporting a message | Wired at the A-B-D merge |
+| `{/* track B: report a message goes here */}` | `resources/js/pages/Messages/Show.tsx` | The report action on a message | Wired at the A-B-D merge |
+| `// track A: notification goes here` | `create_group()`, `send_clean()`, `add_members()` | Notifications when the app is closed | Wired at the A-B-D merge |
+| `{/* media track: pictures in messages go here */}` | The composer in `Show.tsx` | Pictures | Waiting for the media track |
 
 ## Seed data
 

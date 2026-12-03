@@ -53,19 +53,27 @@ a row has a gap. The Desk is for staff and stays on the website.
 | Read receipts setting | `/messages` | `PUT /me/read-receipts` | ✗ | ◐ app |
 | Live updates | Socket, with polling as the fallback | `GET /realtime`, `POST /broadcasting/auth` | Polls the pulse; a socket waits for a plugin | ◐ app |
 | Unread badge | Header link | `GET /conversations/pulse` | ✗ | ◐ app |
+| Home feed (track A) | `/home` | `GET /feed`, `GET /feed/new` | ✗ | ◐ app |
+| Reactions, saved posts, hashtags (track A) | `/p/{id}`, `/saved`, `/tags/{tag}` | `POST`/`DELETE /posts/{post}/reaction`, `POST`/`DELETE /comments/{comment}/reaction`, `POST`/`DELETE /posts/{post}/save`, `GET /saved`, `GET /tags/{tag}` | ✗ | ◐ app |
+| Notifications (track A) | `/notifications`, `/settings/notifications`, the bell in the header | `GET /notifications`, `GET /notifications/unread`, `POST /notifications/read`, `GET`/`PUT /notification-settings` | ✗ | ◐ app |
+| Search, explore, previews (track A) | `/search`, `/explore`, quick search in the header, hover cards | `GET /search`, `GET /search/quick`, `GET /explore`, `GET /series/{slug}/preview`, `GET /characters/{slug}/preview` | ✗ | ◐ app |
+| Block and mute (track B) | the profile's menu, `/settings/safety` | `POST`/`DELETE /users/{handle}/block`, `POST`/`DELETE /users/{handle}/mute`, `GET /me/blocks`, `GET /me/mutes` | ✗ | ◐ app |
+| Report a post, comment, profile or message (track B) | the report sheet on each, `/settings/safety` | `GET /reports/reasons`, `POST /reports`, `GET /me/reports` | ✗ | ◐ app |
+| Decisions about your own things (track B) | `/settings/safety` | `GET /me/decisions` | ✗ | ◐ app |
 | Appearance | `/settings/appearance` | ✗ | app follows the phone's light/dark | ◐ |
 | App lock (biometrics) | not on the web | not needed | Settings | app only |
 
 ## Being built now (parallel tracks)
 
 Each track builds the website pages and the API, and adds its rows here when it merges. The native
-app rebuild (E) merged without screens for D's and F's endpoints, so those rows wait for track G,
-and their app column stays ✗ until a native screen calls them.
+app rebuild (E) merged without screens for D's, F's, A's and B's endpoints, so those rows wait for
+native screens, and their app column stays ✗ until a native screen calls them.
 
 | Track | Features |
 |---|---|
-| A | Home feed, reactions, saved posts, hashtags, notifications, search and explore, quick search, hover previews |
-| B | Block and mute, reports, appeals, legal pages, error pages |
+| A | Home feed, reactions, saved posts, hashtags, notifications, search and explore, quick search, hover previews (merged) |
+| B | Block and mute, reports, the Proof desk, rules (merged) |
+| B2 | Appeals, legal pages, error pages, staff two-step on The Desk |
 | C | Friends, clubs, pages and verification, events, market |
 | D | Realtime updates, direct messages, message requests, groups (merged) |
 | E | The app rebuilt as SuperNative screens, with no JavaScript (merged) |
