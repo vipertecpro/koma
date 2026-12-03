@@ -139,7 +139,8 @@ school network don't share a limit. On routes without a token it counts per addr
 | `password-resets` | 6 a minute per address | `/reset`, `POST /password-resets` |
 | `profile-changes` | 10 a minute, 60 an hour | `/welcome/*`, `/settings/profile`, `POST /me/onboarding/*`, `POST /me/profile` |
 | `account-changes` | 6 a minute, 30 an hour | email, password, two-step, recovery codes, devices, browsers |
-| `api` | 120 a minute | every token request, as a backstop |
+| `channel-grants` | 30 a minute per fan | `POST /broadcasting/auth` on both doors |
+| `api` | 300 a minute | every token request, as a backstop above the message buckets' 220 a minute |
 
 A throttle refills and counts per address or per fan, so it can't be the only defence for a secret
 with a million values. Verification codes are also limited **per account**, whoever asks and from

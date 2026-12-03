@@ -139,10 +139,18 @@ indicators go through the app (`POST /messages/{id}/typing`), so the membership 
 and, later, blocking all apply to them like everything else. A typing signal is tiny and sent at
 most every few seconds, so the round trip costs little.
 
-Laravel for Rust serves the website's endpoint at `POST /broadcasting/auth` with sessions and CSRF.
-The app can't use a session, so `src/routes/api.rs` mounts the same channels as an ordinary handler
-behind the token guard: `route.post("/broadcasting/auth", channels::for_api())`. One set of rules,
-two doors.
+Both doors mount the same channels as an ordinary handler, `channels::grants()`: the website's
+`POST /broadcasting/auth` in `src/routes/web.rs`, with sessions and CSRF, and the app's
+`POST /api/v1/broadcasting/auth` in `src/routes/api.rs`, behind the token guard. One set of rules,
+two doors. The website's door isn't registered with the framework's `routing.channels`, because
+that route can't take middleware, and both need two:
+
+- the `channel-grants` bucket (30 a minute per fan, shared by both doors). A page asks once per
+  connection and again after each reconnect, so only a script runs into it;
+- `realtime_grants`, which refuses with a `403` while the `reverb` connection has no key or secret,
+  as in production today. Without it the framework fails inside the handler with a `500`. Clients
+  are told `realtime: null` and don't ask, but a stale tab or a script may; the page's `authorize`
+  throws on the `403`, the channel stays unsubscribed, and `useSubscribed` keeps the page polling.
 
 `channel.via("reverb")` signs with the Reverb (Pusher) credentials whatever
 `BROADCAST_CONNECTION` says. A developer can send broadcasts to the log and keep subscriptions
@@ -215,8 +223,9 @@ served over HTTPS may only open `wss://`, so Reverb borrows Herd's certificate f
 
 ## What it costs
 
-`benchmarks/scenarios.txt` signs a subscription as a signed-in fan (`channel_auth`), which is the
-work every page load adds: a session lookup and one HMAC. On the development Mac it serves about
+`benchmarks/scenarios.txt` signed a subscription as a signed-in fan (`channel_auth`), which is the
+work every page load adds: a session lookup and one HMAC. The scenario is retired now that grants
+have a bucket, since one client would measure the limiter. On the development Mac it served about
 22,500 signatures a second with a p95 of 2.8 ms (`benchmarks/results/2026-12-03-channel_auth+…`),
 inside the house budget of 60 ms and 1,000 a second.
 

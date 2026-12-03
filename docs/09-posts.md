@@ -309,7 +309,7 @@ show.
 
 Two scenarios in [`benchmarks/scenarios.txt`](../benchmarks/scenarios.txt) measure posts: the
 post page, and the episode with the most posts (`{busy_series}`/`{busy_episode}`, looked up at
-run time). The app's API isn't load-tested: it allows each fan 120 requests a minute, so one
+run time). The app's API isn't load-tested: it allows each fan 300 requests a minute, so one
 test client would only measure the limiter. It reads through the same `hydrate` as the pages.
 
 Before and after the plan fixes, on the same laptop (on battery, so treat these as a comparison

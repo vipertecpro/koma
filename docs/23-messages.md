@@ -336,6 +336,7 @@ The rulebook's section 3, answered for messages. Obvious answers are left out.
 | Marker | Where | For |
 |---|---|---|
 | `// track B: block filter goes here` | `reachable()`, `send_clean()`, `contacts()` in `src/actions/messages.rs` | Blocking: a blocked person reads as unreachable, can't send in a direct conversation, and isn't offered as a contact |
+| `// track B: block filter goes here` | `audience()`, the receipt watchers in `read()`, `accept()` and the requests list in `list()` | Blocking in groups and requests: no typing, receipts or signals between a blocked pair, no accepting a blocked sender's request, and their requests hidden (Fable merge gate M10) |
 | `reported_messages` view, `conversation_desk::reportable()` | Migration; `src/actions/conversation_desk.rs` | Reporting a message |
 | `{/* track B: report a message goes here */}` | `resources/js/pages/Messages/Show.tsx` | The report action on a message |
 | `// track A: notification goes here` | `create_group()`, `send_clean()`, `add_members()` | Notifications when the app is closed |
@@ -366,7 +367,7 @@ in `benchmarks/results/`.
 | `messages_inbox` | `GET /messages` | 8,504 | 7.3 | p95 ≤ 40 ms, ≥ 1,500 req/s |
 | `conversation` | `GET /messages/{demo's longest}` | 5,340 | 13.4 | p95 ≤ 50 ms, ≥ 1,000 req/s |
 | `messages_pulse` | `GET /messages/pulse` | 14,706 | 5.0 | p95 ≤ 25 ms, ≥ 3,000 req/s |
-| `channel_auth` | `POST /broadcasting/auth` | 21,694 | 2.9 | p95 ≤ 60 ms, ≥ 1,000 req/s |
+| `channel_auth` | `POST /broadcasting/auth` | 21,694 | 2.9 | Retired: grants now have a bucket (chapter 22) |
 
 Release build, 50 connections, median of three 10-second runs, on an Apple M5 that was busy
 with other work (load average 15), measured again after the review's fixes

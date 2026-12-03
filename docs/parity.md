@@ -24,11 +24,11 @@ a row has a gap. The Desk is for staff and stays on the website.
 
 | Feature | Website | API (`/api/v1`) | App | Status |
 |---|---|---|---|---|
-| Sign in, with two-step | `/login`, `/login/two-step` | `POST /tokens` (takes `code`), `DELETE /tokens/current` | Login | ✓ |
-| Sign up | `/join` | ✗ | ✗ | ✗ |
-| Verify email | `/verify` | ✗ | ✗ | ✗ |
-| Reset password | `/forgot`, `/reset/{token}` | ✗ | ✗ | ✗ |
-| Onboarding (handle, interests) | `/welcome`, `/welcome/interests` | ✗ | ✗ | ✗ |
+| Sign in, with two-step | `/login`, `/login/two-step` | `POST /tokens` (takes `code`; answers `setup`, or `403` when unverified), `DELETE /tokens/current` | Login; a `setup` token is revoked at once and a `403` explained, both pointing to the website until track G | ◐ app |
+| Sign up | `/join`, `/join/verify` | `POST /accounts`, `POST /accounts/verification`, `…/resend` | ✗ | ◐ app |
+| Verify email | `/verify` | `GET /me/setup`, `POST /me/verification`, `…/resend` | ✗ | ◐ app |
+| Reset password | `/forgot`, `/reset/{token}` | `POST /password-reset-links`, `POST /password-resets` | ✗ | ◐ app |
+| Onboarding (handle, interests) | `/welcome`, `/welcome/interests` | `POST /me/onboarding/profile`, `PUT /me/onboarding/interests` | ✗ | ◐ app |
 | Home | `/home` | `GET /discover`, `GET /me/upcoming` | Home | ✓ |
 | Browse series | `/series?sort=…&format=…` | `GET /series`, `GET /meta` (the menu) | Series | ✓ |
 | Series page, watchlist, watched episodes | `/series/{slug}` | `GET /series/{slug}`, `PUT /series/{slug}/watchlist`, watched episodes | Series | ✓ |
@@ -40,26 +40,37 @@ a row has a gap. The Desk is for staff and stays on the website.
 | Delete own post or comment | `/p/{id}` | `DELETE /posts/{post}`, `DELETE /comments/{comment}` | Post | ✓ |
 | Profile and their posts | `/@handle` | `GET /users/{handle}`, `GET /users/{handle}/posts` | Profile | ✓ |
 | Follow, followers, following | `/@handle/followers`, `/@handle/following` | `POST`/`DELETE /users/{handle}/follow`, followers, following | Connections | ✓ |
-| A fan's watchlist | `/@handle/watchlist` | ✗ | ✗ | ✗ |
-| Fan card | `/@handle/card` | `GET /me/card` (own card only) | Fan card (own) | ◐ others' cards |
-| Edit profile | `/settings/profile` | ✗ | ✗ | ✗ |
-| Email and password | `/settings/account` | ✗ | ✗ | ✗ |
-| Two-step setup, browsers, devices | `/settings/security` | ✗ | ✗ | ✗ |
+| A fan's watchlist | `/@handle/watchlist` | `GET /users/{handle}/watchlist` | ✗ | ◐ app |
+| Fan card | `/@handle/card` | `GET /me/card`, `GET /users/{handle}/card` | Fan card (own) | ◐ others' cards in the app |
+| Edit profile | `/settings/profile` | `POST /me/profile` | ✗ | ◐ app |
+| Email and password | `/settings/account` | `PUT /me/email`, `PUT /me/password` | ✗ | ◐ app |
+| Two-step setup, browsers, devices | `/settings/security` | `GET /me/security`, `/me/two-factor`, `…/confirmation`, `/me/recovery-codes`, `DELETE /me/devices/{id}`, `DELETE /me/browser-sessions` | ✗ | ◐ app |
+| Inbox and message requests | `/messages` | `GET /conversations?folder=`, `GET /conversations/pulse` | ✗ | ◐ app |
+| Start a conversation or a group | `/messages/new` | `POST /conversations`, `GET /contacts` | ✗ | ◐ app |
+| A conversation: read, send, typing, read position | `/messages/{id}` | `GET /conversations/{id}`, `POST …/messages`, `…/read`, `…/typing` | ✗ | ◐ app |
+| Accept or decline a request | `/messages/{id}` | `POST`/`DELETE /conversations/{id}/acceptance` | ✗ | ◐ app |
+| Group name, members, roles, disappearing messages | `/messages/{id}/settings` | `PUT /conversations/{id}`, `…/members`, `…/members/{handle}` | ✗ | ◐ app |
+| Read receipts setting | `/messages` | `PUT /me/read-receipts` | ✗ | ◐ app |
+| Live updates | Socket, with polling as the fallback | `GET /realtime`, `POST /broadcasting/auth` | Polls the pulse; a socket waits for a plugin | ◐ app |
+| Unread badge | Header link | `GET /conversations/pulse` | ✗ | ◐ app |
 | Appearance | `/settings/appearance` | ✗ | app follows the phone's light/dark | ◐ |
 | App lock (biometrics) | not on the web | not needed | Settings | app only |
 
 ## Being built now (parallel tracks)
 
-Each track builds the website pages and the API. The app screens follow from those endpoints in the
-native app rebuild, and each track adds its rows here when it merges.
+Each track builds the website pages and the API, and adds its rows here when it merges. The native
+app rebuild (E) merged without screens for D's and F's endpoints, so those rows wait for track G,
+and their app column stays ✗ until a native screen calls them.
 
 | Track | Features |
 |---|---|
 | A | Home feed, reactions, saved posts, hashtags, notifications, search and explore, quick search, hover previews |
 | B | Block and mute, reports, appeals, legal pages, error pages |
 | C | Friends, clubs, pages and verification, events, market |
-| D | Realtime updates, direct messages, message requests, groups |
-| E | The app rebuilt as SuperNative screens, with no JavaScript |
+| D | Realtime updates, direct messages, message requests, groups (merged) |
+| E | The app rebuilt as SuperNative screens, with no JavaScript (merged) |
+| F | API parity: accounts, settings, fans' watchlists and cards (merged) |
+| G | Native app screens for the merged API: sign up, verify, reset, onboarding, settings, a fan's watchlist and card, messages |
 
 ## Conventions every endpoint follows
 
