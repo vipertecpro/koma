@@ -620,3 +620,86 @@ fn the_kinds_match_everywhere() {
         );
     }
 }
+
+/// The kinds of notification `user` has, unread, oldest first.
+async fn unread_kinds(user: &User) -> Vec<String> {
+    let id = user.id;
+    db::query!("SELECT kind FROM notifications WHERE user_id = {id} AND read_at IS NULL ORDER BY id")
+        .select_as::<String>()
+        .await
+        .unwrap()
+}
+
+#[laravel::test]
+async fn letting_a_hold_up_tells_who_the_write_would_have_told_once(app: Application) {
+    rule("word", "freeeps", "hold").await;
+    let (ayu, ben, cho) = (fan().await, fan().await, fan().await);
+    let post = post_by(&app, &ben, "Episode thread").await;
+    let thread = {
+        app.post(format!("/p/{}/comments", post.id))
+            .acting_as(&cho)
+            .form([("body", "Great episode")])
+            .await
+            .assert_redirect();
+        latest_comment().await.unwrap()
+    };
+    let cho_id = cho.id;
+    db::query!("UPDATE notifications SET read_at = now()")
+        .update()
+        .await
+        .unwrap();
+
+    // A held comment that mentions Cho, a held reply to Cho, and a held post that mentions Ben.
+    app.post(format!("/p/{}/comments", post.id))
+        .acting_as(&ayu)
+        .form([("body", format!("freeeps, right @{}?", cho.handle).as_str())])
+        .await
+        .assert_session_has("status", rules::HELD_MESSAGE);
+    let comment = latest_comment().await.unwrap();
+    app.post(format!("/comments/{}/replies", thread.id))
+        .acting_as(&ayu)
+        .form([("body", "freeeps")])
+        .await
+        .assert_session_has("status", rules::HELD_MESSAGE);
+    let reply = latest_comment().await.unwrap();
+    app.post("/posts")
+        .acting_as(&ayu)
+        .form([("body", format!("freeeps @{}", ben.handle).as_str())])
+        .await
+        .assert_session_has("status", rules::HELD_MESSAGE);
+    let held_post = latest_post().await.unwrap();
+    assert!(unread_kinds(&ben).await.is_empty());
+    assert!(unread_kinds(&cho).await.is_empty());
+
+    // A moderator lets each up: they're told now (Fable N5).
+    let moderator = staff("moderator").await;
+    for target in [
+        format!("comment/{}", comment.id),
+        format!("comment/{}", reply.id),
+        format!("post/{}", held_post.id),
+    ] {
+        app.post(format!("/desk/proofs/{target}/decision"))
+            .acting_as(&moderator)
+            .form([("outcome", "dismissed"), ("reason", "Fine")])
+            .await
+            .assert_redirect();
+    }
+    assert_eq!(unread_kinds(&ben).await, ["comment", "mention"]);
+    assert_eq!(unread_kinds(&cho).await, ["mention", "reply"]);
+
+    // Once only: taking one down and putting it back from The Desk says nothing new.
+    db::query!("UPDATE notifications SET read_at = now() WHERE user_id = {cho_id}")
+        .update()
+        .await
+        .unwrap();
+    app.post(format!("/desk/comments/{}/removal", comment.id))
+        .acting_as(&moderator)
+        .form([("reason", "Spam")])
+        .await
+        .assert_redirect();
+    app.delete(format!("/desk/comments/{}/removal", comment.id))
+        .acting_as(&moderator)
+        .await
+        .assert_redirect();
+    assert!(unread_kinds(&cho).await.is_empty());
+}

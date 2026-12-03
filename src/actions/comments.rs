@@ -166,37 +166,45 @@ pub async fn write(
         }
 
         // Track A: who hears about it (docs/14). Not while the rules hold it: nobody else can see it.
+        // A moderator letting it up announces it then (`restore`).
         if !held {
-            match thread {
-                Some(thread) => {
-                    let about = About::Reply {
-                        post_id,
-                        thread_id: thread.id,
-                    };
-                    notifications::notify(thread.user_id, author, about).await?;
-                }
-                None => {
-                    if let Some(post_author) = db::query!("SELECT user_id FROM posts WHERE id = {post_id}")
-                        .scalar::<i64>()
-                        .await?
-                    {
-                        notifications::notify(post_author, author, About::Comment { post_id }).await?;
-                    }
-                }
-            }
-            mentions::notify(
-                author,
-                &body,
-                About::CommentMention {
-                    post_id,
-                    comment_id: id,
-                },
-            )
-            .await?;
+            announce(author, post_id, parent_id, id, &body).await?;
         }
 
         Ok(Written { id, held })
     })
+    .await
+}
+
+/// Tells who should hear about a comment once others can read it: the post's author, or the
+/// thread's starter for a reply, and the fans it mentions.
+async fn announce(author: &User, post_id: i64, thread: Option<i64>, id: i64, body: &str) -> laravel::Result<()> {
+    let (recipient, about) = match thread {
+        Some(thread_id) => (
+            db::query!("SELECT user_id FROM comments WHERE id = {thread_id}")
+                .scalar::<i64>()
+                .await?,
+            About::Reply { post_id, thread_id },
+        ),
+        None => (
+            db::query!("SELECT user_id FROM posts WHERE id = {post_id}")
+                .scalar::<i64>()
+                .await?,
+            About::Comment { post_id },
+        ),
+    };
+    if let Some(recipient) = recipient {
+        notifications::notify(recipient, author, about).await?;
+    }
+
+    mentions::notify(
+        author,
+        body,
+        About::CommentMention {
+            post_id,
+            comment_id: id,
+        },
+    )
     .await
 }
 
@@ -291,17 +299,28 @@ pub async fn restore(comment: &Comment) -> laravel::Result<bool> {
 
     db::transaction(async |_| {
         lock_post(post_id).await?;
+        // Read under the post's lock, so of two moderators letting it up at once, one restores it
+        // and announces it, and the other finds it up already.
+        let held = db::query!("SELECT held FROM comments WHERE id = {id} AND removed_at IS NOT NULL")
+            .scalar::<bool>()
+            .await?;
+        let Some(held) = held else {
+            return Ok(false);
+        };
         let replies = db::query!(
             "UPDATE comments SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, held = false, \
                  updated_at = now() \
-             WHERE id = {id} AND removed_at IS NOT NULL RETURNING replies_count"
+             WHERE id = {id} RETURNING replies_count"
         )
         .scalar::<i32>()
-        .await?;
-        let Some(replies) = replies else {
-            return Ok(false);
-        };
+        .await?
+        .unwrap_or(0);
         recount_after(post_id, parent_id, replies, 1).await?;
+        // Held by the rules, it was never announced (see `write`). A comment staff took down had
+        // been, so putting it back says nothing.
+        if held && let Some(author) = User::find(comment.user_id).await? {
+            announce(&author, post_id, parent_id, id, &comment.body).await?;
+        }
 
         Ok(true)
     })

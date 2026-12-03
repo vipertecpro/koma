@@ -285,7 +285,10 @@ hides it with no new filter to forget, and files a report with no reporter (`hel
 The author is told it's waiting for a moderator but never which rule caught it, so nobody can probe
 the list for gaps. The author sees a held post on its own page; a held comment is never listed,
 even to its author, who is told when they write it (the app gets `removed.held` in the answer).
-Held comments don't count towards comment and reply totals until they go up.
+Held comments don't count towards comment and reply totals until they go up, and nobody is told
+about a held post or comment until then: going up (from the Proof desk or a restore on The Desk)
+sends what the write held back, once: "commented" to the post's author or "replied" to the
+thread's starter, and the mentions. Putting back something staff took down sends nothing again.
 
 On the Proof desk held cases sort straight after urgent ones, with a "Held by a rule" chip.
 **Dismiss** or **warn** lets the item up (`held` cleared, `removed_at` cleared, pictures moved to the

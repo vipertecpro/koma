@@ -194,18 +194,33 @@ pub async fn remove(staff: &User, post: &Post, reason: &str) -> laravel::Result<
 
 pub async fn restore(post: &Post) -> laravel::Result<bool> {
     let id = post.id;
-    let changed = db::query!(
-        "UPDATE posts SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, held = false, \
-             updated_at = now() \
-         WHERE id = {id} AND removed_at IS NOT NULL"
-    )
-    .update()
-    .await?;
-    if changed == 1 {
-        hashtags::adjust(id, 1).await?;
-    }
 
-    Ok(changed == 1)
+    db::transaction(async |_| {
+        // Locked, so of two moderators letting it up at once, one restores and announces it, and
+        // the other finds it up already.
+        let held = db::query!("SELECT held FROM posts WHERE id = {id} AND removed_at IS NOT NULL FOR UPDATE")
+            .scalar::<bool>()
+            .await?;
+        let Some(held) = held else {
+            return Ok(false);
+        };
+        db::query!(
+            "UPDATE posts SET removed_at = NULL, removed_by = NULL, removal_reason = NULL, held = false, \
+                 updated_at = now() \
+             WHERE id = {id}"
+        )
+        .update()
+        .await?;
+        hashtags::adjust(id, 1).await?;
+        // Held by the rules, it was never announced (see `publish`): the fans it names hear now. A
+        // post staff took down had been, so putting it back says nothing.
+        if held && let Some(author) = User::find(post.user_id).await? {
+            mentions::notify(&author, &post.body, About::PostMention { post_id: id }).await?;
+        }
+
+        Ok(true)
+    })
+    .await
 }
 
 /// Tidies what a fan wrote before it's checked and kept:
