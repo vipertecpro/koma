@@ -68,3 +68,97 @@
 .k-home-feed .k-post {
     animation: none;
 }
+
+/* ---------- Track A: reactions, saving and hashtags ----------
+ * Transitions here fall under the global reduced-motion rule in @koma/ui, which honours both the
+ * system setting and Koma's own switch. */
+
+.k-reactions {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+}
+.k-reactions__add {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 1px dashed var(--k-line-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--k-text-3);
+    cursor: pointer;
+    transition:
+        border-color var(--k-fast) var(--k-ease),
+        color var(--k-fast) var(--k-ease);
+}
+.k-reactions__add:hover,
+.k-reactions__add[aria-expanded='true'] {
+    border-style: solid;
+    color: var(--k-text);
+}
+.k-reactions__picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    width: 100%;
+    padding: 6px;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r);
+    background: var(--k-surface);
+    box-shadow: var(--k-shadow-pop);
+    transition:
+        opacity var(--k-fast) var(--k-ease),
+        transform var(--k-fast) var(--k-ease);
+    @starting-style {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+.k-reactions__choice {
+    min-width: 44px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--k-text-2);
+    font-family: var(--k-font-jp);
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+}
+.k-reactions__choice:hover {
+    background: var(--k-surface-2);
+    color: var(--k-text);
+}
+.k-reactions__choice[aria-pressed='true'] {
+    background: var(--k-accent-soft);
+    color: var(--k-accent);
+}
+.k-reactions__error {
+    width: 100%;
+    margin: 0;
+    color: var(--k-danger);
+    font-size: 13px;
+}
+.k-post__save {
+    margin-left: 0;
+}
+.k-post__save[aria-pressed='true'] {
+    color: var(--k-accent);
+}
+.k-post__save[aria-pressed='true'] svg {
+    fill: currentColor;
+}
+/* A tag reads as a link inside a post's text, not as more of the text. */
+.k-hashtag {
+    color: var(--k-accent);
+    overflow-wrap: anywhere;
+}
+.k-hashtag:hover {
+    text-decoration: underline;
+}

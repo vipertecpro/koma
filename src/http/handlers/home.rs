@@ -17,13 +17,14 @@ pub struct Cursor {
 
 /// One page of the feed as Inertia's `<InfiniteScroll>` reads it: the posts under `data`, and
 /// the cursor for the next page in the scroll metadata, so the client asks for `?before=`.
+/// Also the shape of the saved list and a tag's page.
 #[derive(Serialize)]
-struct FeedPage {
-    data: Vec<PostCard>,
+pub(crate) struct FeedPage {
+    pub(crate) data: Vec<PostCard>,
     #[serde(skip)]
-    before: Option<i64>,
+    pub(crate) before: Option<i64>,
     #[serde(skip)]
-    next: Option<i64>,
+    pub(crate) next: Option<i64>,
 }
 
 impl ProvidesScrollMetadata for FeedPage {

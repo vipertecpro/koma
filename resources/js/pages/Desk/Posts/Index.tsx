@@ -95,7 +95,7 @@ function Review({ post }: { post: Post }) {
 
     return (
         <div className="k-card overflow-hidden">
-            <PostCard post={{ ...post, removed: null, is_own: false }} />
+            <PostCard post={{ ...post, removed: null, is_own: false }} readOnly />
             <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2 px-4 py-3">
                 {post.removed ? (
                     <>

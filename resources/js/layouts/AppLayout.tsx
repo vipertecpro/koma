@@ -239,6 +239,8 @@ function AccountMenu() {
     const links: { href: string; label: string; icon: IconName }[] = [
         { href: `/@${me.handle}`, label: 'Your profile', icon: 'user' },
         { href: `/@${me.handle}/watchlist`, label: 'Watchlist', icon: 'bookmark' },
+        // Track A: saved posts.
+        { href: '/saved', label: 'Saved', icon: 'star' },
         { href: '/settings/profile', label: 'Settings', icon: 'settings' },
         ...(me.is_staff ? [{ href: '/desk', label: 'The Desk', icon: 'desk' as const }] : []),
     ];

@@ -78,3 +78,14 @@ fn reads_per_minute(default: u32) -> u32 {
 pub fn feed() -> Throttle {
     Throttle::per_minute(reads_per_minute(120)).bucket("feed")
 }
+
+/// Reacting to posts and comments: a fan scrolling and reacting to everything they like stays
+/// well inside it; a script reacting to every post on the site does not.
+pub fn reactions() -> Throttle {
+    Throttle::per_minute(60).and(Limit::per_day(2000)).bucket("reactions")
+}
+
+/// Saving and unsaving posts.
+pub fn saves() -> Throttle {
+    Throttle::per_minute(30).and(Limit::per_day(500)).bucket("saves")
+}

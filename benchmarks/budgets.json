@@ -109,6 +109,14 @@
         "home_busy": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "saved": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "tag": {
+            "p95_ms": 60,
+            "min_rps": 1000
         }
     }
 }

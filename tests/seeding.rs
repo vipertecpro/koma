@@ -272,3 +272,75 @@ async fn the_demo_feed_is_the_same_every_time_and_shows_every_rule(_app: laravel
             .any(|(_, _, covered, body)| !covered && body.as_deref().is_some_and(|body| body.starts_with("Gave ")))
     );
 }
+
+/// Track A: what the demo fan sees of tags, reactions and saves, as plain numbers.
+async fn social_summary() -> (i64, i64, i64, i64, Vec<i64>) {
+    let count = |sql: &'static str| async move {
+        laravel::db::default_connection_for::<laravel::db::sqlx::Postgres>()
+            .unwrap()
+            .query(sql)
+            .scalar::<i64>()
+            .await
+            .unwrap()
+            .unwrap_or(0)
+    };
+    let saved = app::actions::saved_posts::page(&app::models::User::find(1).await.unwrap().unwrap(), None)
+        .await
+        .unwrap()
+        .posts
+        .into_iter()
+        .map(|post| post.id)
+        .collect();
+
+    (
+        count("SELECT count(*) FROM hashtags").await,
+        count("SELECT count(*) FROM post_hashtags").await,
+        count("SELECT count(*) FROM post_reactions").await,
+        count("SELECT sum(count)::bigint FROM post_reaction_counts").await,
+        saved,
+    )
+}
+
+#[laravel::test]
+async fn tags_reactions_and_saves_are_the_same_every_time_and_counted_exactly(
+    _app: laravel::testing::prelude::Application,
+) {
+    use app::seeding::{comments, social};
+
+    seed_small().await;
+    comments::seed(60, 2.0, 2026).await.unwrap();
+    social::seed(60, 2026).await.unwrap();
+    let first = social_summary().await;
+    seed_small().await;
+    comments::seed(60, 2.0, 2026).await.unwrap();
+    social::seed(60, 2026).await.unwrap();
+    let second = social_summary().await;
+
+    assert_eq!(first, second);
+    let (tags, tagged, reactions, counted, saved) = first;
+    assert!(
+        tags > 3 && tagged > 0,
+        "templates carry tags: {tags} tags on {tagged} rows"
+    );
+    assert!(reactions > 0);
+    assert_eq!(reactions, counted, "the kept counts match the reactions");
+    assert!(!saved.is_empty() && saved.len() <= 6);
+
+    // Nothing for koma:recount to fix.
+    for statement in app::actions::reactions::RECOUNT {
+        let fixed = laravel::db::default_connection_for::<laravel::db::sqlx::Postgres>()
+            .unwrap()
+            .query(statement)
+            .scalar::<i64>()
+            .await
+            .unwrap();
+        assert_eq!(fixed, Some(0));
+    }
+    let tags_fixed = laravel::db::default_connection_for::<laravel::db::sqlx::Postgres>()
+        .unwrap()
+        .query(app::actions::hashtags::RECOUNT)
+        .update()
+        .await
+        .unwrap();
+    assert_eq!(tags_fixed, 0);
+}

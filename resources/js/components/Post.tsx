@@ -3,7 +3,9 @@ import { Avatar, Button, EmptyState, Icon, formatCount, seriesTheme } from '@kom
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
+import { ReactionBar, SaveButton } from '@/components/Reactions';
 import VerifiedBadge from '@/components/VerifiedBadge';
+import { segments } from '@/lib/hashtags';
 import type { Post, PostPicture } from '@/types';
 
 /** "now", "5m", "3h", "2d", then a date: short enough for a post's header. */
@@ -22,27 +24,30 @@ export function timeAgo(iso: string, now = Date.now()): string {
     });
 }
 
-const URL_PATTERN = /(https?:\/\/[^\s<>"']+[^\s<>"'.,:;!?)\]])/g;
-
-/** Post text with its web addresses as links. React escapes the rest, so nothing else is markup. */
+/**
+ * Post text with its web addresses and hashtags as links (track A: `lib/hashtags` reads it the
+ * way the server does). React escapes the rest, so nothing else is markup.
+ */
 export function PostText({ text, className = 'k-post__text' }: { text: string; className?: string }) {
-    const parts = text.split(URL_PATTERN);
-
     return (
         <p className={className}>
-            {parts.map((part, index) =>
-                index % 2 === 1 ? (
+            {segments(text).map((part, index) =>
+                part.kind === 'url' ? (
                     <a
                         key={index}
-                        href={part}
+                        href={part.text}
                         rel="nofollow ugc noopener noreferrer"
                         target="_blank"
                         className="k-link"
                     >
-                        {shorten(part)}
+                        {shorten(part.text)}
                     </a>
+                ) : part.kind === 'tag' ? (
+                    <Link key={index} href={`/tags/${encodeURIComponent(part.tag)}`} className="k-link k-hashtag">
+                        {part.text}
+                    </Link>
                 ) : (
-                    <Fragment key={index}>{part}</Fragment>
+                    <Fragment key={index}>{part.text}</Fragment>
                 ),
             )}
         </p>
@@ -85,7 +90,15 @@ function shorten(url: string): string {
     return bare.length > 42 ? `${bare.slice(0, 40)}…` : bare;
 }
 
-export function PostCard({ post, large = false }: { post: Post; large?: boolean }) {
+export function PostCard({
+    post,
+    large = false,
+    readOnly = false,
+}: {
+    post: Post;
+    large?: boolean;
+    readOnly?: boolean;
+}) {
     const about = post.series ? (
         <Link
             href={post.episode ? `/series/${post.series.slug}/ep/${post.episode}` : `/series/${post.series.slug}`}
@@ -149,6 +162,15 @@ export function PostCard({ post, large = false }: { post: Post; large?: boolean 
                     </>
                 )}
 
+                {post.removed ? null : (
+                    <ReactionBar
+                        url={`/p/${post.id}/reaction`}
+                        counts={post.reactions}
+                        mine={post.my_reaction}
+                        readOnly={readOnly}
+                    />
+                )}
+
                 <footer className="k-post__foot">
                     {about}
                     {post.spoiler && !post.covered ? (
@@ -167,6 +189,7 @@ export function PostCard({ post, large = false }: { post: Post; large?: boolean 
                             {post.comments_count > 0 ? formatCount(post.comments_count) : null}
                         </Link>
                     )}
+                    {post.removed || readOnly ? null : <SaveButton postId={post.id} saved={post.saved} />}
                 </footer>
             </div>
         </article>

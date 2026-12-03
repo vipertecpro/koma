@@ -56,3 +56,5 @@ series_combined  GET  /series?genre=Action&format=tv&sort=newest   200
 home         GET  /home                     200  -          demo@koma.test
 home_older   GET  /home?before={mid_post}   200  Home:feed  demo@koma.test
 home_busy    GET  /home                     200  -          {busy_fan}
+saved        GET  /saved                    200  -          demo@koma.test
+tag          GET  /tags/{busy_tag}          200  -          -

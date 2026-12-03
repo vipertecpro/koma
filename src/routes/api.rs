@@ -61,6 +61,39 @@ pub fn routes(route: &mut Router) {
                 // Track A: the home feed, and how much of it is new, for an app that asks.
                 route.get("/feed", crate::http::handlers::api::feed::index);
                 route.get("/feed/new", crate::http::handlers::api::feed_new::show);
+                // Track A: reactions, saved posts and hashtags.
+                route
+                    .post(
+                        "/posts/{post}/reaction",
+                        crate::http::handlers::api::post_reactions::store,
+                    )
+                    .middleware(throttles::reactions());
+                route
+                    .delete(
+                        "/posts/{post}/reaction",
+                        crate::http::handlers::api::post_reactions::destroy,
+                    )
+                    .middleware(throttles::reactions());
+                route
+                    .post(
+                        "/comments/{comment}/reaction",
+                        crate::http::handlers::api::comment_reactions::store,
+                    )
+                    .middleware(throttles::reactions());
+                route
+                    .delete(
+                        "/comments/{comment}/reaction",
+                        crate::http::handlers::api::comment_reactions::destroy,
+                    )
+                    .middleware(throttles::reactions());
+                route.get("/saved", crate::http::handlers::api::saved_posts::index);
+                route
+                    .post("/posts/{post}/save", crate::http::handlers::api::saved_posts::store)
+                    .middleware(throttles::saves());
+                route
+                    .delete("/posts/{post}/save", crate::http::handlers::api::saved_posts::destroy)
+                    .middleware(throttles::saves());
+                route.get("/tags/{tag}", crate::http::handlers::api::tags::show);
                 route.get("/series", series::index);
                 route.get("/series/{series:slug}", series::show);
                 route.get("/characters/{character:slug}", characters::show);

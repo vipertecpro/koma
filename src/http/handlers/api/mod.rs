@@ -24,3 +24,8 @@ pub mod upcoming;
 pub mod user_posts;
 pub mod watched_episodes;
 pub mod watchlist_entries;
+// Track A: reactions, saved posts and hashtags.
+pub mod comment_reactions;
+pub mod post_reactions;
+pub mod saved_posts;
+pub mod tags;

@@ -12,8 +12,9 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::actions::reactions::{self, On, Tally};
 use crate::actions::spoilers::{self, Progress};
-use crate::actions::{avatars, post_pictures};
+use crate::actions::{avatars, hashtags, post_pictures};
 use crate::models::{Episode, Post, Series, User};
 
 pub const MAX_BODY: usize = 2_000;
@@ -109,6 +110,7 @@ pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
             .statement()
             .await?;
         }
+        hashtags::attach(id, &hashtags::parse(body)).await?;
 
         Ok(id)
     })
@@ -128,7 +130,20 @@ pub async fn delete(post: &Post) -> laravel::Result<()> {
     let paths = db::query!("SELECT path FROM post_images WHERE post_id = {id}")
         .select_as::<String>()
         .await?;
-    db::query!("DELETE FROM posts WHERE id = {id}").delete().await?;
+    db::transaction(async |_| {
+        // A removed post's tags were already taken off their counts. Locked, so a removal
+        // landing at the same moment can't take them off twice.
+        let live = db::query!("SELECT removed_at IS NULL FROM posts WHERE id = {id} FOR UPDATE")
+            .scalar::<bool>()
+            .await?;
+        if live == Some(true) {
+            hashtags::adjust(id, -1).await?;
+        }
+        db::query!("DELETE FROM posts WHERE id = {id}").delete().await?;
+
+        Ok(())
+    })
+    .await?;
     post_pictures::delete(&paths).await;
 
     Ok(())
@@ -144,6 +159,9 @@ pub async fn remove(staff: &User, post: &Post, reason: &str) -> laravel::Result<
     )
     .update()
     .await?;
+    if changed == 1 {
+        hashtags::adjust(id, -1).await?;
+    }
 
     Ok(changed == 1)
 }
@@ -156,6 +174,9 @@ pub async fn restore(post: &Post) -> laravel::Result<bool> {
     )
     .update()
     .await?;
+    if changed == 1 {
+        hashtags::adjust(id, 1).await?;
+    }
 
     Ok(changed == 1)
 }
@@ -231,6 +252,10 @@ pub struct PostCard {
     pub pictures: Vec<PostPicture>,
     pub pictures_count: i16,
     pub comments_count: i32,
+    /// Track A: reactions, most used first, and this reader's own; whether this reader saved it.
+    pub reactions: Vec<Tally>,
+    pub my_reaction: Option<String>,
+    pub saved: bool,
     pub series: Option<PostSeries>,
     pub episode: Option<i32>,
     pub spoiler: bool,
@@ -308,6 +333,16 @@ pub async fn find(id: i64, reader: Reader, reveal: bool) -> laravel::Result<Opti
         false => Cover::Marked,
     };
     Ok(hydrate(&[id], reader, cover).await?.into_iter().next())
+}
+
+/// The post a fan wants to react to, save or comment on: one they can see that staff haven't
+/// taken down.
+pub async fn open(post_id: i64, fan: &User) -> laravel::Result<PostCard> {
+    match find(post_id, Reader::Fan(Some(fan.id)), true).await? {
+        Some(post) if post.removed.is_none() => Ok(post),
+        // track B: a fan the author blocked can't open it either.
+        _ => Err(laravel::abort(404)),
+    }
 }
 
 pub async fn by_author(author_id: i64, reader: Reader, before: Option<i64>) -> laravel::Result<Feed> {
@@ -408,6 +443,8 @@ struct Row {
     aired_at: Option<Timestamp>,
     watched: Option<i32>,
     watch_status: Option<String>,
+    my_reaction: Option<String>,
+    saved: bool,
 }
 
 #[derive(db::FromRow)]
@@ -448,7 +485,9 @@ pub(crate) async fn hydrate(ids: &[i64], reader: Reader, cover: Cover) -> larave
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
                     false AS author_banned, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
-                    s.spoiler_window_days, e.aired_at, w.progress AS watched, w.status AS watch_status \
+                    s.spoiler_window_days, e.aired_at, w.progress AS watched, w.status AS watch_status, \
+                    (SELECT r.kind FROM post_reactions r WHERE r.post_id = p.id AND r.user_id = {reader_id}) AS my_reaction, \
+                    EXISTS (SELECT 1 FROM saved_posts sp WHERE sp.user_id = {reader_id} AND sp.post_id = p.id) AS saved \
              FROM posts p \
              JOIN users u ON u.id = p.user_id \
              LEFT JOIN series s ON s.id = p.series_id \
@@ -468,7 +507,8 @@ pub(crate) async fn hydrate(ids: &[i64], reader: Reader, cover: Cover) -> larave
                     u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
                     (u.banned_at IS NOT NULL) AS author_banned, \
                     s.slug AS series_slug, s.title AS series_title, s.theme_colour AS series_colour, \
-                    s.spoiler_window_days, e.aired_at, NULL::int AS watched, NULL::text AS watch_status \
+                    s.spoiler_window_days, e.aired_at, NULL::int AS watched, NULL::text AS watch_status, \
+                    NULL::text AS my_reaction, false AS saved \
              FROM posts p \
              JOIN users u ON u.id = p.user_id \
              LEFT JOIN series s ON s.id = p.series_id \
@@ -487,6 +527,7 @@ pub(crate) async fn hydrate(ids: &[i64], reader: Reader, cover: Cover) -> larave
     )
     .select_as::<PictureRow>()
     .await?;
+    let mut tallies = reactions::tallies(On::Posts, ids).await?;
 
     let now = laravel::now().timestamp();
     let mut cards = Vec::with_capacity(rows.len());
@@ -537,6 +578,9 @@ pub(crate) async fn hydrate(ids: &[i64], reader: Reader, cover: Cover) -> larave
             },
             pictures_count: row.images_count,
             comments_count: row.comments_count,
+            reactions: tallies.remove(&row.id).unwrap_or_default(),
+            my_reaction: row.my_reaction.clone(),
+            saved: row.saved,
             series: row
                 .series_slug
                 .clone()

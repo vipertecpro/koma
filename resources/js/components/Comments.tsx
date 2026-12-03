@@ -3,6 +3,7 @@ import { Avatar, Button, Icon, seriesTheme } from '@koma/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import { ClampedText, timeAgo } from '@/components/Post';
+import { ReactionBar } from '@/components/Reactions';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import type { Comment, Discussion as Page, Post, Replies, SharedProps } from '@/types';
 
@@ -250,6 +251,14 @@ function CommentItem({
                 ) : comment.body ? (
                     <ClampedText text={comment.body} lines={8} className="k-comment__text" />
                 ) : null}
+
+                {comment.removed ? null : (
+                    <ReactionBar
+                        url={`/comments/${comment.id}/reaction`}
+                        counts={comment.reactions}
+                        mine={comment.my_reaction}
+                    />
+                )}
 
                 <div className="k-comment__actions">
                     {comment.spoiler && !comment.covered ? (

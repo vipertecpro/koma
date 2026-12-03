@@ -11,6 +11,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::actions::posts::{self, Author, PostCard, Reader, Removal};
+use crate::actions::reactions::{self, On, Tally};
 use crate::models::{Comment, User};
 
 pub const MAX_BODY: usize = 1_000;
@@ -48,6 +49,9 @@ pub struct CommentCard {
     /// Shown only to staff, in The Desk.
     pub removed: Option<Removal>,
     pub replies_count: i32,
+    /// Track A: reactions, most used first, and this reader's own.
+    pub reactions: Vec<Tally>,
+    pub my_reaction: Option<String>,
     /// The first replies under a comment; a reply's own list is always empty.
     pub replies: Vec<CommentCard>,
     /// Where the rest of the thread starts, when there is more of it to read.
@@ -469,6 +473,7 @@ struct Row {
     author_handle: String,
     author_avatar: Option<String>,
     author_verified: bool,
+    my_reaction: Option<String>,
 }
 
 /// Loads comments by id, in the order given. With `post`, spoilers follow that post's shield for
@@ -485,13 +490,14 @@ async fn hydrate(
 
     // The same shape as posts::hydrate: one array parameter and a LIMIT, so one cached plan fits
     // every page size.
-    let (list, limit) = (join(ids), ids.len() as i64);
+    let (list, limit, viewer_id) = (join(ids), ids.len() as i64, viewer.unwrap_or(0));
     let rows = match staff {
         false => {
             db::query!(
                 "SELECT c.id, c.post_id, c.user_id, c.parent_id, c.body, c.spoiler, c.replies_count, c.removed_at, \
                     c.removal_reason, c.created_at, u.name AS author_name, u.handle AS author_handle, \
-                    u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified \
+                    u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
+                    (SELECT r.kind FROM comment_reactions r WHERE r.comment_id = c.id AND r.user_id = {viewer_id}) AS my_reaction \
                  FROM comments c JOIN users u ON u.id = c.user_id \
                  WHERE c.id = ANY(string_to_array({list}, ',')::bigint[]) AND u.banned_at IS NULL \
                  LIMIT {limit}"
@@ -503,7 +509,8 @@ async fn hydrate(
             db::query!(
                 "SELECT c.id, c.post_id, c.user_id, c.parent_id, c.body, c.spoiler, c.replies_count, c.removed_at, \
                     c.removal_reason, c.created_at, u.name AS author_name, u.handle AS author_handle, \
-                    u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified \
+                    u.avatar_path AS author_avatar, (u.verified_at IS NOT NULL) AS author_verified, \
+                    NULL::text AS my_reaction \
                  FROM comments c JOIN users u ON u.id = c.user_id \
                  WHERE c.id = ANY(string_to_array({list}, ',')::bigint[]) \
                  LIMIT {limit}"
@@ -512,6 +519,8 @@ async fn hydrate(
             .await?
         }
     };
+
+    let mut tallies = reactions::tallies(On::Comments, ids).await?;
 
     let mut cards = Vec::with_capacity(rows.len());
     for id in ids {
@@ -549,6 +558,8 @@ async fn hydrate(
                 false => None,
             },
             replies_count: row.replies_count,
+            reactions: tallies.remove(&row.id).unwrap_or_default(),
+            my_reaction: row.my_reaction.clone(),
             replies: Vec::new(),
             replies_next: None,
         });

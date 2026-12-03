@@ -1,3 +1,4 @@
+import type { ReactionKind } from '@koma/ui';
 /** The signed-in person, as HandleInertiaRequests shares them with every page. */
 export interface Me {
     id: number;
@@ -199,6 +200,12 @@ export interface PostPicture {
 }
 
 /** A post as Koma sends it. Covered posts arrive without their text or pictures. */
+/** How many fans reacted one way (track A). */
+export interface ReactionTally {
+    kind: ReactionKind;
+    count: number;
+}
+
 export interface Post {
     id: number;
     author: { name: string; handle: string; avatar_url: string | null; verified: boolean };
@@ -206,6 +213,10 @@ export interface Post {
     pictures: PostPicture[];
     pictures_count: number;
     comments_count: number;
+    /** Track A: reactions, most used first, the reader's own, and whether the reader saved it. */
+    reactions: ReactionTally[];
+    my_reaction: ReactionKind | null;
+    saved: boolean;
     series: { slug: string; title: string; theme_colour: string | null } | null;
     episode: number | null;
     spoiler: boolean;
@@ -229,6 +240,8 @@ export interface Comment {
     can_delete: boolean;
     removed: { at: string; reason: string | null } | null;
     replies_count: number;
+    reactions: ReactionTally[];
+    my_reaction: ReactionKind | null;
     replies: Comment[];
     replies_next: number | null;
 }

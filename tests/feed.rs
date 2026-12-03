@@ -427,10 +427,13 @@ async fn the_app_reads_the_feed_with_a_token_and_nothing_private(app: Applicatio
             "episode",
             "id",
             "is_own",
+            "my_reaction",
             "pictures",
             "pictures_count",
             "posted_at",
+            "reactions",
             "removed",
+            "saved",
             "series",
             "spoiler"
         ]

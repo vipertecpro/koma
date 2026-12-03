@@ -23,11 +23,11 @@ const EPISODE: &[&str] = &[
     "Episode {ep} of {title} had me yelling at my screen. That last five minutes!",
     "{title} episode {ep}: the soundtrack in the final scene did all the heavy lifting.",
     "Rewatched {title} episode {ep} and caught so many hints I missed the first time.",
-    "The animation in {title} episode {ep} is on another level. Whoever storyboarded that fight deserves a raise.",
+    "The animation in {title} episode {ep} is on another level. Whoever storyboarded that fight deserves a raise. #sakuga",
     "Can we talk about the quiet scene halfway through {title} episode {ep}? Best writing in the show so far.",
     "{title} episode {ep} was a breather episode and honestly I needed it.",
     "Watched {title} episode {ep} with my little brother. He's hooked now. Mission accomplished.",
-    "The colour palette in {title} episode {ep}. Every frame could be a wallpaper.",
+    "The colour palette in {title} episode {ep}. Every frame could be a wallpaper. #animeaesthetic",
     "{title} episode {ep} made me cry on the train. No regrets.",
     "That cold open in {title} episode {ep}! I had to pause and walk around the room.",
 ];
@@ -35,7 +35,7 @@ const EPISODE: &[&str] = &[
 /// Episode posts that give something away, so they go out marked as spoilers.
 const EPISODE_SPOILER: &[&str] = &[
     "I did not expect {title} to go there in episode {ep}. Still processing that ending.",
-    "Theory after {title} episode {ep}: the opening song has been telling us the ending all along.",
+    "Theory after {title} episode {ep}: the opening song has been telling us the ending all along. #theory",
     "So the mentor knew the whole time?! {title} episode {ep} just rewrote the first half of the series.",
     "{title} episode {ep}: that betrayal was set up from the very first episode and I fell for it completely.",
     "The letter at the end of {title} episode {ep} changes everything we thought we knew.",
@@ -44,11 +44,11 @@ const EPISODE_SPOILER: &[&str] = &[
 
 /// About a series or film as a whole. Worded to fit both.
 const SERIES: &[&str] = &[
-    "Starting {title} tonight because three friends would not stop talking about it.",
+    "Starting {title} tonight because three friends would not stop talking about it. #今期アニメ",
     "{title} gets better every time I watch it.",
     "The music in {title} has been stuck in my head all week.",
-    "Hot take: {title} is even better on a rewatch.",
-    "My comfort watch is {title}. What's yours?",
+    "Hot take: {title} is even better on a rewatch. #rewatch",
+    "My comfort watch is {title}. What's yours? #comfortanime",
     "Finally added {title} to my list. Was it worth the hype for you?",
     "Showed {title} to a friend who swore they didn't like anime. They do now.",
 ];
@@ -62,17 +62,17 @@ const SERIES_SPOILER: &[&str] = &[
 /// Not about anything in the catalogue.
 const GENERAL: &[&str] = &[
     "Finally caught up on my watchlist. What should I start next?",
-    "Weekend plan: tea, blanket, three episodes of something new.",
-    "Anyone else keep a notebook of favourite lines from shows?",
+    "Weekend plan: tea, blanket, three episodes of something new. #weekendwatch",
+    "Anyone else keep a notebook of favourite lines from shows? #推し活",
     "Hi everyone! Mostly here to keep track of what I'm watching.",
-    "Opening songs I can't skip, part one of many.",
+    "Opening songs I can't skip, part one of many. #animeop #アニソン",
     "Rewatching an old favourite tonight instead of starting anything new. Sometimes you need that.",
 ];
 
 /// The demo fan's own posts, about shows on their watchlist, so their profile isn't empty.
 const DEMO: &[(&str, bool, i32)] = &[
     (
-        "Caught up on {title} again. Episode {ep} is still the one I'd show a friend first.",
+        "Caught up on {title} again. Episode {ep} is still the one I'd show a friend first. #rewatch",
         false,
         3,
     ),
@@ -131,7 +131,11 @@ const REMOVAL_REASONS: [&str; 3] = [
 pub async fn seed(users: u64, per_fan: f64, seed: u64) -> laravel::Result<Report> {
     let connection = db::default_connection_for::<Postgres>()?;
     connection
-        .query("TRUNCATE posts, post_images, comments RESTART IDENTITY")
+        // Track A's tables hang off posts and comments; social::seed fills them again afterwards.
+        .query(
+            "TRUNCATE posts, post_images, comments, post_hashtags, hashtags, post_reactions, post_reaction_counts, \
+             comment_reactions, comment_reaction_counts, saved_posts RESTART IDENTITY",
+        )
         .statement()
         .await?;
 
