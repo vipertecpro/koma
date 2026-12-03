@@ -77,7 +77,7 @@ Each run writes `benchmarks/results/<YYYY-MM-DD>-<scenarios>/`:
 - `summary.md`: the table to read or paste into a pull request
 - `summary.json`: the same numbers for scripts, with every run, machine and settings
 - `env.txt`: the settings the server ran with (never secrets like `APP_KEY`)
-- `server.log`: anything the server printed
+- `server.log`: anything the server printed, kept out of git (a busy run's log can pass 100 MB)
 - `raw/<scenario>-run<N>.json`: oha's full report for each run
 
 A second run on the same day gets `-2`, `-3` and so on; nothing is overwritten.

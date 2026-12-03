@@ -8,30 +8,32 @@ the website, the API and the app is in [`parity.md`](parity.md); the rules are i
 
 ✓ done · ◐ partly · ⧗ being built · · not started
 
-Last updated: 4 December 2026 (A and B merged).
+Last updated: 4 December 2026 (G merged; Koma stays local until there's funding for hosting).
 
 ## Built, on main
 
 | Area | Pages | Website | API | App | Fable gates | Docs |
 |---|---|---|---|---|---|---|
 | Foundations: design system, seeding, benchmarks, scanners | C01 | ✓ | ✓ | n/a | Security pass | 02, 03 |
-| Accounts, profiles, follows, settings | C02–C07, C22, C26, C51 · A04–A08 | ✓ | ✓ | ◐ G | Security pass (ch. 08), Track ✓ (F) | 04, 08, 24 |
-| Series, episodes, watchlist, spoiler shield | C13–C15 | ✓ | ✓ | ◐ G | Security pass (ch. 08) | 05 |
+| Accounts, profiles, follows, settings | C02–C07, C22, C26, C51 · A04–A08 | ✓ | ✓ | ◐ | Security pass (ch. 08), Track ✓ (F) | 04, 08, 24 |
+| Series, episodes, watchlist, spoiler shield | C13–C15 | ✓ | ✓ | ✓ | Security pass (ch. 08) | 05 |
 | A real catalogue from open data | | ✓ | ✓ | ✓ | Security pass | 06 |
-| 推し, birthdays, pilgrimage stamps, fan card | | ✓ | ✓ | ◐ G | Security pass (ch. 08) | 07 |
+| 推し, birthdays, pilgrimage stamps, fan card | | ✓ | ✓ | ✓ | Security pass (ch. 08) | 07 |
 | Posts and The Desk's content queue | C07, C10, C11 · A09 | ✓ | ✓ | ✓ | Track ✓ | 09 |
 | Comments and replies | C11 | ✓ | ✓ | ✓ | Track ✓ | 10 |
 | Browse | C13 | ✓ | ✓ | ✓ | Plan ✓, Track ✓ | 11 |
 | One brand for both apps | | ✓ | n/a | ✓ | Track ✓, Merge ✓ (D-E-F) | 03 |
-| D: realtime updates, messages, message requests, groups | C27–C30 · A13 | ✓ | ✓ | ⧗ G | Track ✓, Merge ✓ (D-E-F) | 22, 23 |
+| D: realtime updates, messages, message requests, groups | C27–C30 · A13 | ✓ | ✓ | ◐ | Track ✓, Merge ✓ (D-E-F) | 22, 23 |
 | E: the app rebuilt as native SuperNative screens, with the shared brand | every app screen | n/a | n/a | ✓ | Track ✓, Merge ✓ (D-E-F) | koma-mobile |
-| F: the API for every website feature the app lacked: sign up, verify, reset, onboarding, a fan's watchlist, edit profile, email and password, two-step, browsers and devices, others' fan cards | | n/a | ✓ | ⧗ G | Track ✓, Merge ✓ (D-E-F) | 24 |
+| F: the API for every website feature the app lacked: sign up, verify, reset, onboarding, a fan's watchlist, edit profile, email and password, two-step, browsers and devices, others' fan cards | | n/a | ✓ | ◐ | Track ✓, Merge ✓ (D-E-F) | 24 |
 | A: home feed, reactions, saved posts, hashtags, notifications, search, explore, quick search, hover previews | C09, C12, C47–C50 | ✓ | ✓ | ✗ | Plan ✓, Track ✓, Merge pending (A-B) | 12–15 |
 | B: block and mute, reports (posts, comments, profiles and messages), the Proof desk, word, site and spoiler rules | C52 · A10 | ✓ | ✓ | ✗ | Track ✓, Merge pending (A-B) | 16–17 |
+| G: native app screens for D's and F's endpoints: join, verify, reset, onboarding, settings, a fan's watchlist and card, messages (polling `/conversations/pulse`) | | n/a | n/a | ✓ | Track ✓, Merge pending | koma-mobile (6d32b5b) |
 
-**App** follows [`parity.md`](parity.md): track E's native screens cover every row marked ✓. A
-row marked ◐ G or ⧗ G has API endpoints with no native screen yet; track G builds them. A's and B's
-rows (✗) have their API but no native screens yet; they need a track of their own after G.
+**App** follows [`parity.md`](parity.md): tracks E and G's native screens cover every row marked
+✓. A row marked ◐ has its screens with a piece missing: the profile photo is still chosen on the
+website, and a conversation shows no typing or "seen" and polls instead of holding a socket. A's
+and B's rows (✗) have their API but no native screens yet; they need a track of their own.
 
 ## Being built: the parallel tracks
 
@@ -42,7 +44,6 @@ who then runs the Fable merge gate.
 |---|---|---|---|---|
 | B2 | Appeals, legal pages, error pages, staff two-step on The Desk | C08, C52, C53 · A10, A11 | | 16–17 |
 | C | Friends, clubs, pages and verification, events, market | C25, C33–C46 · A16–A19 | | 18–21 |
-| G | Native app screens for the merged API: sign up, verify, reset, onboarding, settings, a fan's watchlist and card, messages (polling via `/conversations/pulse`) | | | koma-mobile |
 
 **Merge notes.** Tracks B, C and D each made one koma-mobile commit of React screens (block and
 mute, friends, realtime in the web view) before the switch to a native app reached them. Those
@@ -57,14 +58,39 @@ follows on its own, because it changes the same shared files.
 | Wave | Area | Pages | Waits on |
 |---|---|---|---|
 | Media | Reels, the reel studio, stories, gallery, albums, the media pipeline | C16–C18, C23, C24 · A24 | |
-| Calls | Voice and video calls | C31, C32 · A15 | The production realtime choice |
-| Live | Live streams | C19–C21 · A15 | The production realtime choice |
+| Calls | Voice and video calls, built and tested against local Reverb | C31, C32 · A15 | |
+| Live | Live streams, built and tested against local Reverb | C19–C21 · A15 | |
 | Watch | The watch page and watching together, with legal streams only | | The player engine, TMDB and YouTube keys |
 | Catalogue | The weekly airing schedule, fan requests reviewed in The Desk, voice actors, series history | A20 | The AniList permission reply |
 | The Desk | Overview, analytics, system, rules, tags and trends, configuration, feature flags, announcements, the bench room | A01–A03, A12, A14, A21–A23, A25 | |
-| Launch | The PHP baseline for benchmarks, the remaining scanners (Semgrep, OSV-Scanner, Trivy, ZAP, Nuclei, sqlmap), store listings, the Fable release gate, the deploy | | The owner's OK to deploy |
+| Ready to go live | Everything Laravel Cloud needs on the day funds arrive, tested locally (below) | | |
+
+### Ready to go live
+
+Koma isn't deployed until there's money for hosting (the owner's decision of 3 December 2026), so
+this wave makes the first deploy a matter of following a list:
+
+- The PHP baseline for benchmarks.
+- The remaining scanners, run locally: Semgrep, OSV-Scanner, Trivy, ZAP, Nuclei and sqlmap.
+- A tested production environment list for Laravel Cloud: every env var, with no secrets.
+- Migrations proven from an empty database.
+- The production realtime notes: what Reverb needs on Laravel Cloud for messages, calls and live.
+- A step-by-step go-live checklist, in a new chapter of `docs/`.
+- The Fable release gate, run against local.
+
+**After funding**: the deploy to Laravel Cloud, the store listings and the app-store release.
+
+**Testing the app locally.** The iOS simulator can't reach `https://koma.test` until Herd's root
+certificate is in its keychain. It changes the simulator's trust settings, so the owner runs it, not
+an agent: `xcrun simctl keychain <udid> add-root-cert <Herd CA pem>`.
 
 ## Owner decisions
+
+**Decided by the owner**:
+
+| Date | Decision |
+|---|---|
+| 3 December 2026 | Koma doesn't go live yet: there's no money for hosting. No deploy to Laravel Cloud and no app-store release until there's funding. Work stays on the local machine and GitHub, everything is fully tested locally, and everything is kept ready to go live on Laravel Cloud the moment funds arrive ([Ready to go live](#ready-to-go-live)) |
 
 **Waiting for the owner** (nothing that depends on these is built until they're settled):
 
@@ -73,7 +99,7 @@ follows on its own, because it changes the same shared files.
 | TMDB and YouTube API keys | Where to watch, official trailers and free episodes |
 | The AniList permission email | Using AniList data in the catalogue |
 | The player engine | The watch page |
-| The production realtime choice | Calls, live, and realtime at scale |
+| The production realtime choice | Realtime on Laravel Cloud, a go-live item; calls and live are built against local Reverb meanwhile |
 | Who decides reports about the owner (or about a moderator's only senior) | Nobody outranks the owner, so such reports stay open for good, marked "Above your rank" (docs/17); a second owner-rank reviewer or an outside one would close them |
 
 **Settled by default** (the owner can change any of them):
@@ -84,7 +110,7 @@ follows on its own, because it changes the same shared files.
 | Joining | Never says an email is taken (that address is emailed instead); a taken handle is still named, as handles are public; /welcome has no favourite-series step |
 | Codes | 10 sent and 30 wrong guesses per account a day; a new email stays pending until its code comes back |
 | Password resets | Finish by the emailed link; the app may later claim `/reset/{token}` as a universal link |
-| Appearance | Stays on the device; the app follows the phone |
+| Appearance | Stays on the device; the app follows the phone, with no theme switch of its own |
 | Messages | Encrypted at rest; a reported disappearing message waits for its decision (the sweep skips it while a report is open), then disappears; a message's report keeps no excerpt; a message is warned, suspended or banned over, never "removed" |
 | Moderation | Removed pictures stay on the private disk; removed content isn't erased; restoring needs a rank at or above the remover's |
 | Comments | A post's comment count counts only comments the reader can see |
@@ -96,6 +122,7 @@ follows on its own, because it changes the same shared files.
 | Safety | Suspending or banning over a post or comment also removes it; reporters hear "action taken" for any warning, suspension or ban; a fan never hears of a dismissed report; a mute hides a fan from lists but not from what you saved or searched |
 | Rules | Moderators read them, admins and the owner change them; refusals name the word or site, holds never reveal the rule; held items sort right after urgent ones; staff aren't exempt; deleting a rule leaves its holds open |
 | The Desk | Website only |
+| The app (G) | Profile photos are chosen on the website; setup finished elsewhere signs the app out to sign in again; polls every 15 s on the inbox, 6 s in a conversation and 30 s on Home (the badge); the Messages tab sits between Series and Me; signing out, including after a `401`, clears the app lock |
 
 ## Dependency holds
 
@@ -109,7 +136,7 @@ A track lists any finding it leaves open here when it merges, with the reason.
 
 | Finding | Why it's open |
 |---|---|
-| M8 (merge D-E-F): the app has no screen for D's or F's endpoints | Track G builds them; until then those parity rows block any release |
+| M8 (merge D-E-F): the app has no screen for D's or F's endpoints | Track G built them (koma-mobile 6d32b5b); closes at G's merge gate |
 | M12 (merge D-E-F): a typing signal is published inside the request | Nothing publishes in production yet; confirm the publish timeout or spawn the dispatch before realtime is switched on |
 | S6 (D, docs/23): an invalid body answers `422` to a non-member, `404` for a missing conversation | Ids are sequential, so it reveals nothing counting wouldn't; membership first means hand validation in every write |
 | S8 (D, docs/23): a group name no key opens answers `500` | Only reachable by retiring a key before the re-encrypt command reports 0 |
@@ -144,3 +171,11 @@ A track lists any finding it leaves open here when it merges, with the reason.
 | Merge A-B-D: a direct conversation with someone blocked stays in the inbox, read-only, and its unread messages still count | Nothing new can arrive in it; hiding it needs the same filter as requests on the inbox |
 | Merge A-B-D: a held post that's let up sends no mention notifications | Mentions are told at publish time only |
 | Merge A-B-D: benchmarks not re-run after block filters were added to the feed, notifications and messages queries | Each filter is an indexed `NOT EXISTS`; re-run at the merge gate |
+| G: NewMessage reuses one `client_id` after the recipient changes, so the server's dedupe could open the first conversation | Low; only after a send to the first recipient reached the server |
+| G: revoking a token that couldn't be stored is tried only once | Low; the token is the fan's own and can be revoked under devices |
+| G: a 3 s timeout on a password change or interests could orphan the new full token | Low; the same, the fan's own token under devices |
+| G: the setup scope is kept only in the session, so a reinstall that keeps the Keychain treats a setup token as full | Low; the server still limits a setup token, which lasts 24 hours |
+| G: drafts are keyed by handle, not user id, so a rename orphans them | Low; unsent drafts on that phone only |
+| G: polls have no offline backoff (one 3 s call per tick) | Low; battery, not data |
+| G: leaving a group leaves the dead conversation on the back stack | Low; navigation only |
+| G: `data('status')` and `data('message')` not yet checked against being set from a deep-link query | Low; to verify; the worst case is a notice with forged text |
