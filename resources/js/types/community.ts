@@ -91,3 +91,63 @@ export interface PageVerification {
     requested_at: string;
     reviewed_at: string | null;
 }
+
+export type EventKind = 'screening' | 'meetup' | 'cosplay' | 'other';
+
+export const EVENT_KINDS: { value: EventKind; label: string; plural: string }[] = [
+    { value: 'screening', label: 'Screening', plural: 'Screenings' },
+    { value: 'meetup', label: 'Meetup', plural: 'Meetups' },
+    { value: 'cosplay', label: 'Cosplay', plural: 'Cosplay' },
+    { value: 'other', label: 'Other', plural: 'Other' },
+];
+
+export interface EventHost {
+    kind: 'fan' | 'club' | 'page';
+    name: string;
+    /** The fan's handle, or the club's or page's slug. */
+    slug: string;
+    verified: boolean;
+}
+
+export interface EventCard {
+    id: number;
+    title: string;
+    kind: EventKind;
+    online: boolean;
+    /** UTC instants. */
+    starts_at: string;
+    ends_at: string;
+    /** The host's IANA zone. */
+    time_zone: string;
+    city: string | null;
+    host: EventHost;
+    going_count: number;
+    interested_count: number;
+    capacity: number | null;
+    full: boolean;
+    cancelled: boolean;
+    ended: boolean;
+    rsvp: 'going' | 'interested' | null;
+}
+
+export interface EventDetail extends EventCard {
+    description: string;
+    /** Null when the host keeps the place for people going and this reader isn't one. */
+    venue: string | null;
+    address: string | null;
+    link: string | null;
+    where_for_going: boolean;
+    place_hidden: boolean;
+    /** The host's wall clock, for the edit form. */
+    starts_local: string;
+    ends_local: string;
+    remind: boolean | null;
+    can_manage: boolean;
+    can_see_going: boolean;
+}
+
+export interface HostChoice {
+    /** `club:{slug}` or `page:{slug}`. */
+    value: string;
+    name: string;
+}

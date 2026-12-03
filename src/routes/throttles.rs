@@ -87,6 +87,18 @@ pub fn page_verifications() -> Throttle {
         .bucket("page-verifications")
 }
 
+/// Putting up an event: a few a day per fan.
+pub fn event_starts() -> Throttle {
+    Throttle::per_minute(3).and(Limit::per_day(10)).bucket("event-starts")
+}
+
+/// Answering events and running them.
+pub fn event_actions() -> Throttle {
+    Throttle::per_minute(30)
+        .and(Limit::per_day(600))
+        .bucket("event-actions")
+}
+
 /// Password, email and two-step changes: each checks something secret, so guesses stay slow.
 pub fn account_changes() -> Throttle {
     Throttle::per_minute(6)

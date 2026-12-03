@@ -117,6 +117,14 @@
         "page": {
             "p95_ms": 80,
             "min_rps": 800
+        },
+        "events": {
+            "p95_ms": 70,
+            "min_rps": 900
+        },
+        "event": {
+            "p95_ms": 70,
+            "min_rps": 900
         }
     }
 }

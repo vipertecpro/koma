@@ -57,3 +57,7 @@ club             GET  /clubs/weekly-watch-party                    200
 # with its posts. The seed always makes Paper Crane Animation.
 pages            GET  /pages                                       200
 page             GET  /pages/paper-crane-animation                 200
+# Events: what's coming up, soonest first (keyset on starts_at, id over the partial upcoming
+# index), and the most-answered public event with its host and answers.
+events           GET  /events                                      200
+event            GET  /events/{event}                              200

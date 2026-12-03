@@ -80,7 +80,7 @@ parse_args() {
 # posted about most, and {busy_post} the open post with the most comments, so each
 # discussion is measured at its fullest.
 resolve_path() {
-    local path="$1" url series character post busy busy_post
+    local path="$1" url series character post busy busy_post event
     if [[ "$path" != *"{"* ]]; then
         echo "$path"
         return
@@ -96,6 +96,13 @@ resolve_path() {
         GROUP BY s.slug, p.episode_number ORDER BY count(*) DESC, s.slug LIMIT 1")"
     busy_post="$(psql "$url" -Atc "SELECT id FROM posts WHERE removed_at IS NULL AND NOT spoiler \
         ORDER BY comments_count DESC, id LIMIT 1")"
+    # Track C (community): the most-answered event a guest can open.
+    event="$(psql "$url" -Atc "SELECT e.id FROM events e JOIN users u ON u.id = e.user_id \
+        LEFT JOIN clubs c ON c.id = e.club_id LEFT JOIN pages p ON p.id = e.page_id \
+        WHERE e.suspended_at IS NULL AND e.cancelled_at IS NULL AND e.ends_at > now() AT TIME ZONE 'UTC' \
+          AND u.banned_at IS NULL AND (c.id IS NULL OR (c.visibility = 'public' AND c.suspended_at IS NULL)) \
+          AND (p.id IS NULL OR p.suspended_at IS NULL) ORDER BY e.going_count DESC, e.id LIMIT 1")"
+    path="${path//\{event\}/${event:-0}}"
     path="${path//\{series\}/$series}"
     path="${path//\{character\}/${character:-none}}"
     path="${path//\{post\}/${post:-0}}"

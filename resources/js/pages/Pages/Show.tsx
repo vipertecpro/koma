@@ -3,20 +3,22 @@ import { Avatar, Button, Icon, buttonClass, formatCount, pop } from '@koma/ui';
 
 import { kindLabel } from '@/components/PageTile';
 import { NoPosts, PostList, PostText } from '@/components/Post';
+import UpcomingEvents from '@/components/UpcomingEvents';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import SiteLayout from '@/layouts/SiteLayout';
 import type { Post, SharedProps } from '@/types';
-import type { PageDetail, PageStanding } from '@/types/community';
+import type { EventCard, PageDetail, PageStanding } from '@/types/community';
 
 interface Props {
     page: PageDetail;
     standing: PageStanding;
     posts: Post[];
     older: number | null;
+    events: EventCard[];
 }
 
 /** C37: a page and what it has posted. Who runs it stays private; the posts speak as the page. */
-export default function Show({ page, standing, posts, older }: Props) {
+export default function Show({ page, standing, posts, older, events }: Props) {
     const signedIn = usePage<SharedProps>().props.auth.user !== null;
     const base = `/pages/${page.slug}`;
 
@@ -84,6 +86,8 @@ export default function Show({ page, standing, posts, older }: Props) {
                         ) : null}
                     </div>
                 </header>
+
+                <UpcomingEvents events={events} host={`page:${page.slug}`} canHost={standing.role !== null} />
 
                 <section aria-labelledby="posts-heading" className="grid content-start gap-4">
                     <h2 id="posts-heading" className="m-0 text-base font-semibold tracking-tight">

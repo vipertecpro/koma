@@ -1,10 +1,11 @@
 import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 import { Button, Card, Icon, buttonClass, formatCount, pop, seriesTheme } from '@koma/ui';
 import PersonRow from '@/components/PersonRow';
+import UpcomingEvents from '@/components/UpcomingEvents';
 import { NoPosts, PostList, PostText, timeAgo } from '@/components/Post';
 import SiteLayout from '@/layouts/SiteLayout';
 import type { Post, SharedProps } from '@/types';
-import type { ClubDetail, ClubMember, ClubNotice, ClubStanding } from '@/types/community';
+import type { ClubDetail, ClubMember, ClubNotice, ClubStanding, EventCard } from '@/types/community';
 
 interface Props {
     club: ClubDetail;
@@ -16,12 +17,14 @@ interface Props {
     posts: Post[];
     older: number | null;
     requests_count: number | null;
+    /** The next few events the club hosts, for people who can read inside. */
+    events: EventCard[];
 }
 
 const roleLabel = { owner: 'Owner', moderator: 'Moderator', member: 'Member' } as const;
 
 /** C34: a club's page. Its notice board and feed, or for a private club's outsiders, a door. */
-export default function Show({ club, standing, readable, notices, team, posts, older, requests_count }: Props) {
+export default function Show({ club, standing, readable, notices, team, posts, older, requests_count, events }: Props) {
     const signedIn = usePage<SharedProps>().props.auth.user !== null;
     const moderates = standing.role === 'owner' || standing.role === 'moderator';
 
@@ -105,6 +108,7 @@ export default function Show({ club, standing, readable, notices, team, posts, o
                         </section>
                         <aside className="grid content-start gap-6">
                             <Notices notices={notices} moderates={moderates} slug={club.slug} />
+                            <UpcomingEvents events={events} host={`club:${club.slug}`} canHost={moderates} />
                             <section aria-labelledby="team-heading">
                                 <h2 id="team-heading" className="mt-0 mb-3 text-base font-semibold tracking-tight">
                                     Run by

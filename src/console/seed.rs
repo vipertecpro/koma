@@ -169,7 +169,12 @@ pub async fn seed(
         community.pages.posts,
     ));
     vacuum("follows, users, clubs, club_members, club_requests, club_notices, posts").await?;
+    console.success(format!(
+        "{} events ({} full) with {} going and {} interested.",
+        community.events.events, community.events.full, community.events.going, community.events.interested,
+    ));
     vacuum("pages, page_managers, page_follows, page_verifications").await?;
+    vacuum("events, event_rsvps").await?;
 
     Ok(())
 }

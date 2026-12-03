@@ -21,5 +21,6 @@ pub mod verification;
 pub mod watchlist;
 // Track C (community)
 pub mod clubs;
+pub mod events;
 pub mod friends;
 pub mod pages;

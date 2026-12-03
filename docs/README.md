@@ -19,6 +19,7 @@ Read them in order, or jump to what you need. Each chapter points at the exact f
 <!-- Track C (community) -->
 | [18 Friends and clubs](18-friends-and-clubs.md) | Friends that need no table, suggestions that sample before they count, clubs whose private posts no reader can reach |
 | [19 Pages and verification](19-pages-and-verification.md) | Posting as a studio without giving yourself away, a team limit the database keeps, and a badge that can't move to a new name |
+| [20 Events](20-events.md) | Times that keep their zone, a capacity the database settles, an address only people going can read, and reminders the phone schedules itself |
 | [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
 | [Security](../security/README.md) | What each scanner checks, and the latest reports |
 | [Mobile](https://github.com/vipertecpro/koma-mobile#readme) | The NativePHP app and how it shares the design system |

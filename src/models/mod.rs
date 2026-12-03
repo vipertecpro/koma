@@ -10,6 +10,7 @@ mod series;
 mod user;
 // Track C (community)
 mod club;
+mod event;
 mod page;
 
 pub use api_token::ApiToken;
@@ -24,4 +25,5 @@ pub use series::{Series, SeriesFactory};
 pub use user::{Link, Standing, User, UserFactory, handle_from};
 // Track C (community)
 pub use club::{Club, ClubFactory};
+pub use event::{Event, EventFactory};
 pub use page::{Page, PageFactory};

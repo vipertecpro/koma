@@ -15,6 +15,7 @@ const sections: { href: string; label: string; icon: IconName; exact?: boolean }
     // Track C (community)
     { href: '/desk/clubs', label: 'Clubs', icon: 'users' },
     { href: '/desk/pages', label: 'Pages', icon: 'globe' },
+    { href: '/desk/events', label: 'Events', icon: 'calendar' },
     { href: '/desk/roles', label: 'Roles', icon: 'shield' },
     { href: '/desk/audit', label: 'Audit log', icon: 'history' },
 ];

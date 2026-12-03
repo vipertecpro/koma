@@ -9,6 +9,7 @@ pub struct Report {
     pub friendships: u64,
     pub clubs: Clubs,
     pub pages: Pages,
+    pub events: Events,
 }
 
 #[derive(Debug, Default)]
@@ -29,12 +30,21 @@ pub struct Pages {
     pub posts: u64,
 }
 
+#[derive(Debug, Default)]
+pub struct Events {
+    pub events: u64,
+    pub going: u64,
+    pub interested: u64,
+    pub full: u64,
+}
+
 /// Seeds every part of the community for fans 1 to `users`.
 pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
     Ok(Report {
         friendships: friendships().await?,
         clubs: clubs(users, seed).await?,
         pages: pages(users, seed).await?,
+        events: events(users, seed).await?,
     })
 }
 
@@ -600,5 +610,485 @@ async fn pages(users: u64, seed: u64) -> laravel::Result<Pages> {
         waiting: counts.2 as u64,
         follows: counts.3 as u64,
         posts: counts.4 as u64,
+    })
+}
+
+/// A hand-written event. `host` is `club:{slug}`, `page:{slug}` or `fan`; `days` and `hour` are
+/// counted from today on the host's own clock.
+struct Themed {
+    title: &'static str,
+    kind: &'static str,
+    host: &'static str,
+    zone: &'static str,
+    days: i32,
+    hour: i32,
+    hours: i32,
+    city: Option<&'static str>,
+    venue: Option<&'static str>,
+    address: Option<&'static str>,
+    link: Option<&'static str>,
+    for_going: bool,
+    capacity: Option<i32>,
+    /// `upcoming`, `full`, `cancelled`, `suspended` or `past`.
+    state: &'static str,
+    about: &'static str,
+}
+
+const THEMED_EVENTS: [Themed; 14] = [
+    Themed {
+        title: "Season finale watch party",
+        kind: "screening",
+        host: "club:weekly-watch-party",
+        zone: "Asia/Tokyo",
+        days: 3,
+        hour: 21,
+        hours: 2,
+        city: None,
+        venue: None,
+        address: None,
+        link: Some("https://watch.koma.test/weekly"),
+        for_going: false,
+        capacity: None,
+        state: "upcoming",
+        about: "We press play together at nine. Chat stays spoiler-free until the credits roll.",
+    },
+    Themed {
+        title: "First-timers' anime night",
+        kind: "screening",
+        host: "club:first-anime-club",
+        zone: "America/Los_Angeles",
+        days: 1,
+        hour: 18,
+        hours: 2,
+        city: None,
+        venue: None,
+        address: None,
+        link: Some("https://watch.koma.test/first-timers"),
+        for_going: true,
+        capacity: Some(80),
+        state: "upcoming",
+        about: "Never watched anime? Three first episodes, picked to be easy to love.",
+    },
+    Themed {
+        title: "Anime society welcome meetup",
+        kind: "meetup",
+        host: "page:riverside-anime-society",
+        zone: "Europe/London",
+        days: 4,
+        hour: 18,
+        hours: 3,
+        city: Some("Manchester"),
+        venue: Some("The Lantern, back room"),
+        address: Some("12 Canal Street"),
+        link: None,
+        for_going: false,
+        capacity: Some(30),
+        state: "full",
+        about: "Meet the society, swap recommendations and sign up for the spring screenings.",
+    },
+    Themed {
+        title: "Midnight screening: festival favourites",
+        kind: "screening",
+        host: "page:midnight-screening-crew",
+        zone: "Asia/Kolkata",
+        days: 5,
+        hour: 23,
+        hours: 3,
+        city: Some("Bengaluru"),
+        venue: Some("Lotus Lane cinema, hall 2"),
+        address: Some("44 Lotus Lane, Indiranagar"),
+        link: None,
+        for_going: true,
+        capacity: Some(120),
+        state: "upcoming",
+        about: "Two festival films back to back. Tea and samosas at the interval.",
+    },
+    Themed {
+        title: "Sakuga breakdown: the rooftop chase",
+        kind: "screening",
+        host: "club:sakuga-appreciation",
+        zone: "Europe/London",
+        days: 6,
+        hour: 19,
+        hours: 2,
+        city: None,
+        venue: None,
+        address: None,
+        link: Some("https://watch.koma.test/sakuga"),
+        for_going: false,
+        capacity: None,
+        state: "upcoming",
+        about: "Frame by frame through one cut, with the key animator's layouts beside it.",
+    },
+    Themed {
+        title: "Convention crew planning call",
+        kind: "meetup",
+        host: "page:harbour-con-crew",
+        zone: "Australia/Sydney",
+        days: 8,
+        hour: 19,
+        hours: 1,
+        city: None,
+        venue: None,
+        address: None,
+        link: Some("https://call.koma.test/harbour"),
+        for_going: true,
+        capacity: Some(40),
+        state: "upcoming",
+        about: "Volunteers welcome. We split up the panels, the queue and the cosplay stage.",
+    },
+    Themed {
+        title: "Retro night: 80s OVA double bill",
+        kind: "screening",
+        host: "club:retro-anime-night",
+        zone: "America/New_York",
+        days: 9,
+        hour: 20,
+        hours: 4,
+        city: Some("Brooklyn"),
+        venue: Some("The members' loft"),
+        address: Some("Third floor, 210 Bedford Avenue"),
+        link: None,
+        for_going: true,
+        capacity: Some(25),
+        state: "upcoming",
+        about: "Two tapes, one projector, and the snacks of the era.",
+    },
+    Themed {
+        title: "Cosplay day at the riverside park",
+        kind: "cosplay",
+        host: "club:cosplay-workshop",
+        zone: "Asia/Kolkata",
+        days: 12,
+        hour: 10,
+        hours: 7,
+        city: Some("Pune"),
+        venue: Some("Riverside park bandstand"),
+        address: Some("North gate, Riverside Road"),
+        link: None,
+        for_going: true,
+        capacity: Some(60),
+        state: "upcoming",
+        about: "Photo walks every hour, a repair table for emergencies and a group shot at four.",
+    },
+    Themed {
+        title: "Opening songs karaoke night",
+        kind: "meetup",
+        host: "fan",
+        zone: "Asia/Tokyo",
+        days: 2,
+        hour: 19,
+        hours: 3,
+        city: Some("Tokyo"),
+        venue: Some("Karaoke box, room 7"),
+        address: Some("Shibuya, two minutes from the station"),
+        link: None,
+        for_going: true,
+        capacity: Some(12),
+        state: "upcoming",
+        about: "Openings only. Endings if we've run out of openings, which we won't.",
+    },
+    Themed {
+        title: "Mecha model build-along",
+        kind: "other",
+        host: "club:mecha-hangar",
+        zone: "Asia/Tokyo",
+        days: 15,
+        hour: 14,
+        hours: 3,
+        city: None,
+        venue: None,
+        address: None,
+        link: Some("https://watch.koma.test/hangar"),
+        for_going: false,
+        capacity: None,
+        state: "upcoming",
+        about: "Bring a kit, any grade. Cameras on hands, not faces.",
+    },
+    Themed {
+        title: "Short film premiere",
+        kind: "screening",
+        host: "page:paper-crane-animation",
+        zone: "Asia/Tokyo",
+        days: 25,
+        hour: 19,
+        hours: 2,
+        city: None,
+        venue: None,
+        address: None,
+        link: Some("https://watch.koma.test/paper-crane"),
+        for_going: false,
+        capacity: Some(500),
+        state: "upcoming",
+        about: "Our new short, then the director and the background team answer questions.",
+    },
+    Themed {
+        title: "Voice actor Q&A listening session",
+        kind: "other",
+        host: "club:seiyuu-corner",
+        zone: "Asia/Tokyo",
+        days: 20,
+        hour: 20,
+        hours: 2,
+        city: None,
+        venue: None,
+        address: None,
+        link: None,
+        for_going: false,
+        capacity: None,
+        state: "cancelled",
+        about: "We'll listen to the radio Q&A together and translate as we go.",
+    },
+    Themed {
+        title: "Free episodes marathon",
+        kind: "screening",
+        host: "fan",
+        zone: "Europe/Berlin",
+        days: 7,
+        hour: 18,
+        hours: 10,
+        city: None,
+        venue: None,
+        address: None,
+        link: Some("https://free-episodes.example/stream"),
+        for_going: false,
+        capacity: None,
+        state: "suspended",
+        about: "Every episode, free, no sign-up.",
+    },
+    Themed {
+        title: "Summer cosplay picnic",
+        kind: "cosplay",
+        host: "club:cosplay-workshop",
+        zone: "Asia/Kolkata",
+        days: -20,
+        hour: 11,
+        hours: 5,
+        city: Some("Pune"),
+        venue: Some("Riverside park lawn"),
+        address: None,
+        link: None,
+        for_going: false,
+        capacity: None,
+        state: "past",
+        about: "Thanks to everyone who came. Photos are in the club.",
+    },
+];
+
+/// Events: the hand-written ones above, then a few for every few hundred fans, spread over the
+/// next half year across nine time zones. Answers follow, never more going than the capacity.
+/// The demo fan hosts the watch party (its club) and the midnight screening (its page), is going
+/// to two events and interested in a third.
+async fn events(users: u64, seed: u64) -> laravel::Result<Events> {
+    let users = users.max(1) as i64;
+    let offset = (seed % 9973) as i64;
+    let generated = (users / 250).clamp(40, 4000);
+    let moderator = super::fans::STAFF
+        .iter()
+        .find(|(_, role)| *role == "moderator")
+        .map_or(1, |(id, _)| *id) as i64;
+
+    db::query!("DELETE FROM events").statement().await?;
+    let full = THEMED_EVENTS
+        .iter()
+        .find(|event| event.state == "full")
+        .map_or("", |event| event.title);
+
+    for (rank, event) in THEMED_EVENTS.iter().enumerate() {
+        let rank = rank as i64 + 1;
+        let (club, page) = match event.host.split_once(':') {
+            Some(("club", slug)) => (Some(slug), None),
+            Some(("page", slug)) => (None, Some(slug)),
+            _ => (None, None),
+        };
+        let Themed {
+            title,
+            kind,
+            zone,
+            days,
+            hour,
+            hours,
+            city,
+            venue,
+            address,
+            link,
+            for_going,
+            capacity,
+            about,
+            ..
+        } = *event;
+        let online = city.is_none();
+        // The maker: a moderator of the club, a manager of the page, or a fan picked by rank. The
+        // start is the host's wall clock turned into UTC by Postgres, so a date across a
+        // daylight-saving change still lands on the hour.
+        db::query!(
+            "INSERT INTO events (user_id, club_id, page_id, title, description, kind, online, starts_at, ends_at, \
+                                 time_zone, city, venue, address, link, where_for_going, capacity, created_at, updated_at) \
+             SELECT coalesce( \
+                        (SELECT m.user_id FROM club_members m WHERE m.club_id = c.id AND m.role IN ('owner', 'moderator') \
+                         ORDER BY m.user_id = 1 DESC, m.role = 'owner' DESC, m.user_id LIMIT 1), \
+                        (SELECT m.user_id FROM page_managers m WHERE m.page_id = p.id \
+                         ORDER BY m.user_id = 1 DESC, m.role = 'owner' DESC, m.user_id LIMIT 1), \
+                        7 + (({rank} * 7919 + {offset}) % greatest({users} - 6, 1))), \
+                    c.id, p.id, {title}, {about}, {kind}, {online}, s.at, s.at + make_interval(hours => {hours}), \
+                    {zone}, {city}, {venue}, {address}, {link}, {for_going}, {capacity}, \
+                    least(s.at, now() AT TIME ZONE 'UTC') - interval '9 days', least(s.at, now() AT TIME ZONE 'UTC') - interval '9 days' \
+             FROM (SELECT {zone}::text AS zone, {days}::int AS days, {hour}::int AS hour) AS z \
+             CROSS JOIN LATERAL (SELECT ((date_trunc('day', now() AT TIME ZONE z.zone) \
+                                          + make_interval(days => z.days, hours => z.hour)) \
+                                         AT TIME ZONE z.zone) AT TIME ZONE 'UTC' AS at) AS s \
+             LEFT JOIN clubs c ON c.slug = {club} \
+             LEFT JOIN pages p ON p.slug = {page} \
+             WHERE ({club}::text IS NULL OR c.id IS NOT NULL) AND ({page}::text IS NULL OR p.id IS NOT NULL)"
+        )
+        .statement()
+        .await?;
+    }
+
+    // Fans' own events: a watch party, meetup or cosplay day each, named after a show in the
+    // catalogue, a third of them in person in a city in the host's zone.
+    db::query!(
+        "INSERT INTO events (user_id, title, description, kind, online, starts_at, ends_at, time_zone, city, \
+                             venue, link, capacity, created_at, updated_at) \
+         SELECT f.user_id, \
+                left(CASE f.kind WHEN 'screening' THEN 'Watch party: ' WHEN 'meetup' THEN 'Fan meetup: ' \
+                                 WHEN 'cosplay' THEN 'Cosplay day: ' ELSE 'Fan night: ' END \
+                     || coalesce(s.title, 'this season''s favourites'), 100), \
+                CASE f.k % 3 WHEN 0 THEN 'Come as you are. Spoilers only after the credits.' \
+                             WHEN 1 THEN 'Small group, friendly chat, bring snacks.' \
+                             ELSE '' END, \
+                f.kind, f.online, f.at, f.at + make_interval(hours => 2 + (f.k % 4)::int), f.zone, \
+                CASE WHEN f.online THEN NULL ELSE f.city END, \
+                CASE WHEN f.online OR f.k % 2 = 0 THEN NULL ELSE 'Community hall, room ' || (1 + f.k % 9) END, \
+                CASE WHEN f.online AND f.k % 2 = 0 THEN 'https://watch.koma.test/fans/' || f.k END, \
+                CASE WHEN f.k % 4 = 0 THEN (10 + f.k % 5 * 10)::int END, \
+                least(f.at, now() AT TIME ZONE 'UTC') - make_interval(days => (1 + f.k % 20)::int), \
+                least(f.at, now() AT TIME ZONE 'UTC') - make_interval(days => (1 + f.k % 20)::int) \
+         FROM ( \
+             SELECT k, 7 + ((k * 104729 + {offset}) % greatest({users} - 6, 1)) AS user_id, \
+                    (ARRAY['screening', 'meetup', 'cosplay', 'screening', 'other'])[1 + k % 5] AS kind, \
+                    k % 3 <> 0 AS online, z.zone, z.city, \
+                    ((date_trunc('day', now() AT TIME ZONE z.zone) \
+                      + make_interval(days => (1 + (k * 37) % 180)::int, hours => (10 + k % 13)::int)) \
+                     AT TIME ZONE z.zone) AT TIME ZONE 'UTC' AS at \
+             FROM generate_series(1, {generated}) AS k \
+             JOIN (VALUES (0, 'Asia/Tokyo', 'Osaka'), (1, 'Asia/Kolkata', 'Mumbai'), (2, 'Europe/London', 'London'), \
+                          (3, 'America/New_York', 'Toronto'), (4, 'America/Los_Angeles', 'Seattle'), \
+                          (5, 'Asia/Manila', 'Manila'), (6, 'Europe/Berlin', 'Berlin'), \
+                          (7, 'America/Sao_Paulo', 'São Paulo'), (8, 'Australia/Sydney', 'Melbourne')) \
+                  AS z(n, zone, city) ON z.n = k % 9) AS f \
+         JOIN users u ON u.id = f.user_id AND u.banned_at IS NULL \
+         LEFT JOIN (SELECT title, row_number() OVER (ORDER BY id) AS rn, count(*) OVER () AS total FROM series) AS s \
+             ON s.rn = 1 + (f.k * 7) % s.total"
+    )
+    .statement()
+    .await?;
+
+    // Answers: going (never past the capacity, and exactly up to it for the full one) and
+    // interested, fewer for later events. Duplicates fall away; the counts come from the rows.
+    db::query!(
+        "INSERT INTO event_rsvps (event_id, user_id, status, remind, created_at, updated_at) \
+         SELECT e.id, 1 + ((e.id * 7907 + k * 104723 + {offset}) % {users}), \
+                CASE WHEN k <= e.going THEN 'going' ELSE 'interested' END, k % 5 <> 0, e.made, e.made \
+         FROM (SELECT id, created_at + interval '1 day' AS made, \
+                      least(coalesce(capacity, 100000), greatest(1, {users} / (40 + id::int % 200)), 300) AS going, \
+                      greatest(1, least(200, {users} / (60 + id::int % 300))) AS interested \
+               FROM events WHERE title <> {full} \
+                 AND (club_id IS NULL OR club_id IN (SELECT id FROM clubs WHERE visibility = 'public'))) AS e \
+         CROSS JOIN LATERAL generate_series(1, e.going + e.interested) AS k \
+         ON CONFLICT DO NOTHING"
+    )
+    .statement()
+    .await?;
+    // A private club's events are only seen, so only answered, by its members.
+    db::query!(
+        "INSERT INTO event_rsvps (event_id, user_id, status, created_at, updated_at) \
+         SELECT e.id, m.user_id, CASE WHEN m.n <= coalesce(e.capacity, 100000) - 1 THEN 'going' ELSE 'interested' END, \
+                e.created_at + interval '1 day', e.created_at + interval '1 day' \
+         FROM events e JOIN clubs c ON c.id = e.club_id AND c.visibility = 'private' \
+         CROSS JOIN LATERAL (SELECT user_id, row_number() OVER (ORDER BY user_id) AS n FROM club_members \
+                             WHERE club_id = c.id AND user_id <> 1 ORDER BY user_id LIMIT 40) AS m \
+         ON CONFLICT DO NOTHING"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "INSERT INTO event_rsvps (event_id, user_id, status, created_at, updated_at) \
+         SELECT e.id, 7 + k, 'going', e.created_at, e.created_at FROM events e \
+         CROSS JOIN LATERAL generate_series(1, least(e.capacity, greatest({users} - 7, 1))) AS k \
+         WHERE e.title = {full} ON CONFLICT DO NOTHING"
+    )
+    .statement()
+    .await?;
+    // The demo fan: going to the cosplay day and the retro night (a member there), interested in
+    // the karaoke night, with reminders off for one. Places are freed first so no capacity is
+    // passed.
+    for (title, status, remind) in [
+        ("Cosplay day at the riverside park", "going", true),
+        ("Retro night: 80s OVA double bill", "going", false),
+        ("Opening songs karaoke night", "interested", true),
+    ] {
+        db::query!(
+            "WITH e AS (SELECT id, capacity FROM events WHERE title = {title}), \
+                  freed AS ( \
+                      DELETE FROM event_rsvps r USING e \
+                      WHERE r.event_id = e.id AND r.user_id <> 1 AND r.status = 'going' AND {status} = 'going' \
+                        AND e.capacity IS NOT NULL \
+                        AND (SELECT count(*) FROM event_rsvps x WHERE x.event_id = e.id AND x.status = 'going') >= e.capacity \
+                        AND r.user_id = (SELECT max(user_id) FROM event_rsvps y WHERE y.event_id = e.id AND y.status = 'going')) \
+             INSERT INTO event_rsvps (event_id, user_id, status, remind, created_at, updated_at) \
+             SELECT id, 1, {status}, {remind}, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC' FROM e \
+             ON CONFLICT (event_id, user_id) DO UPDATE SET status = EXCLUDED.status, remind = EXCLUDED.remind"
+        )
+        .statement()
+        .await?;
+    }
+    db::query!(
+        "UPDATE events e SET going_count = coalesce(a.going, 0), interested_count = coalesce(a.interested, 0) \
+         FROM (SELECT event_id, count(*) FILTER (WHERE status = 'going') AS going, \
+                      count(*) FILTER (WHERE status = 'interested') AS interested \
+               FROM event_rsvps GROUP BY event_id) AS a WHERE a.event_id = e.id"
+    )
+    .statement()
+    .await?;
+
+    // The cancelled one and the one staff suspended. (The past one is past by its date.)
+    for Themed { title, state, .. } in THEMED_EVENTS {
+        match state {
+            "cancelled" => {
+                db::query!(
+                    "UPDATE events SET cancelled_at = (now() AT TIME ZONE 'UTC') - interval '2 days' WHERE title = {title}"
+                )
+                .statement()
+                .await?;
+            }
+            "suspended" => {
+                db::query!(
+                    "UPDATE events SET suspended_at = (now() AT TIME ZONE 'UTC') - interval '1 day', \
+                            suspended_by = {moderator}, suspension_reason = 'Streams pirated episodes.' \
+                     WHERE title = {title}"
+                )
+                .statement()
+                .await?;
+            }
+            _ => {}
+        }
+    }
+
+    let counts = db::query!(
+        "SELECT (SELECT count(*) FROM events), \
+                (SELECT count(*) FROM event_rsvps WHERE status = 'going'), \
+                (SELECT count(*) FROM event_rsvps WHERE status = 'interested'), \
+                (SELECT count(*) FROM events WHERE capacity IS NOT NULL AND going_count >= capacity)"
+    )
+    .select_one_as::<(i64, i64, i64, i64)>()
+    .await?
+    .unwrap_or_default();
+
+    Ok(Events {
+        events: counts.0 as u64,
+        going: counts.1 as u64,
+        interested: counts.2 as u64,
+        full: counts.3 as u64,
     })
 }

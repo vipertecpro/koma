@@ -26,6 +26,7 @@ pub mod watchlist_entries;
 pub mod watchlists;
 // Track C (community)
 pub mod clubs;
+pub mod events;
 pub mod friends;
 pub mod pages;
 pub mod profile_friends;

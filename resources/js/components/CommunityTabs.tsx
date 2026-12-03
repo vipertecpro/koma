@@ -4,6 +4,7 @@ import { Link, usePage } from '@inertiajs/react';
 const places = [
     { href: '/clubs', label: 'Clubs' },
     { href: '/pages', label: 'Pages' },
+    { href: '/events', label: 'Events' },
 ];
 
 export default function CommunityTabs() {

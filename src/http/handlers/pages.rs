@@ -5,6 +5,7 @@ use laravel::auth::{Auth, Authenticated};
 use laravel::inertia::{self, Page as InertiaPage, props};
 use laravel::prelude::*;
 
+use crate::actions::events;
 use crate::actions::pages::{self, PageForm, Standing, VerificationForm};
 use crate::actions::posts::{self, Reader};
 use crate::models::{Page, User};
@@ -78,6 +79,7 @@ pub async fn show(auth: Auth<User>, page: Page, Query(reading): Query<Reading>) 
             standing,
             posts => inertia::merge(feed.posts),
             older => feed.next,
+            events => events::hosted_by(None, Some(page.id), Reader::Fan(viewer)).await?,
         },
     ))
 }

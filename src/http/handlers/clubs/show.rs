@@ -2,8 +2,8 @@ use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::actions::clubs;
 use crate::actions::posts::{self, Reader};
+use crate::actions::{clubs, events};
 use crate::models::{Club, User};
 
 #[laravel::query]
@@ -41,6 +41,11 @@ pub async fn show(auth: Auth<User>, club: Club, Query(reading): Query<Reading>) 
         false => None,
     };
 
+    let upcoming = match readable {
+        true => events::hosted_by(Some(club.id), None, Reader::Fan(viewer)).await?,
+        false => Vec::new(),
+    };
+
     Ok(inertia::render(
         "Clubs/Show",
         props! {
@@ -52,6 +57,7 @@ pub async fn show(auth: Auth<User>, club: Club, Query(reading): Query<Reading>) 
             posts => inertia::merge(feed.posts),
             older => feed.next,
             requests_count,
+            events => upcoming,
         },
     ))
 }
