@@ -21,6 +21,8 @@ impl inertia::Middleware for HandleInertiaRequests {
             repository => "https://github.com/vipertecpro/koma",
             auth => serde_json::json!({ "user": me }),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
+            // The header's Browse menu. It never changes between pages, so the client keeps it.
+            browse => inertia::once(async || crate::actions::browse::menu()),
         })
     }
 

@@ -8,13 +8,15 @@ interface Props {
     series: SeriesCard | null;
     synopsis: string | null;
     window: number;
+    /** `YYYY-MM-DD`, or null when unknown. */
+    premiered_on: string | null;
     genres: string[];
     episodes?: EpisodeLine[];
     places?: PlaceLine[];
 }
 
 /** Adds a series, or edits one and appends its episodes. */
-export default function Edit({ series, synopsis, window, genres, episodes = [], places = [] }: Props) {
+export default function Edit({ series, synopsis, window, premiered_on, genres, episodes = [], places = [] }: Props) {
     const action = series ? `/desk/catalogue/${series.slug}` : '/desk/catalogue';
 
     return (
@@ -124,6 +126,29 @@ export default function Edit({ series, synopsis, window, genres, episodes = [], 
                                                 className="k-num"
                                                 error={errors.spoiler_window_days}
                                                 required
+                                            />
+                                        </div>
+                                        <div className="grid gap-4 sm:grid-cols-3">
+                                            <SelectField
+                                                label="Origin"
+                                                id="country"
+                                                name="country"
+                                                defaultValue={series?.country ?? 'JP'}
+                                                error={errors.country}
+                                                hint="Donghua and aeni have their own lists in Browse."
+                                            >
+                                                <option value="JP">Japan (anime)</option>
+                                                <option value="CN">China (donghua)</option>
+                                                <option value="KR">Korea (aeni)</option>
+                                            </SelectField>
+                                            <TextField
+                                                label="Premiered on"
+                                                name="premiered_on"
+                                                type="date"
+                                                defaultValue={premiered_on ?? ''}
+                                                className="k-num"
+                                                error={errors.premiered_on}
+                                                hint="Left empty, the first day of its season. That guess follows a corrected year or season."
                                             />
                                         </div>
                                     </div>

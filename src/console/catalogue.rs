@@ -15,10 +15,14 @@ pub async fn catalogue(
     /// The most characters to keep per series.
     #[arg(long, default_value_t = 16)]
     cast: usize,
+    /// Build from what earlier runs saved and ask no source for anything new: for re-running
+    /// the import after changing its code, or when a source is slow or down.
+    #[arg(long)]
+    offline: bool,
     console: &mut Console,
 ) -> laravel::Result<()> {
     let started = Instant::now();
-    let report = import::run(series, cast, |line| console.info(line)).await?;
+    let report = import::run(series, cast, offline, |line| console.info(line)).await?;
 
     console.success(format!(
         "{} series ({} with a Wikipedia synopsis, {} with a theme colour, {} with real places) and {} characters ({} with a birthday) from anime-offline-database release {} in {:.0}s.",

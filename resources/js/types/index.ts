@@ -18,7 +18,34 @@ export interface SharedProps {
     repository: string;
     auth: { user: Me | null };
     status: string | null;
+    /** Browse's menu, sent once per visit. */
+    browse?: BrowseMenu;
     [key: string]: unknown;
+}
+
+export interface BrowseOption {
+    value: string;
+    label: string;
+    hint?: string;
+}
+
+export interface BrowseMenu {
+    lists: { label: string; query: Partial<Record<keyof BrowseFilters, string>> }[];
+    formats: BrowseOption[];
+    origins: BrowseOption[];
+    statuses: BrowseOption[];
+    genres: string[];
+}
+
+/** The filters a Browse list was drawn with; anything the menu doesn't offer is already dropped. */
+export interface BrowseFilters {
+    sort: 'popular' | 'newest' | 'added' | 'title';
+    genre: string | null;
+    format: SeriesCard['format'] | null;
+    status: SeriesCard['status'] | null;
+    origin: 'jp' | 'cn' | 'kr' | null;
+    letter: string | null;
+    q: string | null;
 }
 
 export interface Link {
@@ -68,6 +95,7 @@ export interface SeriesCard {
     cover_url: string | null;
     theme_colour: string | null;
     score: number | null;
+    country: 'JP' | 'CN' | 'KR';
 }
 
 export interface CharacterCard {

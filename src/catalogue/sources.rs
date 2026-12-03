@@ -75,8 +75,15 @@ impl Anime {
 
 /// Downloads the newest release once (about 60 MB of JSON lines) and parses the anime in it.
 /// Offline, the newest release already on disk is used instead.
-pub async fn offline_database(dir: &Path) -> laravel::Result<(String, Vec<Anime>)> {
-    let (tag, path) = match latest_release(dir).await {
+pub async fn offline_database(dir: &Path, offline: bool) -> laravel::Result<(String, Vec<Anime>)> {
+    let latest = if offline {
+        Err(laravel::Error::msg(
+            "No release of the anime-offline-database is saved yet.",
+        ))
+    } else {
+        latest_release(dir).await
+    };
+    let (tag, path) = match latest {
         Ok(found) => found,
         Err(error) => newest_cached(dir).ok_or(error)?,
     };
@@ -182,8 +189,8 @@ SELECT ?item ?mal ?links ?en ?ja ?article (MAX(?plinks) AS ?parent) (SAMPLE(?par
 "#;
 
 /// Every anime on Wikidata that has a MyAnimeList id: about 7,500 items in one query.
-pub async fn anime_items(dir: &Path) -> laravel::Result<HashMap<i64, AnimeItem>> {
-    cached(dir, "wikidata-anime.json", || async {
+pub async fn anime_items(dir: &Path, offline: bool) -> laravel::Result<HashMap<i64, AnimeItem>> {
+    cached(dir, "wikidata-anime.json", offline, || async {
         let rows = sparql(ANIME_QUERY).await?;
         let mut items: HashMap<i64, AnimeItem> = HashMap::new();
 
@@ -232,10 +239,13 @@ pub struct CharacterItem {
 
 /// The works each anime is based on or part of, two hops at most (a TV season finds its manga),
 /// because characters and settings are usually recorded on the manga or the franchise.
-pub async fn works(dir: &Path, anime: &[String]) -> laravel::Result<HashMap<String, Vec<String>>> {
+pub async fn works(dir: &Path, anime: &[String], offline: bool) -> laravel::Result<HashMap<String, Vec<String>>> {
     let mut works: HashMap<String, Vec<String>> =
-        cached(dir, "wikidata-works.json", || async { Ok(HashMap::new()) }).await?;
-    let missing: Vec<&String> = anime.iter().filter(|item| !works.contains_key(*item)).collect();
+        cached(dir, "wikidata-works.json", offline, || async { Ok(HashMap::new()) }).await?;
+    let missing: Vec<&String> = anime
+        .iter()
+        .filter(|item| !offline && !works.contains_key(*item))
+        .collect();
     for batch in missing.chunks(150) {
         let query = WORKS_QUERY.replace("{VALUES}", &values(batch.iter().map(|item| item.as_str())));
         for item in batch {
@@ -270,9 +280,13 @@ pub async fn characters(
     anime: &[String],
     works: &HashMap<String, Vec<String>>,
     cast: usize,
+    offline: bool,
 ) -> laravel::Result<HashMap<String, Vec<CharacterItem>>> {
     let mut appearances: HashMap<String, Vec<(String, f64, bool)>> =
-        cached(dir, "wikidata-appearances.json", || async { Ok(HashMap::new()) }).await?;
+        cached(dir, "wikidata-appearances.json", offline, || async {
+            Ok(HashMap::new())
+        })
+        .await?;
     let mut all_works: Vec<String> = anime
         .iter()
         .filter_map(|item| works.get(item))
@@ -283,7 +297,7 @@ pub async fn characters(
     all_works.dedup();
     let missing: Vec<&String> = all_works
         .iter()
-        .filter(|work| !appearances.contains_key(*work))
+        .filter(|work| !offline && !appearances.contains_key(*work))
         .collect();
     for batch in missing.chunks(40) {
         let query = APPEARANCES_QUERY.replace("{VALUES}", &values(batch.iter().map(|work| work.as_str())));
@@ -319,11 +333,11 @@ pub async fn characters(
     }
 
     let mut people: HashMap<String, CharacterItem> =
-        cached(dir, "wikidata-people.json", || async { Ok(HashMap::new()) }).await?;
+        cached(dir, "wikidata-people.json", offline, || async { Ok(HashMap::new()) }).await?;
     let mut wanted: Vec<&String> = casts
         .values()
         .flatten()
-        .filter(|id| !people.contains_key(*id))
+        .filter(|id| !offline && !people.contains_key(*id))
         .collect();
     wanted.sort();
     wanted.dedup();
@@ -376,13 +390,17 @@ pub struct Place {
 /// The real places each work is set in ("narrative location", P840), for the works of every
 /// anime. Countries, continents, oceans and seas are left out: "Japan" is not somewhere a fan
 /// can go and stand.
-pub async fn places(dir: &Path, works: &HashMap<String, Vec<String>>) -> laravel::Result<HashMap<String, Vec<Place>>> {
+pub async fn places(
+    dir: &Path,
+    works: &HashMap<String, Vec<String>>,
+    offline: bool,
+) -> laravel::Result<HashMap<String, Vec<Place>>> {
     let mut places: HashMap<String, Vec<Place>> =
-        cached(dir, "wikidata-places.json", || async { Ok(HashMap::new()) }).await?;
+        cached(dir, "wikidata-places.json", offline, || async { Ok(HashMap::new()) }).await?;
     let mut all_works: Vec<&String> = works
         .values()
         .flatten()
-        .filter(|work| !places.contains_key(*work))
+        .filter(|work| !offline && !places.contains_key(*work))
         .collect();
     all_works.sort();
     all_works.dedup();
@@ -575,10 +593,19 @@ pub struct Summary {
 
 /// The lead paragraph of each article (already URL-encoded titles), four requests at a time.
 /// Missing and disambiguation pages are remembered as `None` so they aren't asked for again.
-pub async fn summaries(dir: &Path, titles: Vec<String>) -> laravel::Result<HashMap<String, Option<Summary>>> {
-    let mut all: HashMap<String, Option<Summary>> =
-        cached(dir, "wikipedia-summaries.json", || async { Ok(HashMap::new()) }).await?;
-    let mut missing: Vec<String> = titles.into_iter().filter(|title| !all.contains_key(title)).collect();
+pub async fn summaries(
+    dir: &Path,
+    titles: Vec<String>,
+    offline: bool,
+) -> laravel::Result<HashMap<String, Option<Summary>>> {
+    let mut all: HashMap<String, Option<Summary>> = cached(dir, "wikipedia-summaries.json", offline, || async {
+        Ok(HashMap::new())
+    })
+    .await?;
+    let mut missing: Vec<String> = titles
+        .into_iter()
+        .filter(|title| !offline && !all.contains_key(title))
+        .collect();
     missing.sort();
     missing.dedup();
 
@@ -638,9 +665,17 @@ async fn summary(title: &str) -> laravel::Result<Option<Summary>> {
 // ---------- Poster colours ----------
 
 /// Each poster's theme colour, from its small thumbnail. The image is read once and dropped.
-pub async fn colours(dir: &Path, thumbnails: Vec<(i64, String)>) -> laravel::Result<HashMap<i64, Option<String>>> {
-    let mut all: HashMap<i64, Option<String>> = cached(dir, "colours.json", || async { Ok(HashMap::new()) }).await?;
-    let missing: Vec<(i64, String)> = thumbnails.into_iter().filter(|(id, _)| !all.contains_key(id)).collect();
+pub async fn colours(
+    dir: &Path,
+    thumbnails: Vec<(i64, String)>,
+    offline: bool,
+) -> laravel::Result<HashMap<i64, Option<String>>> {
+    let mut all: HashMap<i64, Option<String>> =
+        cached(dir, "colours.json", offline, || async { Ok(HashMap::new()) }).await?;
+    let missing: Vec<(i64, String)> = thumbnails
+        .into_iter()
+        .filter(|(id, _)| !offline && !all.contains_key(id))
+        .collect();
 
     for batch in missing.chunks(200) {
         let fetched: Vec<(i64, Option<String>)> = stream::iter(batch.iter().cloned())
@@ -663,7 +698,9 @@ pub async fn colours(dir: &Path, thumbnails: Vec<(i64, String)>) -> laravel::Res
 
 // ---------- Cache ----------
 
-async fn cached<T, F, Fut>(dir: &Path, name: &str, fetch: F) -> laravel::Result<T>
+/// A saved answer, or a fresh one that is then saved. Offline, a missing file is an error: the
+/// first run has to fetch.
+async fn cached<T, F, Fut>(dir: &Path, name: &str, offline: bool, fetch: F) -> laravel::Result<T>
 where
     T: Serialize + DeserializeOwned,
     F: FnOnce() -> Fut,
@@ -674,6 +711,12 @@ where
         && let Ok(value) = serde_json::from_slice(&bytes)
     {
         return Ok(value);
+    }
+    if offline {
+        return Err(laravel::Error::msg(format!(
+            "{} isn't saved yet: run `koma:catalogue` once without --offline.",
+            path.display()
+        )));
     }
 
     let value = fetch().await?;

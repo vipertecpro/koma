@@ -77,7 +77,8 @@ that fits it:
 - **Order**: `(watchers_count DESC, id)`, so the first page reads 25 index entries.
 
 All three filters live in one query with bound parameters. An empty filter switches itself off
-(`{q} = '' OR ...`), so there's no SQL built from strings.
+(`{q} = '' OR ...`), so there's no SQL built from strings. [Chapter 11](11-browse.md) replaces this
+with a statement per list, which plans better, and adds the Browse lists.
 
 ## Covers without image files
 

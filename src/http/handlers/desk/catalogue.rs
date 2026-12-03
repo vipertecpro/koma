@@ -1,9 +1,10 @@
 use laravel::auth::Authenticated;
-use laravel::db::Json;
+use laravel::db::{self, Json};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::ValidRequest;
+use laravel::time::civil::Date;
+use laravel::validation::{Field, RuleError, ValidRequest, ValidationRule};
 use serde_json::json;
 
 use crate::actions::audit;
@@ -33,6 +34,11 @@ pub struct SeriesForm {
     season: Option<String>,
     #[validate(min_value(1950), max_value(2100))]
     year: Option<i32>,
+    #[validate(required, one_of("JP", "CN", "KR"), label = "origin")]
+    country: String,
+    /// Left empty, it is filled from the year and season.
+    #[validate(PremiereRange, label = "premiere date")]
+    premiered_on: Option<Date>,
     #[validate(max_length(80))]
     studio: Option<String>,
     #[serde(default)]
@@ -46,7 +52,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(search): Quer
 
     let mut query = Series::query().order_by(Series::id.desc()).limit(50);
     if !search.q.trim().is_empty() {
-        query = query.filter(Series::title.like(format!("%{}%", search.q.trim())));
+        let pattern = crate::actions::browse::title_pattern(&search.q);
+        query = query.filter(db::raw!("lower(title) LIKE {pattern}"));
     }
     let series: Vec<SeriesCard> = query.get().await?.iter().map(SeriesCard::from).collect();
 
@@ -61,7 +68,13 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
 
     Ok(inertia::render(
         "Desk/Catalogue/Edit",
-        props! { series => None::<SeriesCard>, synopsis => None::<String>, window => 30, genres => genres::GENRES },
+        props! {
+            series => None::<SeriesCard>,
+            synopsis => None::<String>,
+            window => 30,
+            premiered_on => None::<Date>,
+            genres => genres::CATALOGUE_GENRES,
+        },
     ))
 }
 
@@ -84,13 +97,15 @@ pub async fn store(
         studio: request.studio.as_deref(),
         genres: Json(known(&request.genres)),
         spoiler_window_days: request.spoiler_window_days,
+        country: &request.country,
+        premiered_on: request.premiere(),
     })
     .await?;
     audit::record(
         &user,
         "series.created",
         ("series", series.id),
-        json!({ "title": series.title }),
+        details(&series),
         Some(request.request()),
     )
     .await?;
@@ -113,7 +128,8 @@ pub async fn edit(Authenticated(user): Authenticated<User>, series: Series) -> l
             series => Some(SeriesCard::from(&series)),
             synopsis => series.synopsis.clone(),
             window => series.spoiler_window_days,
-            genres => genres::GENRES,
+            premiered_on => series.premiered_on,
+            genres => genres::CATALOGUE_GENRES,
             episodes => episodes.iter().map(crate::http::resources::EpisodeLine::from).collect::<Vec<_>>(),
             places => crate::actions::pilgrimage::places(series.id, None).await?,
         },
@@ -127,6 +143,15 @@ pub async fn update(
 ) -> laravel::Result<Redirect> {
     user.authorize(DeskPolicy::edit_catalogue, ()).await?;
 
+    let was = json!({ "country": series.country, "premiered_on": series.premiered_on });
+    // The form shows the stored date, so when that is still the guess from the old year and
+    // season, a corrected year or season should move it too.
+    let premiered_on = match request.premiered_on {
+        Some(date) if Some(date) == season_start(series.year, series.season.as_deref()) => {
+            season_start(request.year, request.season.as_deref())
+        }
+        _ => request.premiere(),
+    };
     update!(series {
         title: request.title.trim(),
         title_native: request.title_native.as_deref(),
@@ -138,13 +163,17 @@ pub async fn update(
         studio: request.studio.as_deref(),
         genres: Json(known(&request.genres)),
         spoiler_window_days: request.spoiler_window_days,
+        country: &request.country,
+        premiered_on,
     })
     .await?;
+    let mut details = details(&series);
+    details["was"] = was;
     audit::record(
         &user,
         "series.updated",
         ("series", series.id),
-        json!({ "title": series.title }),
+        details,
         Some(request.request()),
     )
     .await?;
@@ -152,8 +181,53 @@ pub async fn update(
     Ok(Redirect::back().with("status", "Saved."))
 }
 
+impl SeriesForm {
+    /// The date given, or the first day of the season the series started in.
+    fn premiere(&self) -> Option<Date> {
+        self.premiered_on
+            .or_else(|| season_start(self.year, self.season.as_deref()))
+    }
+}
+
+fn season_start(year: Option<i32>, season: Option<&str>) -> Option<Date> {
+    let month = match season {
+        Some("spring") => 4,
+        Some("summer") => 7,
+        Some("fall") => 10,
+        _ => 1,
+    };
+    Date::new(i16::try_from(year?).ok()?, month, 1).ok()
+}
+
+/// The years `year` allows: a typo such as 2205 would otherwise pin a series to the top of Newest.
+struct PremiereRange;
+
+impl ValidationRule for PremiereRange {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(|value| value.as_str()) {
+            // ISO dates with four-digit years sort as text.
+            Some(date) if !("1950-01-01"..="2100-12-31").contains(&date) => {
+                Err(field.reject("The :attribute must be between 1950 and 2100."))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+fn details(series: &Series) -> serde_json::Value {
+    json!({
+        "title": series.title,
+        "country": series.country,
+        "premiered_on": series.premiered_on,
+    })
+}
+
 fn known(chosen: &[String]) -> Vec<String> {
-    chosen.iter().filter(|genre| genres::is_known(genre)).cloned().collect()
+    chosen
+        .iter()
+        .filter(|genre| genres::is_catalogue_genre(genre))
+        .cloned()
+        .collect()
 }
 
 /// "Starfall Academy" becomes `starfall-academy`, or `starfall-academy-2` when that's taken.

@@ -35,6 +35,9 @@ pub struct SeriesRecord {
     pub title: String,
     pub title_romaji: String,
     pub title_native: Option<String>,
+    /// `JP`, `CN` or `KR`. Catalogues built before Browse don't have it, and load as Japan.
+    #[serde(default = "japan")]
+    pub country: String,
     pub synopsis: Option<String>,
     pub synopsis_url: Option<String>,
     pub format: String,
@@ -54,6 +57,10 @@ pub struct SeriesRecord {
     /// Real places the story is set in.
     #[serde(default)]
     pub places: Vec<PlaceRecord>,
+}
+
+fn japan() -> String {
+    "JP".to_owned()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

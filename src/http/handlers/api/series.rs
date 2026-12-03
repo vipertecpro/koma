@@ -1,44 +1,30 @@
 use laravel::auth::Authenticated;
-use laravel::db;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::actions::browse::{self, BrowseQuery, Sort};
 use crate::actions::watchlist;
 use crate::actions::{pilgrimage, spoilers};
 use crate::http::resources::{EpisodeLine, SeriesCard};
 use crate::models::{Episode, Series, User};
 
-#[laravel::query]
-pub struct Filters {
-    #[default]
-    #[validate(max_length(100))]
-    q: String,
-    #[default = 1]
-    #[validate(min_value(1), max_value(500))]
-    page: u32,
-}
+/// The same lists as the website's Browse, with the same parameters. Old calls with only `q` and
+/// `page` get what they always did.
+pub async fn index(Query(query): Query<BrowseQuery>) -> laravel::Result<Json<serde_json::Value>> {
+    let browse = query.parse();
+    let listing = browse::list(&browse).await?;
+    let letters = match browse.sort {
+        Sort::Title => Some(browse::letters(&browse).await?),
+        _ => None,
+    };
 
-pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Json<serde_json::Value>> {
-    let q = filters.q.trim().to_lowercase();
-    let offset = i64::from(filters.page - 1) * 24;
-    let ids: Vec<i64> = db::query!(
-        "SELECT id FROM series WHERE ({q} = '' OR lower(title) LIKE '%' || {q} || '%') \
-         ORDER BY watchers_count DESC, id LIMIT 25 OFFSET {offset}"
-    )
-    .select()
-    .await?
-    .iter()
-    .map(|row| row.try_get::<i64>(0))
-    .collect::<laravel::Result<_>>()?;
-
-    let mut series = Series::query().filter(Series::id.is_in(ids.clone())).get().await?;
-    series.sort_by_key(|item| ids.iter().position(|id| *id == item.id));
-    let has_more = series.len() > 24;
-    let data: Vec<SeriesCard> = series.iter().take(24).map(SeriesCard::from).collect();
-
-    Ok(Json(
-        json!({ "data": data, "page": filters.page, "has_more": has_more }),
-    ))
+    Ok(Json(json!({
+        "data": listing.series,
+        "page": listing.page,
+        "has_more": listing.has_more,
+        "filters": browse,
+        "letters": letters,
+    })))
 }
 
 pub async fn show(

@@ -30,3 +30,33 @@ pub const GENRES: &[&str] = &[
 pub fn is_known(genre: &str) -> bool {
     GENRES.contains(&genre)
 }
+
+/// The genres a series can have: every name the catalogue importer's tag map produces, in the
+/// order Browse's menu shows them. The onboarding interests above are a different list (they
+/// include things like cosplay and figures, which aren't genres of a show).
+pub const CATALOGUE_GENRES: &[&str] = &[
+    "Action",
+    "Adventure",
+    "Comedy",
+    "Drama",
+    "Fantasy",
+    "Romance",
+    "Sci-fi",
+    "Slice of life",
+    "Mystery",
+    "Supernatural",
+    "Psychological",
+    "Horror",
+    "Sports",
+    "Music and idols",
+    "Mecha",
+    "Isekai",
+    "Shonen",
+    "Shojo",
+    "Seinen",
+    "Josei",
+];
+
+pub fn is_catalogue_genre(genre: &str) -> bool {
+    CATALOGUE_GENRES.contains(&genre)
+}

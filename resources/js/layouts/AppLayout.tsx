@@ -1,5 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Avatar, Icon, Wordmark, buttonClass } from '@koma/ui';
+import { Avatar, Disclosure, Icon, Wordmark, browseHref, buttonClass, currentBrowseHref } from '@koma/ui';
+import type { BrowseParams } from '@koma/ui';
 import type { IconName } from '@koma/ui';
 import type { ReactNode } from 'react';
 
@@ -45,16 +46,20 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     </Link>
 
                     <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
-                        {primary.map((item) => (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                aria-current={isCurrent(item.href)}
-                                className="rounded-md px-3 py-1.5 text-sm font-medium text-muted no-underline transition-colors hover:text-fg aria-[current=page]:text-fg"
-                            >
-                                {item.label}
-                            </Link>
-                        ))}
+                        {primary.map((item) =>
+                            item.href === '/series' ? (
+                                <BrowseMenu key={item.href} url={url} />
+                            ) : (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    aria-current={isCurrent(item.href)}
+                                    className="rounded-md px-3 py-1.5 text-sm font-medium text-muted no-underline transition-colors hover:text-fg aria-[current=page]:text-fg"
+                                >
+                                    {item.label}
+                                </Link>
+                            ),
+                        )}
                     </nav>
 
                     <form
@@ -155,8 +160,77 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     );
 }
 
+/**
+ * Browse, opened from the header on wider screens: every list and filter is a link to `/series`.
+ * Phones get the same lists and filters on the Browse page itself.
+ */
+function BrowseMenu({ url }: { url: string }) {
+    const { browse } = usePage<SharedProps>().props;
+    const here = currentBrowseHref(url);
+    const onBrowse = here !== null;
+    const triggerClass =
+        'inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:text-fg aria-[current=page]:text-fg aria-expanded:text-fg';
+
+    if (!browse) {
+        return (
+            <Link
+                href="/series"
+                aria-current={onBrowse ? 'page' : undefined}
+                className={`${triggerClass} no-underline`}
+            >
+                Browse
+            </Link>
+        );
+    }
+
+    const item = (params: BrowseParams, label: string, hint?: string) => {
+        const href = browseHref(params);
+        return (
+            <li key={href}>
+                <Link href={href} aria-current={here === href ? 'page' : undefined}>
+                    {label}
+                    {hint ? <small>{hint}</small> : null}
+                </Link>
+            </li>
+        );
+    };
+
+    return (
+        <Disclosure
+            trigger={
+                <>
+                    Browse
+                    <Icon name="chevronDown" size={14} />
+                </>
+            }
+            current={onBrowse}
+            closeKey={url}
+            triggerClassName={`${triggerClass} cursor-pointer border-0 bg-transparent`}
+            panelClassName="k-megamenu"
+        >
+            <div>
+                <h3>Lists</h3>
+                <ul>{browse.lists.map((list) => item(list.query, list.label))}</ul>
+            </div>
+            <div>
+                <h3>Types</h3>
+                <ul>{browse.formats.map((format) => item({ format: format.value }, format.label))}</ul>
+                <h3>Origin</h3>
+                <ul>{browse.origins.map((origin) => item({ origin: origin.value }, origin.label, origin.hint))}</ul>
+            </div>
+            <div className="k-megamenu__genres">
+                <h3>Genres</h3>
+                <ul>{browse.genres.map((genre) => item({ genre }, genre))}</ul>
+            </div>
+            {/* Where "Request an anime" goes, with its own slice. */}
+            <p className="k-megamenu__foot" />
+        </Disclosure>
+    );
+}
+
 function AccountMenu() {
     const { auth } = usePage<SharedProps>().props;
+    const url = usePage().url;
     const me = auth.user;
     if (!me) {
         return null;
@@ -170,40 +244,38 @@ function AccountMenu() {
     ];
 
     return (
-        <details className="group relative">
-            <summary
-                className="flex cursor-pointer list-none items-center rounded-full p-0.5 ring-line-strong transition hover:ring-2 [&::-webkit-details-marker]:hidden"
-                aria-label="Account menu"
-            >
-                <Avatar src={me.avatar_url} name={me.name} size={32} />
-            </summary>
-            <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-lg border border-line bg-surface p-1.5 shadow-[var(--k-shadow-pop)]">
-                <div className="px-2.5 pt-1.5 pb-2.5">
-                    <div className="truncate text-sm font-semibold">{me.name}</div>
-                    <div className="truncate text-xs text-subtle">@{me.handle}</div>
-                </div>
-                <div className="k-divider my-1" />
-                {links.map((link) => (
-                    <Link
-                        key={link.href}
-                        href={link.href}
-                        className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-muted no-underline hover:bg-surface-2 hover:text-fg"
-                    >
-                        <Icon name={link.icon} size={17} />
-                        {link.label}
-                    </Link>
-                ))}
-                <div className="k-divider my-1" />
-                <button
-                    type="button"
-                    onClick={() => router.post('/logout')}
-                    className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-muted hover:bg-surface-2 hover:text-fg"
-                >
-                    <Icon name="logout" size={17} />
-                    Log out
-                </button>
+        <Disclosure
+            trigger={<Avatar src={me.avatar_url} name={me.name} size={32} />}
+            label="Account menu"
+            closeKey={url}
+            triggerClassName="flex cursor-pointer items-center rounded-full border-0 bg-transparent p-0.5 ring-line-strong transition hover:ring-2 aria-expanded:ring-2"
+            panelClassName="right-0 left-auto w-60 overflow-hidden p-1.5"
+        >
+            <div className="px-2.5 pt-1.5 pb-2.5">
+                <div className="truncate text-sm font-semibold">{me.name}</div>
+                <div className="truncate text-xs text-subtle">@{me.handle}</div>
             </div>
-        </details>
+            <div className="k-divider my-1" />
+            {links.map((link) => (
+                <Link
+                    key={link.href}
+                    href={link.href}
+                    className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-muted no-underline hover:bg-surface-2 hover:text-fg"
+                >
+                    <Icon name={link.icon} size={17} />
+                    {link.label}
+                </Link>
+            ))}
+            <div className="k-divider my-1" />
+            <button
+                type="button"
+                onClick={() => router.post('/logout')}
+                className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-muted hover:bg-surface-2 hover:text-fg"
+            >
+                <Icon name="logout" size={17} />
+                Log out
+            </button>
+        </Disclosure>
     );
 }
 

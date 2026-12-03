@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Icon, Poster, Progress, formatName } from '@koma/ui';
+import { Icon, Poster, Progress, formatName, originName } from '@koma/ui';
 
 import type { SeriesCard } from '@/types';
 
@@ -13,7 +13,7 @@ export default function SeriesTile({
     eager?: boolean;
     progress?: number;
 }) {
-    const facts = [series.year, formatName(series.format)].filter(Boolean).join(' · ');
+    const facts = [series.year, formatName(series.format), originName(series.country)].filter(Boolean).join(' · ');
 
     return (
         <Link href={`/series/${series.slug}`} className="group relative grid content-start gap-2.5 no-underline">

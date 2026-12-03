@@ -1,6 +1,7 @@
 use laravel::db::Json;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use laravel::time::civil::Date;
 
 #[model(route_key = "slug")]
 pub struct Series {
@@ -33,6 +34,10 @@ pub struct Series {
     #[default]
     pub tags: Json<Vec<String>>,
     pub synopsis_url: Option<String>,
+    /// Where it was made: `JP`, `CN` (donghua) or `KR`.
+    #[default]
+    pub country: String,
+    pub premiered_on: Option<Date>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

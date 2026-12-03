@@ -237,7 +237,7 @@ pub async fn seed_series(count: u64, seed: u64, real: Option<&Catalogue>) -> lar
         (
             "COPY series (id, slug, title, title_native, title_romaji, synopsis, synopsis_url, format, status, season, \
              year, studio, genres, tags, episodes_count, spoiler_window_days, watchers_count, mal_id, wikidata_id, \
-             cover_url, theme_colour, score, created_at, updated_at) FROM STDIN",
+             cover_url, theme_colour, score, country, premiered_on, created_at, updated_at) FROM STDIN",
             &rows.series,
         ),
         (
@@ -317,7 +317,7 @@ fn generated_rows(count: u64, seed: u64) -> Rows {
         let genres = serde_json::to_string(spec.genres).unwrap_or_else(|_| "[]".into());
         let _ = writeln!(
             rows.series,
-            "{id}\t{slug}\t{title}\t{native}\t\\N\t{synopsis}\t\\N\t{format}\t{status}\t{season}\t{year}\t{studio}\t{genres}\t[]\t{episodes}\t30\t0\t\\N\t\\N\t\\N\t{colour}\t\\N\t{now}\t{now}",
+            "{id}\t{slug}\t{title}\t{native}\t\\N\t{synopsis}\t\\N\t{format}\t{status}\t{season}\t{year}\t{studio}\t{genres}\t[]\t{episodes}\t30\t0\t\\N\t\\N\t\\N\t{colour}\t\\N\t{country}\t{premiered}\t{added}\t{now}",
             slug = spec.slug,
             title = spec.title,
             native = spec.native,
@@ -329,6 +329,9 @@ fn generated_rows(count: u64, seed: u64) -> Rows {
             studio = spec.studio,
             episodes = spec.episodes,
             colour = crate::catalogue::colour::from_id(id),
+            country = invented_country(id, seed),
+            premiered = date(spec.first_aired),
+            added = added_at(id, count),
         );
 
         for number in 1..=spec.episodes {
@@ -409,9 +412,10 @@ fn real_rows(catalogue: &Catalogue, count: u64) -> Rows {
         let genres = serde_json::to_string(&record.genres).unwrap_or_else(|_| "[]".into());
         let tags = serde_json::to_string(&record.tags).unwrap_or_else(|_| "[]".into());
         let episodes = record.episodes.max(0);
+        let start = season_start(record.year, record.season.as_deref());
         let _ = writeln!(
             rows.series,
-            "{id}\t{slug}\t{title}\t{native}\t{romaji}\t{synopsis}\t{synopsis_url}\t{format}\t{status}\t{season}\t{year}\t{studio}\t{genres}\t{tags}\t{episodes}\t30\t0\t{mal}\t{wikidata}\t{cover}\t{colour}\t{score}\t{now}\t{now}",
+            "{id}\t{slug}\t{title}\t{native}\t{romaji}\t{synopsis}\t{synopsis_url}\t{format}\t{status}\t{season}\t{year}\t{studio}\t{genres}\t{tags}\t{episodes}\t30\t0\t{mal}\t{wikidata}\t{cover}\t{colour}\t{score}\t{country}\t{premiered}\t{added}\t{now}",
             title = field(&clip(&record.title, 200)),
             native = optional(
                 record
@@ -438,9 +442,15 @@ fn real_rows(catalogue: &Catalogue, count: u64) -> Rows {
                 .clone()
                 .unwrap_or_else(|| crate::catalogue::colour::from_id(id)),
             score = record.score.map_or_else(|| "\\N".to_owned(), |score| score.to_string()),
+            country = match record.country.as_str() {
+                "CN" => "CN",
+                "KR" => "KR",
+                _ => "JP",
+            },
+            premiered = start.map_or_else(|| "\\N".to_owned(), date),
+            added = added_at(id, count),
         );
 
-        let start = season_start(record.year, record.season.as_deref());
         for number in 1..=episodes {
             let aired = start.map_or_else(|| "\\N".to_owned(), |start| aired(start + i64::from(number - 1) * WEEK));
             let _ = writeln!(
@@ -492,6 +502,34 @@ fn season_start(year: Option<i32>, season: Option<&str>) -> Option<i64> {
     };
     let start: Timestamp = format!("{}-{month:02}-01T00:00:00Z", year?).parse().ok()?;
     Some(start.as_second())
+}
+
+/// Where an invented series was made: about one in twenty-five is donghua and one in a hundred is
+/// aeni, so every Origin filter has something to show. Its own stream, so adding it changed
+/// nothing else the seed invents; Starfall Academy stays Japanese.
+fn invented_country(id: u64, seed: u64) -> &'static str {
+    if id == 1 {
+        return "JP";
+    }
+    // The constant keeps this stream apart from `Rng::new(seed)` when the seed is 0.
+    match Rng::new(seed ^ 0x6F72_6967_696E ^ id.wrapping_mul(0x9E37_79B9_7F4A_7C15)).below(100) {
+        0..=3 => "CN",
+        4 => "KR",
+        _ => "JP",
+    }
+}
+
+/// When a series joined the catalogue: one an hour going back from the seed's "now", in an order
+/// shuffled by id, so Recently added is neither the import order nor a tie.
+fn added_at(id: u64, count: u64) -> String {
+    let position = (id.wrapping_mul(7919) % count.max(1)) as i64;
+    timestamp(EPOCH - position * 3600)
+}
+
+fn date(seconds: i64) -> String {
+    Timestamp::from_second(seconds)
+        .map(|moment| moment.strftime("%Y-%m-%d").to_string())
+        .unwrap_or_else(|_| "\\N".into())
 }
 
 /// A timestamp for an episode that has aired by the seed's fixed "now", or NULL.

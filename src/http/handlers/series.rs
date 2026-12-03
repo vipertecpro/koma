@@ -3,65 +3,30 @@ use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
+use crate::actions::browse::{self, BrowseQuery, Sort};
 use crate::actions::characters;
 use crate::actions::{discovery, pilgrimage, watchlist};
 use crate::http::resources::{EpisodeLine, PersonSummary, SeriesCard};
 use crate::models::{Episode, Series, User};
-use crate::support::genres::GENRES;
 
-#[laravel::query]
-pub struct Filters {
-    #[default]
-    #[validate(max_length(100))]
-    q: String,
-    #[default]
-    #[validate(max_length(40))]
-    genre: String,
-    #[default]
-    #[validate(max_length(40))]
-    status: String,
-    #[default = 1]
-    #[validate(min_value(1), max_value(500))]
-    page: u32,
-}
-
-const PER_PAGE: i64 = 24;
-
-/// The catalogue, most-watched first. Title search uses the trigram index, genres the GIN
-/// index on the jsonb column.
-pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Page> {
-    let q = filters.q.trim().to_lowercase();
-    let genre = serde_json::json!([filters.genre]).to_string();
-    let offset = i64::from(filters.page - 1) * PER_PAGE;
-    let limit = PER_PAGE + 1;
-    let status = filters.status.clone();
-
-    let ids: Vec<i64> = db::query!(
-        "SELECT id FROM series \
-         WHERE ({q} = '' OR lower(title) LIKE '%' || {q} || '%') \
-           AND ({genre} = '[\"\"]' OR genres @> {genre}::jsonb) \
-           AND ({status} = '' OR status = {status}) \
-         ORDER BY watchers_count DESC, id LIMIT {limit} OFFSET {offset}"
-    )
-    .select()
-    .await?
-    .iter()
-    .map(|row| row.try_get::<i64>(0))
-    .collect::<laravel::Result<_>>()?;
-
-    let has_more = ids.len() as i64 > PER_PAGE;
-    let mut series = Series::query().filter(Series::id.is_in(ids.clone())).get().await?;
-    series.sort_by_key(|item| ids.iter().position(|id| *id == item.id));
-    let cards: Vec<SeriesCard> = series.iter().take(PER_PAGE as usize).map(SeriesCard::from).collect();
+/// Browse: the catalogue by popularity, premiere, addition or title, narrowed by genre, type,
+/// status, origin, letter and title search. The menu that links here is the shared `browse` prop.
+pub async fn index(Query(query): Query<BrowseQuery>) -> laravel::Result<Page> {
+    let browse = query.parse();
+    let listing = browse::list(&browse).await?;
+    let letters = match browse.sort {
+        Sort::Title => Some(browse::letters(&browse).await?),
+        _ => None,
+    };
 
     Ok(inertia::render(
         "Series/Index",
         props! {
-            series => cards,
-            genres => GENRES,
-            filters => serde_json::json!({ "q": filters.q, "genre": filters.genre, "status": filters.status }),
-            page => filters.page,
-            has_more,
+            series => listing.series,
+            filters => browse,
+            page => listing.page,
+            has_more => listing.has_more,
+            letters,
         },
     ))
 }

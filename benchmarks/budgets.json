@@ -69,6 +69,34 @@
         "comments": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "series_newest": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "series_ongoing": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "series_added": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "series_type": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "series_donghua": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "series_az": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "series_combined": {
+            "p95_ms": 60,
+            "min_rps": 1000
         }
     }
 }

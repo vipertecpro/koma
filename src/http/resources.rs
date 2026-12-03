@@ -119,6 +119,7 @@ pub struct SeriesCard {
     pub cover_url: Option<String>,
     pub theme_colour: Option<String>,
     pub score: Option<f64>,
+    pub country: String,
 }
 
 impl From<&Series> for SeriesCard {
@@ -140,6 +141,7 @@ impl From<&Series> for SeriesCard {
             cover_url: artwork::url(&series.cover_url),
             theme_colour: series.theme_colour.clone(),
             score: series.score,
+            country: series.country.clone(),
         }
     }
 }

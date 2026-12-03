@@ -34,7 +34,7 @@ async fn anyone_can_browse_the_catalogue(app: Application) {
     app.get(format!("/series?q={}", "a".repeat(101)))
         .await
         .assert_inertia()
-        .equals("filters.q", "")
+        .equals("filters.q", serde_json::Value::Null)
         .equals("series.0.slug", series.slug.as_str());
 
     app.get("/series/no-such-series").await.assert_not_found();
@@ -197,7 +197,8 @@ async fn only_catalogue_editors_can_add_series_and_episodes_and_remove_places(ap
         ("format", "tv"),
         ("status", "airing"),
         ("spoiler_window_days", "14"),
-        ("genres[]", "Slice of Life"),
+        ("genres[]", "Slice of life"),
+        ("country", "JP"),
     ];
 
     app.get("/desk/catalogue").acting_as(&fan).await.assert_not_found();
@@ -273,4 +274,243 @@ async fn only_catalogue_editors_can_add_series_and_episodes_and_remove_places(ap
             .await
             .unwrap();
     assert_eq!(removal, Some(1));
+}
+
+#[laravel::test]
+async fn each_list_is_a_plain_statement_its_index_can_serve(_app: Application) {
+    use app::actions::browse::{self, Browse, Format, Sort};
+
+    let sql = |browse: Browse| format!("{:?}", browse::query(&browse).to_sql().unwrap());
+    let popular = sql(Browse {
+        page: 1,
+        ..Default::default()
+    });
+    assert!(
+        popular.contains(r#"order by \"watchers_count\" desc, \"id\" asc"#),
+        "{popular}"
+    );
+    assert!(!popular.contains("where"), "an absent filter adds no SQL: {popular}");
+
+    let combined = sql(Browse {
+        genre: Some("Action"),
+        format: Some(Format::Tv),
+        sort: Sort::Newest,
+        page: 1,
+        ..Default::default()
+    });
+    assert!(
+        combined.contains("(genres @> $1::jsonb)"),
+        "the GIN index needs a bare @>: {combined}"
+    );
+    assert!(
+        !combined.contains(" OR ") && !combined.contains("coalesce"),
+        "{combined}"
+    );
+}
+
+/// Four series that differ in every way Browse can tell apart.
+async fn shelf() -> [Series; 4] {
+    let make = async |title: &str,
+                      format: &str,
+                      status: &str,
+                      country: &str,
+                      premiered: &str,
+                      watchers: i64,
+                      genres: &[&str]| {
+        let premiered: laravel::time::civil::Date = premiered.parse().unwrap();
+        create!(Series::factory() {
+            title: title.to_owned(),
+            format: format.to_owned(),
+            status: status.to_owned(),
+            country: country.to_owned(),
+            premiered_on: Some(premiered),
+            watchers_count: watchers,
+            genres: db::Json(genres.iter().map(|genre| (*genre).to_owned()).collect::<Vec<_>>()),
+        })
+        .await
+        .unwrap()
+    };
+
+    [
+        make(
+            "The Apothecary Diaries",
+            "tv",
+            "airing",
+            "JP",
+            "2023-10-01",
+            50,
+            &["Mystery"],
+        )
+        .await,
+        make(
+            "Link Click",
+            "ona",
+            "finished",
+            "CN",
+            "2021-04-30",
+            30,
+            &["Mystery", "Supernatural"],
+        )
+        .await,
+        make("Lookism", "ona", "upcoming", "KR", "2027-01-01", 0, &["Action"]).await,
+        make("100% Pure", "movie", "finished", "JP", "2020-01-01", 10, &["Comedy"]).await,
+    ]
+}
+
+fn slugs(series: &[&Series]) -> serde_json::Value {
+    serde_json::Value::from(series.iter().map(|series| series.slug.clone()).collect::<Vec<_>>())
+}
+
+#[laravel::test]
+async fn each_list_orders_and_narrows_the_catalogue(app: Application) {
+    let [diaries, link, lookism, pure] = shelf().await;
+    let listed = async |path: &str| {
+        let page = app.get(path).await.assert_ok().assert_inertia();
+        page.prop("series")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|series| series["slug"].clone())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        serde_json::Value::from(listed("/series").await),
+        slugs(&[&diaries, &link, &pure, &lookism])
+    );
+    // Newest leaves out what hasn't started.
+    assert_eq!(
+        serde_json::Value::from(listed("/series?sort=newest").await),
+        slugs(&[&diaries, &link, &pure])
+    );
+    // Asking for a status overrides that, Upcoming included.
+    assert_eq!(
+        serde_json::Value::from(listed("/series?sort=newest&status=upcoming").await),
+        slugs(&[&lookism])
+    );
+    assert_eq!(
+        serde_json::Value::from(listed("/series?status=airing").await),
+        slugs(&[&diaries])
+    );
+    assert_eq!(
+        serde_json::Value::from(listed("/series?origin=cn").await),
+        slugs(&[&link])
+    );
+    assert_eq!(
+        serde_json::Value::from(listed("/series?origin=kr").await),
+        slugs(&[&lookism])
+    );
+    assert_eq!(
+        serde_json::Value::from(listed("/series?format=movie").await),
+        slugs(&[&pure])
+    );
+    assert_eq!(
+        serde_json::Value::from(listed("/series?genre=Mystery").await),
+        slugs(&[&diaries, &link])
+    );
+    // A hand-typed link in the wrong case still works.
+    assert_eq!(
+        serde_json::Value::from(listed("/series?genre=mystery&letter=L").await),
+        slugs(&[&link])
+    );
+    assert_eq!(
+        serde_json::Value::from(listed("/series?genre=Mystery&format=ona&sort=newest").await),
+        slugs(&[&link])
+    );
+
+    // A to Z files "The Apothecary Diaries" under A and numbers first, and counts each letter.
+    app.get("/series?sort=title")
+        .await
+        .assert_inertia()
+        .equals("series.0.slug", pure.slug.as_str())
+        .equals("series.1.slug", diaries.slug.as_str())
+        .equals(
+            "letters",
+            json!([
+                { "letter": "0", "count": 1 },
+                { "letter": "a", "count": 1 },
+                { "letter": "l", "count": 2 },
+            ]),
+        );
+    assert_eq!(
+        serde_json::Value::from(listed("/series?letter=l").await),
+        slugs(&[&link, &lookism])
+    );
+    app.get("/series?letter=l")
+        .await
+        .assert_inertia()
+        .equals("filters.sort", "title")
+        .equals("filters.letter", "l");
+    app.get("/series")
+        .await
+        .assert_inertia()
+        .equals("letters", serde_json::Value::Null);
+
+    // `%` and `_` in a search are the characters, not wildcards.
+    assert_eq!(
+        serde_json::Value::from(listed("/series?q=100%25").await),
+        slugs(&[&pure])
+    );
+    assert_eq!(listed("/series?q=%25%25").await.len(), 0);
+    assert_eq!(listed("/series?q=__").await.len(), 0);
+
+    // What the menu doesn't offer is ignored, not an error or an empty page.
+    app.get("/series?sort=sideways&format=vhs&origin=xx&letter=ab&genre=mysteries")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("filters.sort", "popular")
+        .equals("filters.format", serde_json::Value::Null)
+        .equals("filters.origin", serde_json::Value::Null)
+        .equals("filters.letter", serde_json::Value::Null)
+        .equals("filters.genre", serde_json::Value::Null)
+        .has_count("series", 4);
+
+    // The header's menu comes with the page.
+    app.get("/series")
+        .await
+        .assert_inertia()
+        .equals("browse.origins.1.label", "Donghua")
+        .equals("browse.lists.1.query.sort", "newest")
+        .has_count("browse.genres", 20);
+}
+
+#[laravel::test]
+async fn a_to_z_skips_leading_punctuation_and_files_other_letters_under_the_number_row(app: Application) {
+    for title in ["[Oshi no Ko]", ".hack//Sign", "Élite", "The 8th Son?"] {
+        create!(Series::factory() { title: title.to_owned() }).await.unwrap();
+    }
+
+    app.get("/series?sort=title").await.assert_inertia().equals(
+        "letters",
+        json!([
+            { "letter": "0", "count": 2 },
+            { "letter": "h", "count": 1 },
+            { "letter": "o", "count": 1 },
+        ]),
+    );
+}
+
+#[laravel::test]
+async fn pages_of_equal_series_never_repeat_or_skip_one(app: Application) {
+    for _ in 0..30 {
+        create!(Series::factory() { watchers_count: 7 }).await.unwrap();
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    for (page, expected, more) in [(1, 24, true), (2, 6, false)] {
+        let response = app
+            .get(format!("/series?page={page}"))
+            .await
+            .assert_ok()
+            .assert_inertia();
+        let series = response.prop("series").unwrap().as_array().unwrap();
+        assert_eq!(series.len(), expected);
+        assert_eq!(response.prop("has_more"), Some(&serde_json::Value::Bool(more)));
+        for item in series {
+            assert!(seen.insert(item["id"].as_i64().unwrap()), "page {page} repeats {item}");
+        }
+    }
+    assert_eq!(seen.len(), 30);
 }

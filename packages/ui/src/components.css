@@ -439,6 +439,213 @@ button.k-chip:not([aria-pressed='true']):hover {
     box-shadow: var(--k-shadow-1);
 }
 
+/* ---------- Disclosure, mega menu and sheet ---------- */
+
+.k-disclosure {
+    position: relative;
+}
+.k-disclosure__panel {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 0;
+    z-index: 50;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r-lg);
+    background: var(--k-surface);
+    box-shadow: var(--k-shadow-pop);
+    animation: k-disclosure-in var(--k-fast) var(--k-ease-out);
+}
+.k-disclosure__panel[hidden] {
+    display: none;
+}
+@keyframes k-disclosure-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+
+/* Browse: lists, types and origin, then genres in two columns. */
+.k-megamenu {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 1.6fr);
+    gap: 4px 20px;
+    width: min(620px, calc(100vw - 2 * var(--k-gutter)));
+    padding: 16px;
+}
+.k-megamenu h3 {
+    margin: 0 0 6px;
+    padding: 0 8px;
+    color: var(--k-text-3);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.k-megamenu ul {
+    display: grid;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+}
+.k-megamenu__genres ul {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 4px;
+}
+.k-megamenu a {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-height: 32px;
+    padding: 6px 8px;
+    border-radius: var(--k-r-sm);
+    color: var(--k-text-2);
+    font-size: 13.5px;
+    line-height: 1.35;
+    text-decoration: none;
+}
+.k-megamenu a:hover {
+    background: var(--k-surface-2);
+    color: var(--k-text);
+}
+.k-megamenu a[aria-current='page'] {
+    color: var(--k-text);
+    font-weight: 600;
+}
+.k-megamenu a small {
+    color: var(--k-text-3);
+    font-size: 11.5px;
+}
+.k-megamenu__foot {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 10px 8px 0;
+    border-top: 1px solid var(--k-line);
+    color: var(--k-text-3);
+    font-size: 12.5px;
+}
+.k-megamenu__foot:empty {
+    display: none;
+}
+
+.k-sheet {
+    width: min(480px, 100vw);
+    max-width: 100vw;
+    max-height: min(86dvh, 720px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r-xl);
+    background: var(--k-surface);
+    color: var(--k-text);
+    box-shadow: var(--k-shadow-pop);
+    overscroll-behavior: contain;
+}
+/* The page behind a sheet stays put, iOS included. */
+html:has(.k-sheet[open]) {
+    overflow: hidden;
+}
+.k-sheet::backdrop {
+    background: var(--k-scrim);
+    backdrop-filter: blur(2px);
+}
+.k-sheet[open] {
+    animation: k-disclosure-in var(--k-slow) var(--k-ease-out);
+}
+.k-sheet__body {
+    display: grid;
+    gap: 18px;
+    padding: 18px 20px calc(20px + env(safe-area-inset-bottom));
+}
+.k-sheet__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.k-sheet__head h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+}
+@media (max-width: 767px) {
+    .k-sheet {
+        width: 100vw;
+        margin: auto 0 0;
+        border-width: 1px 0 0;
+        border-radius: var(--k-r-xl) var(--k-r-xl) 0 0;
+    }
+    .k-sheet[open] {
+        animation-name: k-sheet-up;
+    }
+}
+@keyframes k-sheet-up {
+    from {
+        transform: translateY(24px);
+        opacity: 0;
+    }
+}
+
+/* A group of radio buttons drawn as chips; the input stays real for keyboards and forms. */
+.k-choices {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.k-choices legend {
+    margin-bottom: 8px;
+    padding: 0;
+    color: var(--k-text-2);
+    font-size: 13px;
+    font-weight: 600;
+}
+.k-choices__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.k-choices label {
+    position: relative;
+    height: 32px;
+    padding: 0 12px;
+    cursor: pointer;
+}
+.k-choices input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.k-choices label:has(input:checked) {
+    border-color: transparent;
+    background: var(--k-text);
+    color: var(--k-bg);
+}
+.k-choices label:has(input:focus-visible) {
+    outline: 2px solid var(--k-accent);
+    outline-offset: 2px;
+}
+
+.k-choices__form {
+    display: grid;
+    gap: 20px;
+}
+.k-choices__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--k-line);
+}
+
+.k-chip[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+}
+
 /* ---------- Tabs ---------- */
 
 .k-tabs {

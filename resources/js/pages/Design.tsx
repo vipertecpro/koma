@@ -1,6 +1,8 @@
 import { Head } from '@inertiajs/react';
 import {
+    BrowseFilterForm,
     Button,
+    Disclosure,
     EpisodeStrip,
     Icon,
     Portrait,
@@ -8,6 +10,7 @@ import {
     Progress,
     REACTIONS,
     Reaction,
+    Sheet,
     SpoilerShield,
     TextField,
     seriesTheme,
@@ -244,6 +247,13 @@ export default function Design({ version }: Props) {
                     </div>
                 </Chapter>
 
+                <Chapter
+                    title="Disclosures and sheets"
+                    note="A disclosure shows a panel of links under its button: Escape, a click outside, leaving it or following a link closes it. A sheet is a modal dialog: a bottom sheet on phones, a card on wider screens."
+                >
+                    <Overlays />
+                </Chapter>
+
                 <Chapter title="Reactions">
                     <ReactionSet />
                 </Chapter>
@@ -287,6 +297,86 @@ function Specimen({ family, role, children }: { family: string; role: string; ch
                 <span className="text-xs text-subtle">{role}</span>
             </div>
             {children}
+        </div>
+    );
+}
+
+function Overlays() {
+    const [sheet, setSheet] = useState(false);
+    const [chosen, setChosen] = useState('Nothing chosen yet.');
+
+    return (
+        <div className="flex flex-wrap items-start gap-3">
+            <Disclosure
+                trigger={
+                    <>
+                        Browse
+                        <Icon name="chevronDown" size={14} />
+                    </>
+                }
+                triggerClassName="k-button k-button--secondary"
+                panelClassName="k-megamenu"
+            >
+                <div>
+                    <h3>Lists</h3>
+                    <ul>
+                        <li>
+                            <a href="#disclosure">Popular</a>
+                        </li>
+                        <li>
+                            <a href="#disclosure" aria-current="page">
+                                Newest
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+                <div>
+                    <h3>Origin</h3>
+                    <ul>
+                        <li>
+                            <a href="#disclosure">
+                                Donghua <small>China</small>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+                <div className="k-megamenu__genres">
+                    <h3>Genres</h3>
+                    <ul>
+                        {['Action', 'Comedy', 'Drama', 'Mecha'].map((genre) => (
+                            <li key={genre}>
+                                <a href="#disclosure">{genre}</a>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            </Disclosure>
+            <Button onClick={() => setSheet(true)} aria-haspopup="dialog">
+                <Icon name="filter" size={15} />
+                Filters
+            </Button>
+            <p className="m-0 self-center text-sm text-subtle">{chosen}</p>
+            <Sheet open={sheet} onClose={() => setSheet(false)} title="Filters">
+                <BrowseFilterForm
+                    key={String(sheet)}
+                    value={{ format: 'tv', origin: null, genre: null }}
+                    menu={{
+                        formats: [
+                            { value: 'tv', label: 'TV' },
+                            { value: 'movie', label: 'Movies' },
+                        ],
+                        origins: [
+                            { value: 'jp', label: 'Anime' },
+                            { value: 'cn', label: 'Donghua' },
+                        ],
+                        genres: ['Action', 'Romance', 'Slice of life'],
+                    }}
+                    onApply={(picked) => {
+                        setSheet(false);
+                        setChosen(Object.values(picked).filter(Boolean).join(' · ') || 'Cleared.');
+                    }}
+                />
+            </Sheet>
         </div>
     );
 }

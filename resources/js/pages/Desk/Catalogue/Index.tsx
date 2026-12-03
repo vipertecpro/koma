@@ -6,6 +6,8 @@ import type { SeriesCard } from '@/types';
 
 const statusLabel = { airing: 'Airing', finished: 'Finished', upcoming: 'Upcoming' } as const;
 
+const ORIGINS = { JP: 'Japan', CN: 'China', KR: 'Korea' } as const;
+
 export default function Index({ series, q }: { series: SeriesCard[]; q: string }) {
     return (
         <DeskLayout
@@ -43,6 +45,7 @@ export default function Index({ series, q }: { series: SeriesCard[]; q: string }
                             <tr>
                                 <th>Series</th>
                                 <th>Format</th>
+                                <th>Origin</th>
                                 <th>Status</th>
                                 <th>Season</th>
                                 <th className="text-right">Episodes</th>
@@ -80,6 +83,7 @@ export default function Index({ series, q }: { series: SeriesCard[]; q: string }
                                     <td>
                                         <span className="k-badge">{formatName(item.format)}</span>
                                     </td>
+                                    <td className="whitespace-nowrap text-muted">{ORIGINS[item.country]}</td>
                                     <td>
                                         <span className={item.status === 'airing' ? 'k-chip k-chip--airing' : 'k-chip'}>
                                             {statusLabel[item.status]}

@@ -7,14 +7,18 @@ whose licences allow it, and what it does not take.
 
 ```bash
 cargo run --release -- koma:catalogue          # fetches, caches, and writes storage/catalogue/catalogue.json
+cargo run --release -- koma:catalogue --offline  # rebuilds catalogue.json from the cache alone, in a second
 scripts/db.sh koma:seed                        # seeds from catalogue.json when it exists
 scripts/db.sh koma:seed --invented             # the invented catalogue, as tests and CI use
 ```
 
 The importer is in [`src/catalogue`](../src/catalogue), and the command is
 [`src/console/catalogue.rs`](../src/console/catalogue.rs). Everything it fetches is cached under
-`storage/catalogue/`, which git ignores, so a second run takes seconds and the data is never
-committed.
+`storage/catalogue/`, which git ignores, so the data is never committed. A second run only asks
+for what the cache lacks, but Wikipedia answers slowly once it has been asked a lot, so a run that
+finds a few hundred synopses missing can take half an hour. `--offline` asks no source for anything:
+it builds from the cache alone, which is what you want after changing the importer's code, and
+fails with the file's name if the first, fetching run hasn't saved it yet.
 
 ## Choosing sources by their licence
 

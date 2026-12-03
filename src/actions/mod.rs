@@ -2,6 +2,7 @@ pub mod airing;
 pub mod audit;
 pub mod avatars;
 pub mod birthdays;
+pub mod browse;
 pub mod characters;
 pub mod comments;
 pub mod discovery;

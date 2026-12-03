@@ -18,14 +18,14 @@ pub struct Report {
     pub with_places: usize,
 }
 
-pub async fn run(count: usize, cast: usize, mut progress: impl FnMut(&str)) -> laravel::Result<Report> {
+pub async fn run(count: usize, cast: usize, offline: bool, mut progress: impl FnMut(&str)) -> laravel::Result<Report> {
     let dir = Path::new(DIR);
     std::fs::create_dir_all(dir)?;
 
     progress("Reading the anime-offline-database...");
-    let (release, anime) = sources::offline_database(dir).await?;
+    let (release, anime) = sources::offline_database(dir, offline).await?;
     progress("Asking Wikidata which anime are best documented...");
-    let items = sources::anime_items(dir).await?;
+    let items = sources::anime_items(dir, offline).await?;
 
     let chosen = choose(anime, &items, count);
     progress(&format!(
@@ -33,10 +33,10 @@ pub async fn run(count: usize, cast: usize, mut progress: impl FnMut(&str)) -> l
         chosen.len()
     ));
     let item_ids: Vec<String> = unique(chosen.iter().map(|(_, item)| item.item.clone()));
-    let works = sources::works(dir, &item_ids).await?;
-    let casts = sources::characters(dir, &item_ids, &works, cast).await?;
+    let works = sources::works(dir, &item_ids, offline).await?;
+    let casts = sources::characters(dir, &item_ids, &works, cast, offline).await?;
     progress("Finding the real places the stories are set in...");
-    let settings = sources::places(dir, &works).await?;
+    let settings = sources::places(dir, &works, offline).await?;
     let places: HashMap<String, Vec<Place>> = item_ids
         .iter()
         .map(|item| {
@@ -77,14 +77,14 @@ pub async fn run(count: usize, cast: usize, mut progress: impl FnMut(&str)) -> l
         .filter_map(|(_, item)| item.article.clone().or_else(|| item.parent_article.clone()))
         .collect();
     titles.extend(casts.values().flatten().filter_map(|person| person.article.clone()));
-    let summaries = sources::summaries(dir, titles).await?;
+    let summaries = sources::summaries(dir, titles, offline).await?;
 
     progress("Picking each poster's theme colour...");
     let thumbnails = chosen
         .iter()
         .filter_map(|(anime, _)| Some((anime.mal_id()?, poster(anime.thumbnail.as_deref())?)))
         .collect();
-    let colours = sources::colours(dir, thumbnails).await?;
+    let colours = sources::colours(dir, thumbnails, offline).await?;
 
     let mut characters: Vec<CharacterRecord> = Vec::new();
     let mut known: HashSet<String> = HashSet::new();
@@ -171,12 +171,21 @@ fn series(
         .or(item.parent_article.as_ref())
         .and_then(|title| summaries.get(title).cloned().flatten());
 
+    let country = country(&anime.tags);
+
     SeriesRecord {
         mal_id,
         wikidata_id: Some(item.item.clone()),
         title: english_title(item.english.as_deref(), &anime.title),
         title_romaji: anime.title.clone(),
-        title_native: native_title(&anime.synonyms, item.japanese.as_deref()),
+        // In the language the series was made in, or none: a Japanese release title on a donghua
+        // or aeni would read as its original.
+        title_native: match country {
+            "CN" => chinese_title(&anime.synonyms),
+            "KR" => korean_title(&anime.synonyms),
+            _ => native_title(&anime.synonyms, item.japanese.as_deref()),
+        },
+        country: country.to_owned(),
         synopsis: summary.as_ref().map(|summary| summary.extract.clone()),
         synopsis_url: summary.map(|summary| summary.url),
         format: match anime.kind.as_str() {
@@ -273,6 +282,43 @@ fn native_title(synonyms: &[String], japanese: Option<&str>) -> Option<String> {
             let label = japanese?.split(['(', '（']).next()?.trim().to_owned();
             (!label.is_empty()).then_some(label)
         })
+}
+
+/// Where a series was made, from the database's tags. Read from the full list: the record keeps
+/// only the first twelve tags, and in about a third of cases the country tag comes later.
+fn country(tags: &[String]) -> &'static str {
+    let tagged = |names: &[&str]| tags.iter().any(|tag| names.contains(&tag.as_str()));
+    if tagged(&["chinese animation", "chinese production"]) {
+        "CN"
+    } else if tagged(&["korean animation", "south korean production"]) {
+        "KR"
+    } else {
+        "JP"
+    }
+}
+
+/// A donghua's own title: a synonym written only in Han characters.
+fn chinese_title(synonyms: &[String]) -> Option<String> {
+    synonyms
+        .iter()
+        .find(|synonym| {
+            synonym.chars().any(|c| matches!(c, '\u{4e00}'..='\u{9fff}'))
+                && synonym
+                    .chars()
+                    .all(|c| matches!(c, '\u{4e00}'..='\u{9fff}' | '\u{3000}'..='\u{303f}' | '\u{ff00}'..='\u{ffef}' | ' ' | '0'..='9'))
+        })
+        .cloned()
+}
+
+/// An aeni's own title: a synonym in Hangul, with no kana.
+fn korean_title(synonyms: &[String]) -> Option<String> {
+    synonyms
+        .iter()
+        .find(|synonym| {
+            synonym.chars().any(|c| matches!(c, '\u{ac00}'..='\u{d7a3}'))
+                && !synonym.chars().any(|c| matches!(c, '\u{3040}'..='\u{30ff}'))
+        })
+        .cloned()
 }
 
 /// The database lower-cases studios ("wit studio, inc."); this restores readable names.
@@ -389,6 +435,54 @@ mod tests {
             native_title(&[], Some("呪術廻戦 (アニメ)")).as_deref(),
             Some("呪術廻戦")
         );
+    }
+
+    #[test]
+    fn the_country_comes_from_every_tag_not_just_the_kept_twelve() {
+        let mut tags: Vec<String> = (0..30).map(|n| format!("tag {n}")).collect();
+        assert_eq!(country(&tags), "JP");
+        tags.push("chinese animation".to_owned());
+        assert_eq!(country(&tags), "CN");
+        assert_eq!(country(&["south korean production".to_owned()]), "KR");
+        assert_eq!(
+            chinese_title(&["Link Click".to_owned(), "时光代理人".to_owned()]).as_deref(),
+            Some("时光代理人")
+        );
+    }
+
+    #[test]
+    fn every_genre_the_importer_gives_is_on_the_menu() {
+        let every_tag: Vec<String> = [
+            "shounen",
+            "shoujo",
+            "seinen",
+            "josei",
+            "isekai",
+            "mecha",
+            "action",
+            "adventure",
+            "fantasy",
+            "science fiction",
+            "sci-fi",
+            "romance",
+            "comedy",
+            "drama",
+            "slice of life",
+            "sports",
+            "mystery",
+            "horror",
+            "psychological",
+            "supernatural",
+            "music",
+            "idols",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        for chunk in every_tag.chunks(3) {
+            for genre in genres(chunk) {
+                assert!(crate::support::genres::is_catalogue_genre(&genre), "{genre} is missing");
+            }
+        }
     }
 
     #[test]

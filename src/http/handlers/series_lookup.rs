@@ -25,7 +25,7 @@ pub async fn index(Query(lookup): Query<Lookup>) -> laravel::Result<Json<Vec<Ser
     if q.chars().count() < 2 {
         return Ok(Json(Vec::new()));
     }
-    let pattern = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+    let pattern = crate::actions::browse::title_pattern(&q);
 
     let options = db::query!(
         "SELECT slug, title, year, episodes_count, theme_colour, cover_url FROM series \

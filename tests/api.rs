@@ -100,3 +100,41 @@ async fn the_app_reads_a_character(app: Application) {
         .await
         .assert_json_path("cast.0.slug", character.slug.as_str());
 }
+
+#[laravel::test]
+async fn the_app_browses_with_the_same_lists_and_filters(app: Application) {
+    let fan = app::models::User::factory().create().await.unwrap();
+    let token = app::actions::tokens::issue(&fan, "test phone").await.unwrap();
+    let donghua = laravel::model::create!(app::models::Series::factory() { country: "CN".to_owned() })
+        .await
+        .unwrap();
+    laravel::model::create!(app::models::Series::factory() { watchers_count: 9_i64 })
+        .await
+        .unwrap();
+
+    app.get("/api/v1/series?origin=cn")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("data.0.slug", donghua.slug.as_str())
+        .assert_json_path("data.0.country", "CN")
+        .assert_json_path("filters.origin", "cn")
+        .assert_json_path("has_more", false);
+    app.get("/api/v1/series?origin=atlantis")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("filters.origin", serde_json::Value::Null)
+        .assert_json_path("data.1.slug", donghua.slug.as_str());
+    app.get("/api/v1/series?sort=title")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_count_at("letters", 2);
+
+    app.get("/api/v1/meta")
+        .await
+        .assert_ok()
+        .assert_json_path("browse.origins.1.value", "cn")
+        .assert_json_path("browse.lists.2.query.status", "airing");
+}

@@ -1,0 +1,578 @@
+{
+  "date": "2026-12-03T14:13:16+0530",
+  "scenario_set": "series+series_search+series_genre+series_newest+series_ongoing+series_added+series_type+series_donghua+series_az+series_combined",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "Battery Power",
+    "load_average": "4.18 3.00 2.57",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.4",
+    "oha": "oha 1.16.0",
+    "git_commit": "a369375",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T14:07:22"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "vite-dev-server"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 23488
+  },
+  "scenarios": [
+    {
+      "name": "series",
+      "method": "GET",
+      "path": "/series",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 12133.668284794758,
+        "p50_ms": 4.072709,
+        "p95_ms": 4.889209,
+        "p99_ms": 5.579375
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 79344,
+      "runs": [
+        {
+          "rps": 12144.095668301925,
+          "p50_ms": 4.042291,
+          "p95_ms": 4.923417000000001,
+          "p99_ms": 5.6236250000000005,
+          "statuses": {
+            "200": 121502
+          },
+          "errors": 0
+        },
+        {
+          "rps": 12104.08548073036,
+          "p50_ms": 4.077291000000001,
+          "p95_ms": 4.880042,
+          "p99_ms": 5.579375,
+          "statuses": {
+            "200": 121106
+          },
+          "errors": 0
+        },
+        {
+          "rps": 12133.668284794758,
+          "p50_ms": 4.072709,
+          "p95_ms": 4.889209,
+          "p99_ms": 5.419542,
+          "statuses": {
+            "200": 121408
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series-run1.json",
+        "raw/series-run2.json",
+        "raw/series-run3.json"
+      ]
+    },
+    {
+      "name": "series_search",
+      "method": "GET",
+      "path": "/series?q=academy",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 19082.222098475493,
+        "p50_ms": 2.598667,
+        "p95_ms": 3.1023330000000002,
+        "p99_ms": 3.400667
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 79552,
+      "runs": [
+        {
+          "rps": 18872.493448134373,
+          "p50_ms": 2.615084,
+          "p95_ms": 3.1658749999999998,
+          "p99_ms": 3.5625,
+          "statuses": {
+            "200": 188804
+          },
+          "errors": 0
+        },
+        {
+          "rps": 19271.135208779473,
+          "p50_ms": 2.5825,
+          "p95_ms": 3.0140420000000003,
+          "p99_ms": 3.3965,
+          "statuses": {
+            "200": 192777
+          },
+          "errors": 0
+        },
+        {
+          "rps": 19082.222098475493,
+          "p50_ms": 2.598667,
+          "p95_ms": 3.1023330000000002,
+          "p99_ms": 3.400667,
+          "statuses": {
+            "200": 190903
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_search-run1.json",
+        "raw/series_search-run2.json",
+        "raw/series_search-run3.json"
+      ]
+    },
+    {
+      "name": "series_genre",
+      "method": "GET",
+      "path": "/series?genre=Mecha",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 9192.504683773363,
+        "p50_ms": 5.335375,
+        "p95_ms": 6.44825,
+        "p99_ms": 7.385375
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 75408,
+      "runs": [
+        {
+          "rps": 9192.504683773363,
+          "p50_ms": 5.358291,
+          "p95_ms": 6.44825,
+          "p99_ms": 7.385375,
+          "statuses": {
+            "200": 92008
+          },
+          "errors": 0
+        },
+        {
+          "rps": 9349.385544211364,
+          "p50_ms": 5.263583,
+          "p95_ms": 6.347917,
+          "p99_ms": 7.108916,
+          "statuses": {
+            "200": 93562
+          },
+          "errors": 0
+        },
+        {
+          "rps": 9013.148216000998,
+          "p50_ms": 5.335375,
+          "p95_ms": 7.1205419999999995,
+          "p99_ms": 8.367625,
+          "statuses": {
+            "200": 90221
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_genre-run1.json",
+        "raw/series_genre-run2.json",
+        "raw/series_genre-run3.json"
+      ]
+    },
+    {
+      "name": "series_newest",
+      "method": "GET",
+      "path": "/series?sort=newest",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 11550.551714454605,
+        "p50_ms": 4.2554170000000004,
+        "p95_ms": 5.142625,
+        "p99_ms": 5.95975
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 68912,
+      "runs": [
+        {
+          "rps": 10522.7190332045,
+          "p50_ms": 4.587416,
+          "p95_ms": 6.044041,
+          "p99_ms": 7.28,
+          "statuses": {
+            "200": 105290
+          },
+          "errors": 0
+        },
+        {
+          "rps": 11550.551714454605,
+          "p50_ms": 4.2554170000000004,
+          "p95_ms": 5.142625,
+          "p99_ms": 5.95975,
+          "statuses": {
+            "200": 115581
+          },
+          "errors": 0
+        },
+        {
+          "rps": 11611.93433071787,
+          "p50_ms": 4.212833,
+          "p95_ms": 4.959042,
+          "p99_ms": 5.944125,
+          "statuses": {
+            "200": 116190
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_newest-run1.json",
+        "raw/series_newest-run2.json",
+        "raw/series_newest-run3.json"
+      ]
+    },
+    {
+      "name": "series_ongoing",
+      "method": "GET",
+      "path": "/series?status=airing",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 12613.679770848248,
+        "p50_ms": 3.913417,
+        "p95_ms": 4.683458,
+        "p99_ms": 5.2235830000000005
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 71104,
+      "runs": [
+        {
+          "rps": 12930.821352930865,
+          "p50_ms": 3.850833,
+          "p95_ms": 4.435792,
+          "p99_ms": 4.918917,
+          "statuses": {
+            "200": 129384
+          },
+          "errors": 0
+        },
+        {
+          "rps": 12421.94327126405,
+          "p50_ms": 3.913417,
+          "p95_ms": 5.006125,
+          "p99_ms": 5.7295,
+          "statuses": {
+            "200": 124281
+          },
+          "errors": 0
+        },
+        {
+          "rps": 12613.679770848248,
+          "p50_ms": 3.9175829999999996,
+          "p95_ms": 4.683458,
+          "p99_ms": 5.2235830000000005,
+          "statuses": {
+            "200": 126219
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_ongoing-run1.json",
+        "raw/series_ongoing-run2.json",
+        "raw/series_ongoing-run3.json"
+      ]
+    },
+    {
+      "name": "series_added",
+      "method": "GET",
+      "path": "/series?sort=added",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 12826.001056309937,
+        "p50_ms": 3.861291,
+        "p95_ms": 4.581709,
+        "p99_ms": 5.000541
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 71184,
+      "runs": [
+        {
+          "rps": 12788.652918841359,
+          "p50_ms": 3.865209,
+          "p95_ms": 4.64,
+          "p99_ms": 5.167790999999999,
+          "statuses": {
+            "200": 127963
+          },
+          "errors": 0
+        },
+        {
+          "rps": 12826.001056309937,
+          "p50_ms": 3.861291,
+          "p95_ms": 4.581709,
+          "p99_ms": 5.000541,
+          "statuses": {
+            "200": 128309
+          },
+          "errors": 0
+        },
+        {
+          "rps": 13077.82054172453,
+          "p50_ms": 3.807792,
+          "p95_ms": 4.38975,
+          "p99_ms": 4.9035,
+          "statuses": {
+            "200": 130867
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_added-run1.json",
+        "raw/series_added-run2.json",
+        "raw/series_added-run3.json"
+      ]
+    },
+    {
+      "name": "series_type",
+      "method": "GET",
+      "path": "/series?format=movie",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 11542.188118599403,
+        "p50_ms": 4.214958,
+        "p95_ms": 5.476,
+        "p99_ms": 6.655333000000001
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 71328,
+      "runs": [
+        {
+          "rps": 12478.19942646592,
+          "p50_ms": 3.99875,
+          "p95_ms": 4.571167,
+          "p99_ms": 5.012458,
+          "statuses": {
+            "200": 124875
+          },
+          "errors": 0
+        },
+        {
+          "rps": 11542.188118599403,
+          "p50_ms": 4.214958,
+          "p95_ms": 5.476,
+          "p99_ms": 6.655333000000001,
+          "statuses": {
+            "200": 115501
+          },
+          "errors": 0
+        },
+        {
+          "rps": 10033.858826765436,
+          "p50_ms": 4.855458,
+          "p95_ms": 6.550542,
+          "p99_ms": 7.79025,
+          "statuses": {
+            "200": 100398
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_type-run1.json",
+        "raw/series_type-run2.json",
+        "raw/series_type-run3.json"
+      ]
+    },
+    {
+      "name": "series_donghua",
+      "method": "GET",
+      "path": "/series?origin=cn",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 13036.995036089658,
+        "p50_ms": 3.6822090000000003,
+        "p95_ms": 4.926709,
+        "p99_ms": 6.220416
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 71536,
+      "runs": [
+        {
+          "rps": 13036.995036089658,
+          "p50_ms": 3.6822090000000003,
+          "p95_ms": 4.9645,
+          "p99_ms": 6.220416,
+          "statuses": {
+            "200": 130445
+          },
+          "errors": 0
+        },
+        {
+          "rps": 13062.867963206372,
+          "p50_ms": 3.6241670000000004,
+          "p95_ms": 4.926709,
+          "p99_ms": 6.866458,
+          "statuses": {
+            "200": 130690
+          },
+          "errors": 0
+        },
+        {
+          "rps": 12649.618002701625,
+          "p50_ms": 3.8995,
+          "p95_ms": 4.767,
+          "p99_ms": 5.524208,
+          "statuses": {
+            "200": 126584
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_donghua-run1.json",
+        "raw/series_donghua-run2.json",
+        "raw/series_donghua-run3.json"
+      ]
+    },
+    {
+      "name": "series_az",
+      "method": "GET",
+      "path": "/series?letter=m",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 7487.647566395259,
+        "p50_ms": 6.515083,
+        "p95_ms": 7.992166,
+        "p99_ms": 9.507292
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 71376,
+      "runs": [
+        {
+          "rps": 7603.135070918852,
+          "p50_ms": 6.48125,
+          "p95_ms": 7.77525,
+          "p99_ms": 8.597040999999999,
+          "statuses": {
+            "200": 76080
+          },
+          "errors": 0
+        },
+        {
+          "rps": 7487.647566395259,
+          "p50_ms": 6.515083,
+          "p95_ms": 7.992166,
+          "p99_ms": 9.617375,
+          "statuses": {
+            "200": 74932
+          },
+          "errors": 0
+        },
+        {
+          "rps": 7267.353644584039,
+          "p50_ms": 6.731584,
+          "p95_ms": 8.386709,
+          "p99_ms": 9.507292,
+          "statuses": {
+            "200": 72722
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_az-run1.json",
+        "raw/series_az-run2.json",
+        "raw/series_az-run3.json"
+      ]
+    },
+    {
+      "name": "series_combined",
+      "method": "GET",
+      "path": "/series?genre=Action&format=tv&sort=newest",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 10562.47321057778,
+        "p50_ms": 4.5184999999999995,
+        "p95_ms": 5.643541,
+        "p99_ms": 7.037292
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 71520,
+      "runs": [
+        {
+          "rps": 10474.513712715909,
+          "p50_ms": 4.707958,
+          "p95_ms": 5.643541,
+          "p99_ms": 6.232083,
+          "statuses": {
+            "200": 104811
+          },
+          "errors": 0
+        },
+        {
+          "rps": 10562.47321057778,
+          "p50_ms": 4.5184999999999995,
+          "p95_ms": 6.201875,
+          "p99_ms": 10.693042,
+          "statuses": {
+            "200": 105688
+          },
+          "errors": 0
+        },
+        {
+          "rps": 11632.898764010642,
+          "p50_ms": 4.140166,
+          "p95_ms": 5.431916999999999,
+          "p99_ms": 7.037292,
+          "statuses": {
+            "200": 116386
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/series_combined-run1.json",
+        "raw/series_combined-run2.json",
+        "raw/series_combined-run3.json"
+      ]
+    }
+  ]
+}

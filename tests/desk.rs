@@ -181,3 +181,95 @@ async fn only_owners_make_owners_and_the_last_owner_stays(app: Application) {
         .unwrap();
     assert_eq!(owners, Some(1));
 }
+
+#[laravel::test]
+async fn the_desk_sets_where_a_series_was_made_and_when_it_premiered(app: Application) {
+    use app::models::Series;
+
+    let editor = User::factory().create().await.unwrap();
+    support::grant(&editor, "catalogue").await;
+    let fan = User::factory().create().await.unwrap();
+    let form = |country: &'static str, premiered_on: &'static str| {
+        [
+            ("title", "Scissor Seven"),
+            ("format", "ona"),
+            ("status", "finished"),
+            ("season", "spring"),
+            ("year", "2018"),
+            ("spoiler_window_days", "30"),
+            ("country", country),
+            ("premiered_on", premiered_on),
+        ]
+    };
+
+    app.post("/desk/catalogue")
+        .acting_as(&editor)
+        .form(form("CN", ""))
+        .await
+        .assert_redirect();
+    let series = Series::first_where(Series::slug.eq("scissor-seven"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(series.country, "CN");
+    // Left empty, the premiere is the first day of its season.
+    assert_eq!(
+        series.premiered_on.map(|date| date.to_string()).as_deref(),
+        Some("2018-04-01")
+    );
+
+    // The form sends that guess back; correcting the year moves it, as no one chose it.
+    let mut corrected = form("CN", "2018-04-01");
+    corrected[4] = ("year", "2019");
+    app.put("/desk/catalogue/scissor-seven")
+        .acting_as(&editor)
+        .form(corrected)
+        .await
+        .assert_redirect();
+    let series = Series::find(series.id).await.unwrap().unwrap();
+    assert_eq!(
+        series.premiered_on.map(|date| date.to_string()).as_deref(),
+        Some("2019-04-01")
+    );
+
+    app.put("/desk/catalogue/scissor-seven")
+        .acting_as(&editor)
+        .form(form("CN", "2018-04-20"))
+        .await
+        .assert_redirect();
+    let series = Series::find(series.id).await.unwrap().unwrap();
+    assert_eq!(
+        series.premiered_on.map(|date| date.to_string()).as_deref(),
+        Some("2018-04-20")
+    );
+
+    let audit = AuditLog::query()
+        .filter(AuditLog::action.eq("series.updated"))
+        .order_by(AuditLog::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(audit.details["country"], "CN");
+    assert_eq!(audit.details["premiered_on"], "2018-04-20");
+    assert_eq!(audit.details["was"]["premiered_on"], "2019-04-01");
+
+    // A typo far in the future would pin the series to the top of Newest.
+    app.put("/desk/catalogue/scissor-seven")
+        .acting_as(&editor)
+        .form(form("CN", "2205-04-20"))
+        .await
+        .assert_invalid(&["premiered_on"]);
+
+    app.put("/desk/catalogue/scissor-seven")
+        .acting_as(&editor)
+        .form(form("TW", "2018-02-30"))
+        .await
+        .assert_invalid(&["country", "premiered_on"]);
+    app.put("/desk/catalogue/scissor-seven")
+        .acting_as(&fan)
+        .form(form("JP", ""))
+        .await
+        .assert_not_found();
+    assert_eq!(Series::find(series.id).await.unwrap().unwrap().country, "CN");
+}
