@@ -1,0 +1,101 @@
+{
+  "date": "2026-12-03T15:38:44+0530",
+  "scenario_set": "channel_auth",
+  "machine": {
+    "chip": "Apple M5",
+    "cores": 10,
+    "performance_cores": 4,
+    "efficiency_cores": 6,
+    "memory_gb": 16,
+    "macos": "27.3 (26C5047e)",
+    "power": "AC Power",
+    "load_average": "8.68 11.06 7.84",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "laravel_rust": "0.1.5",
+    "oha": "oha 1.16.0",
+    "git_commit": "8c515c7",
+    "uncommitted_changes": true,
+    "binary_built_at": "2026-12-03T15:36:54"
+  },
+  "env": {
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "APP_URL": "http://127.0.0.1:8090",
+    "SERVER_HOST": "127.0.0.1",
+    "SERVER_PORT": "8090",
+    "SESSION_DRIVER": "cookie",
+    "LOG_LEVEL": "warn",
+    "DB_CONNECTION": "postgres",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database",
+    "SESSION_ENCRYPT": "false",
+    "INERTIA_SSR": "false",
+    "ASSETS": "vite-dev-server"
+  },
+  "settings": {
+    "tool": "oha",
+    "duration": "10s",
+    "connections": 50,
+    "runs": 3,
+    "warmup": "3s",
+    "statistic": "median of runs"
+  },
+  "server": {
+    "idle_rss_kb": 23168
+  },
+  "scenarios": [
+    {
+      "name": "channel_auth",
+      "method": "POST",
+      "path": "/broadcasting/auth?socket_id=1.1&channel_name=private-users.1 (signed in)",
+      "expected_status": 200,
+      "status": "measured",
+      "median": {
+        "rps": 1468.2274567241261,
+        "p50_ms": 27.359167,
+        "p95_ms": 62.563959000000004,
+        "p99_ms": 89.212708
+      },
+      "unexpected_responses": 0,
+      "errors": 0,
+      "peak_rss_kb": 68848,
+      "runs": [
+        {
+          "rps": 1425.8773906024846,
+          "p50_ms": 27.359167,
+          "p95_ms": 90.813459,
+          "p99_ms": 156.822084,
+          "statuses": {
+            "200": 14296
+          },
+          "errors": 0
+        },
+        {
+          "rps": 1468.2274567241261,
+          "p50_ms": 31.864207999999998,
+          "p95_ms": 62.563959000000004,
+          "p99_ms": 89.212708,
+          "statuses": {
+            "200": 14695
+          },
+          "errors": 0
+        },
+        {
+          "rps": 18293.587313367334,
+          "p50_ms": 2.234667,
+          "p95_ms": 4.247042,
+          "p99_ms": 10.316749999999999,
+          "statuses": {
+            "200": 183020
+          },
+          "errors": 0
+        }
+      ],
+      "raw": [
+        "raw/channel_auth-run1.json",
+        "raw/channel_auth-run2.json",
+        "raw/channel_auth-run3.json"
+      ]
+    }
+  ]
+}

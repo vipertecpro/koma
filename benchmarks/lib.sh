@@ -101,12 +101,26 @@ http_status() {
 # for a deferred prop: an Inertia partial reload of PARTIAL, written "Component:prop,prop".
 # The asset version comes from the page itself; a stale one would get a 409 and a full reload.
 inertia_headers() {
-    local version
-    version="$(curl -s "$(base_url)$1" |
+    local version path="$1" partial="$2"
+    shift 2
+    version="$(curl -s "$@" "$(base_url)$path" |
         perl -0ne 'print $1 if m{<script data-page="app" type="application/json">(.*?)</script>}s' |
         jq -r .version)"
     printf '%s\n' -H "X-Inertia: true" -H "X-Inertia-Version: $version" \
-        -H "X-Inertia-Partial-Component: ${2%%:*}" -H "X-Inertia-Partial-Data: ${2#*:}"
+        -H "X-Inertia-Partial-Component: ${partial%%:*}" -H "X-Inertia-Partial-Data: ${partial#*:}"
+}
+
+# track D: sign_in EMAIL signs in once (password "password": local seed data only) and prints the
+# session's cookies as one Cookie header value. The CSRF check passes on Sec-Fetch-Site, as it
+# does for a browser's own pages.
+sign_in() {
+    local jar
+    jar="$(mktemp)"
+    curl -s -o /dev/null -c "$jar" -b "$jar" "$(base_url)/login"
+    curl -s -o /dev/null -c "$jar" -b "$jar" -H 'Sec-Fetch-Site: same-origin' \
+        --data-urlencode "email=$1" --data-urlencode "password=password" "$(base_url)/login"
+    awk -F '\t' 'NF >= 7 && ($1 !~ /^#/ || $1 ~ /^#HttpOnly_/) { printf "%s%s=%s", sep, $6, $7; sep = "; " }' "$jar"
+    rm -f "$jar"
 }
 
 wait_for_up() {

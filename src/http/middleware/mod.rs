@@ -63,7 +63,8 @@ fn content_security_policy(nonce: &str) -> String {
         format!("style-src 'self' 'unsafe-inline'{dev}"),
         format!("img-src 'self' data: blob: {IMAGE_HOSTS}{dev}"),
         format!("font-src 'self'{dev}"),
-        format!("connect-src 'self'{socket}"),
+        // track D: realtime. The realtime socket, when it lives on another origin.
+        format!("connect-src 'self'{socket}{}", realtime_origin()),
         // Official trailers and free episodes play in YouTube's own player (privacy-enhanced mode).
         "frame-src https://www.youtube-nocookie.com".to_owned(),
         "frame-ancestors 'none'".to_owned(),
@@ -72,6 +73,12 @@ fn content_security_policy(nonce: &str) -> String {
         "object-src 'none'".to_owned(),
     ]
     .join("; ")
+}
+
+fn realtime_origin() -> String {
+    crate::config::realtime::client()
+        .map(|client| format!(" {}", client.origin()))
+        .unwrap_or_default()
 }
 
 /// The dev server's origin, from the file Vite writes while it runs. Only ever read locally.

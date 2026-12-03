@@ -25,6 +25,10 @@ pub fn configure() -> ApplicationBuilder {
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
             ("WORKFLOW_STORE", "memory"),
+            // track D: realtime. Channel grants are signed with these; nothing is published.
+            ("REVERB_APP_ID", "koma-test"),
+            ("REVERB_APP_KEY", "koma-test-key"),
+            ("REVERB_APP_SECRET", "koma-test-secret"),
         ])
         .refresh_database()
 }

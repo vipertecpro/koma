@@ -2,12 +2,13 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::{LimitUploads, Throttle};
 use laravel::prelude::*;
 
+use crate::http::handlers::api::realtime;
 use crate::http::handlers::api::{
     birthday_wishes, characters, comment_replies, comments, discover, episode_posts, fan_cards, followers, following,
     follows, health, me, meta, oshi, place_stamps, post_comments, posts, profiles, series, tokens, upcoming,
     user_posts, watched_episodes, watchlist_entries,
 };
-use crate::routes::throttles;
+use crate::routes::{channels, throttles};
 use crate::services::api_tokens::ApiTokens;
 
 pub fn routes(route: &mut Router) {
@@ -23,6 +24,10 @@ pub fn routes(route: &mut Router) {
             .middleware(Authenticate::via::<ApiTokens>())
             .middleware(throttles::api())
             .group(|route| {
+                // track D: realtime
+                route.post("/broadcasting/auth", channels::for_api());
+                route.get("/realtime", realtime::show);
+
                 route.delete("/tokens/current", tokens::destroy);
                 route.get("/me", me::show);
                 route.get("/me/card", fan_cards::show);
