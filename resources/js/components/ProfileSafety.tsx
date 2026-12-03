@@ -1,5 +1,8 @@
 import { router } from '@inertiajs/react';
-import { Button, Card, Disclosure, Icon } from '@koma/ui';
+import { Button, Card, Disclosure, Icon, ReportSheet } from '@koma/ui';
+import { useState } from 'react';
+
+import { sendReport } from '@/components/Report';
 
 import type { Relation } from '@/types';
 
@@ -8,10 +11,11 @@ const item =
     'flex h-9 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-sm font-medium hover:bg-surface-2 focus-visible:bg-surface-2';
 
 /**
- * The "more" button on someone else's profile: mute and block. Mute and block take
+ * The "more" button on someone else's profile: mute, block and report. Mute and block take
  * effect at once and say so in the flash message; nothing here tells the other fan.
  */
-export function ProfileSafetyMenu({ handle, relation }: { handle: string; relation: Relation }) {
+export function ProfileSafetyMenu({ id, handle, relation }: { id: number; handle: string; relation: Relation }) {
+    const [reporting, setReporting] = useState(false);
     const send = (method: 'post' | 'delete', what: 'mute' | 'block') =>
         router[method](`/@${handle}/${what}`, {}, { preserveScroll: true });
 
@@ -39,7 +43,17 @@ export function ProfileSafetyMenu({ handle, relation }: { handle: string; relati
                     <Icon name="block" size={16} />
                     {relation.blocking ? `Unblock @${handle}` : `Block @${handle}`}
                 </button>
+                <button type="button" className={`${item} text-danger`} onClick={() => setReporting(true)}>
+                    <Icon name="flag" size={16} />
+                    {`Report @${handle}`}
+                </button>
             </Disclosure>
+            <ReportSheet
+                open={reporting}
+                onClose={() => setReporting(false)}
+                target={{ type: 'user', id, label: `@${handle}` }}
+                send={sendReport}
+            />
         </>
     );
 }

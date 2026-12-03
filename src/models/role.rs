@@ -176,6 +176,14 @@ impl DeskPolicy {
             },
         )
     }
+
+    // Track B (safety): the Proof desk.
+
+    /// Reading the report queue: the same people who review posts and comments.
+    pub async fn view_reports(user: &User) -> laravel::Result<Access> {
+        DeskPolicy::holds(user, Permission::ContentModerate).await
+    }
+    // End of track B.
 }
 
 impl DeskPolicy {

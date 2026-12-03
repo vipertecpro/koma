@@ -56,4 +56,7 @@ series_combined  GET  /series?genre=Action&format=tv&sort=newest   200
 episode_talk_signed  GET  /series/{busy_series}/ep/{busy_episode}  200  as=demo@koma.test
 comments_signed      GET  /p/{busy_post}                           200  Posts/Show:discussion  as=demo@koma.test
 safety_settings      GET  /settings/safety                         200  as=demo@koma.test
+# B2: reports. Settings → Safety now lists the demo account's own reports too, and the Proof
+# desk groups every open report, signed in as the seeded moderator.
+proof_desk           GET  /desk/proofs                             200  as=moderator@koma.test
 # End of track B.

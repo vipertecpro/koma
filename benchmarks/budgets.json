@@ -109,6 +109,10 @@
         "safety_settings": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "proof_desk": {
+            "p95_ms": 80,
+            "min_rps": 500
         }
     }
 }

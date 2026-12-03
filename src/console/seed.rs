@@ -139,13 +139,14 @@ pub async fn seed(
         talked.removed,
         started.elapsed().as_secs_f64()
     ));
-    // Track B (safety): blocks and mutes, after the follows they end.
+    // Track B (safety): blocks and mutes, after the follows they end, then reports.
     let started = Instant::now();
     let guarded = crate::seeding::safety::seed(total, seed).await?;
     console.success(format!(
-        "{} blocks and {} mutes in {:.2}s.",
+        "{} blocks, {} mutes and {} open reports in {:.2}s.",
         guarded.blocks,
         guarded.mutes,
+        guarded.reports,
         started.elapsed().as_secs_f64()
     ));
     // End of track B.

@@ -71,3 +71,8 @@ pub fn account_changes() -> Throttle {
 pub fn blocks() -> Throttle {
     Throttle::per_minute(30).and(Limit::per_day(500)).bucket("blocks")
 }
+
+/// Reports: enough for someone tidying up after a pile-on, not enough to bury the queue.
+pub fn reports() -> Throttle {
+    Throttle::per_minute(10).and(Limit::per_day(50)).bucket("reports")
+}

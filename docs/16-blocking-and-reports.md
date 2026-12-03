@@ -12,7 +12,9 @@ gives fans two, and they mean different things:
 | Replying and mentioning | Neither can comment on the other's posts, reply in their threads or `@mention` them | Unchanged |
 | Are they told? | No | No |
 
-Both are managed from the "more" menu on a profile and from **Settings → Safety**.
+Both are managed from the "more" menu on a profile and from **Settings → Safety**. When stepping
+away isn't enough, a fan **reports** the post, comment or profile to staff; the second half of
+this chapter covers that.
 
 This chapter is also the guide for every other part of Koma that shows people's things (feeds,
 messages, clubs, search, notifications): there is one rule, it lives in one file, and it costs
@@ -195,18 +197,11 @@ see is a few taps; a script toggling thousands of rows to churn other fans' foll
 
 ## On the phone
 
-The app ([koma-mobile](https://github.com/vipertecpro/koma-mobile)) calls the same API with the
-fan's own token:
-
-- A profile has a "more" button next to Follow that opens a sheet with Mute and Block, each with a
-  line saying what it does. Someone you blocked shows the same reduced card as on the web, and the
-  app doesn't ask the API for their posts at all.
-- **Me → Blocked and muted** opens the Safety screen: both lists, with Unblock and Unmute.
-- A 404 from the API (someone who blocked you) shows the app's Not found screen, the same as for an
-  account that doesn't exist.
-
-`tests/Feature/SafetyTest.php` in the app checks each of these against a faked API, including that
-every toggle goes out with the fan's own token.
+The app ([koma-mobile](https://github.com/vipertecpro/koma-mobile)) uses the API above with the
+fan's own token, and the same rules hold there because the same functions answer. A 404 from the
+API (someone who blocked you) is the app's Not found screen, the same as for an account that
+doesn't exist. The app is being rebuilt as native screens; the first web-view version of the
+block and mute screens is tested in its `tests/Feature/SafetyTest.php` against a faked API.
 
 ## Seeding
 
@@ -215,6 +210,11 @@ in twenty-five a mute or three, then deletes any follow between a blocked pair a
 fans' followers again, so the seeded data obeys the same rule as the app. The demo account has
 blocked fans 11 and 12 and muted 13 and 14, and fan 15 has blocked the demo account, so every
 state can be seen on a fresh machine.
+
+Reports come last, chosen from ids so the same seed gives the same queue: about one post in 150,
+one comment in 400 and one fan in 230 is reported by one to four fans, never by themself, across a
+block or about something already removed. The demo account has filed three, so Settings → Safety
+shows the list, and signing in as `moderator@koma.test` shows a full Proof desk.
 
 ## Benchmarks
 
@@ -242,6 +242,157 @@ encrypted session cookie, loads the fan, reads their visibility lists and writes
 [`benchmarks/results/2026-12-03-profile+episode_talk+episode_talk_signed+comments+comments_signed+safety_settings/`](../benchmarks/results/);
 see [Benchmarks](../benchmarks/README.md) for how to read them.
 
+After reports were added, Settings → Safety also lists the demo account's reports (one more
+indexed query): 10,670 req/s, p95 7.4 ms, on battery with a load average of 54, so again a
+ceiling. The `proof_desk` scenario is in place but skipped for now: the benchmark server runs as
+production, where The Desk sends staff without two-step sign-in to set it up, and the harness
+learns to sign staff in with a code in [chapter 17](17-the-proof-desk.md). Results:
+[`benchmarks/results/2026-12-03-safety_settings+proof_desk/`](../benchmarks/results/).
+
+## Reports
+
+A report is a fan telling staff that something breaks the guidelines. Fans can report three kinds
+of thing today:
+
+| Where | How |
+|---|---|
+| Someone else's post | The flag in the post's corner |
+| Someone else's comment or reply | **Report** under it |
+| Someone else's profile | **Report @handle** in the profile's "more" menu |
+
+Each opens the same sheet, [`ReportSheet`](../packages/ui/src/components/Report.tsx): twelve
+reasons as chips, a line explaining whichever is picked, an optional note of up to 500
+characters (required for "Something else"), and **Send report**. The reasons:
+
+| Key | What the fan reads |
+|---|---|
+| `spoiler` | Unmarked spoiler |
+| `spam` | Spam or scam |
+| `harassment` | Harassment or bullying |
+| `hate` | Hate speech |
+| `sexual` | Sexual content |
+| `child_safety` | Sexualises a minor (characters who are children count) |
+| `violence` | Violence or threats |
+| `self_harm` | Self-harm or suicide (the sheet says to call 112 first if someone is in danger) |
+| `impersonation` | Pretending to be someone |
+| `privacy` | Shares private information |
+| `copyright` | Pirated episodes or stolen art |
+| `other` | Something else |
+
+The keys live in three places, the server's `reports::REASONS`, the sheet's `REPORT_REASONS` and
+the table's check constraint, and `the_reasons_match_everywhere` in
+[`tests/reports.rs`](../tests/reports.rs) fails if they drift apart.
+
+### A type and an id, not a foreign key
+
+[`database/migrations/2026_12_11_100000_create_reports.rs`](../database/migrations/2026_12_11_100000_create_reports.rs)
+
+```sql
+CREATE TABLE reports (
+    id bigserial PRIMARY KEY,
+    reporter_id bigint REFERENCES users (id) ON DELETE SET NULL,
+    target_type text NOT NULL,            -- 'post', 'comment' or 'user', for now
+    target_id bigint NOT NULL,
+    target_user_id bigint NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    reason text NOT NULL,
+    note text,                            -- at most 500 characters
+    excerpt text,                         -- what the reporter saw, at most 1,000
+    status text NOT NULL DEFAULT 'open',  -- 'open' or 'closed'
+    created_at timestamptz NOT NULL DEFAULT now(),
+    closed_at timestamptz, ...);
+CREATE UNIQUE INDEX reports_one_open_index ON reports (reporter_id, target_type, target_id)
+    WHERE status = 'open';
+```
+
+A foreign key would need one column per kind of thing. Messages, market listings and clubs will
+be reportable too, so a report names a **type and an id**, and a new kind of thing needs three
+changes: widen `reports_target_type_check`, add an arm to `reports::target` that looks the thing
+up the way the reporter would read it, and offer the sheet on its page.
+
+Two columns are copies on purpose:
+
+- `target_user_id` is whose thing it is. The Desk can show everything reported about one fan, and
+  the reports go when that fan's account does.
+- `excerpt` is the text as the reporter saw it. An author who edits or deletes a post after it's
+  reported doesn't change what staff judge. Staff see it in the Proof desk and nowhere else.
+
+### Only what you can see
+
+`reports::target` looks the thing up through `posts::find` or `comments::find` as the reporter, so
+the report form follows the same rule as every page: a post behind a block (either way), one staff
+removed, or a banned fan's, is a **404**, exactly like an id that never existed. The form can't be
+used to learn whether something hidden is there. Profiles differ in one way: a fan can report
+someone **they** blocked (blocking and reporting go together), but someone who blocked them is a
+404, as their profile is.
+
+Your own things are refused with a message instead ("You can't report your own things. You can
+delete them instead."), since you already know they exist.
+
+### One open report per fan per thing
+
+The partial unique index settles it in the database: the insert is `ON CONFLICT ... WHERE status =
+'open' DO NOTHING`, so a double tap, or two tabs at once, writes one row, and the second answer is
+"You've already reported this." Once staff close a report, the same fan can report the thing
+again if it comes back.
+
+### What the reporter hears
+
+- At once: "Thanks for telling us. We'll look at it and let you know what we decide." Nothing
+  tells the person reported, and nothing anywhere names who reported.
+- Later: **Settings → Safety → Your reports** lists each report, newest first, thirty at a time
+  with a keyset cursor: what it was about, whose, the reason, the date, and whether it's still
+  waiting. The Proof desk ([chapter 17](17-the-proof-desk.md)) adds the outcome, never who decided.
+
+### The Proof desk's queue
+
+`/desk/proofs` groups open reports by what they're about, so twenty reports of one post are one
+item with a count. The order is the order staff should work in: urgent reasons first
+(`child_safety`, `self_harm`, `violence`), then the most reported, then the longest waiting. Each
+item shows the excerpt, the reasons (most reported first), the author and a link to see it in
+place. A post or comment its author deleted after it was reported stays in the queue with the
+excerpt, marked as deleted, because deleting doesn't undo what was posted. Only staff whose role
+includes moderating content see the queue; for anyone else it's a 404 (fans) or a 403 (staff
+without that permission).
+
+Grouping and that order can't be paged with a keyset cursor, so the queue is capped at 100 items
+and says how many wait in all; deciding items brings the next ones up.
+
+### The API
+
+| Request | Answer |
+|---|---|
+| `GET /api/v1/reports/reasons` | `{ "data": [{ key, label }], "note_limit": 500 }` in the sheet's order |
+| `POST /api/v1/reports` with `{ target_type, target_id, reason, note? }` | `201 { "reported": true, "already": false, "message" }`, or `200` with `"already": true` |
+| `GET /api/v1/me/reports?before=` | `{ "data": [{ id, target_type, reason, about, status, filed }], "next" }` |
+
+A hidden target is `404`, your own is `422` on `target_id`, and a bad reason or type is `422` on
+that field, the same as the website.
+
+### Limits
+
+Reports have their own bucket, `throttles::reports`: 10 a minute and 50 a day per fan, enough for
+someone cleaning up after a pile-on, not enough to bury the queue. Failed attempts count too, so
+probing ids for hidden posts runs out quickly. Past it the answer is `429` with `Retry-After`, and
+the website shows Koma's "Too many requests" page.
+
+## Edge cases
+
+The answers from [the rulebook's section 3](rulebook.md#3-edge-cases-and-fallbacks) that aren't
+obvious from the above:
+
+| Ask | Blocking and muting | Reports |
+|---|---|---|
+| Nothing there yet? | Settings → Safety says how to block or mute from a profile | "No reports" says where the flag is; the Proof desk says reports wait there |
+| Signed out, suspended, banned? | Guests get the sign-in page; a suspended fan is signed out by `account_guard` and their token answers 401 | The same; a banned fan's things can't be reported (404) because they're already gone |
+| Author deleted, removed, blocked? | Hidden by the one rule | Deleted after reporting: stays in the queue with the excerpt. Removed or blocked before: 404 |
+| Twice at once? | `ON CONFLICT DO NOTHING`; blocking and following lock both fans' rows in id order | The partial unique index: one open report per fan per thing |
+| End of a list, cursor row deleted? | The lists stop at 200 and say so | Your reports use `id < before`, so a deleted row is just a position |
+| Long, CJK, right-to-left? | Names and handles as stored | The note is capped at 500 characters, not bytes (500 kanji fit); excerpts render with `dir="auto"` and keep line breaks |
+| Time zones? | `since` is a date | Stored in UTC, sent as ISO 8601, shown in the reader's own time zone |
+| Rate limited? | 30 a minute, 500 a day | 10 a minute, 50 a day, failures included; `429` with `Retry-After` |
+| Old app, new API? | Fields only added | Fields only added; `already` and `message` let any client say the right thing |
+| Reduced motion, keyboard, screen readers? | The menu is a disclosure, not an ARIA menu | The sheet is a `<dialog>` (focus trapped, Escape closes, focus returns); reasons are real radio buttons in a fieldset, and the explanation is a polite live region |
+
 ## Tests
 
 [`tests/blocks.rs`](../tests/blocks.rs) checks the rule through every path, web and API:
@@ -257,3 +408,16 @@ see [Benchmarks](../benchmarks/README.md) for how to read them.
 - Settings → Safety lists and undoes both, and nobody can undo someone else's block.
 - Mentions are read the way handles are written (`@Ayu.Chan,` is `ayu.chan`; an email address is
   not a mention).
+
+[`tests/reports.rs`](../tests/reports.rs) checks reports the same way:
+
+- A report keeps whose the thing is and what the reporter saw; a second one says "already".
+- The API files the same reports, answers 201 then 200, and lists only the fan's own, by cursor,
+  even after the cursor's row is deleted.
+- Your own things are refused; missing, removed, banned and blocked things (both ways, web and API)
+  are 404; reporting someone you blocked works.
+- Guests and suspended fans can't report, on the website or through the API.
+- Reasons, types, ids and notes are validated, notes by characters.
+- The eleventh report in a minute is a 429 with `Retry-After`.
+- The Proof desk is a 404 for fans, a 403 for staff without content moderation, groups and orders
+  reports for moderators, never names a reporter, and keeps a deleted post's excerpt.

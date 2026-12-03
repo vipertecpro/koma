@@ -20,3 +20,7 @@ export { Sheet } from './components/Sheet';
 export { SpoilerShield } from './components/SpoilerShield';
 export { Backdrop, Kanji, seriesTheme } from './components/Theme';
 export { pop, prefersReducedMotion, viewTransition } from './motion';
+
+// Track B (safety): the report sheet.
+export { REPORT_REASONS, ReportSheet } from './components/Report';
+export type { ReportPayload, ReportReason, ReportTarget, SendReport } from './components/Report';

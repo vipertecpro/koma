@@ -1,9 +1,12 @@
-//! Safety data: who has blocked and muted whom. Most fans never block anyone; a few block one to
-//! three people, and a few more mute some. The demo account has blocked two fans and muted two,
-//! and one fan has blocked the demo account, so every state shows up on a fresh machine.
+//! Safety data: who has blocked and muted whom, and what fans have reported. Most fans never block
+//! anyone; a few block one to three people, and a few more mute some. The demo account has
+//! blocked two fans and muted two, and one fan has blocked the demo account, so every state shows
+//! up on a fresh machine.
 //!
 //! Blocking ends follows, so after the rows go in, any follow between a blocked pair is removed
-//! and those fans' counters are counted again. See docs/16-blocking-and-reports.md.
+//! and those fans' counters are counted again. Reports come last: about one post in 150, one
+//! comment in 400 and one fan in 230 has been reported by one to four fans, never by themself or
+//! across a block, and the demo account has filed three. See docs/16-blocking-and-reports.md.
 
 use std::fmt::Write as _;
 
@@ -14,6 +17,7 @@ use super::fans::{Rng, STAFF};
 pub struct Report {
     pub blocks: u64,
     pub mutes: u64,
+    pub reports: u64,
 }
 
 /// The fans the demo account (id 1) has blocked and muted, and the fan who blocked it. Seeded
@@ -26,9 +30,16 @@ pub const BLOCKS_DEMO: u64 = 15;
 /// twenty-five mutes someone.
 pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
     let connection = db::default_connection_for::<Postgres>()?;
-    connection.query("TRUNCATE blocks, mutes").statement().await?;
+    connection
+        .query("TRUNCATE blocks, mutes, reports RESTART IDENTITY")
+        .statement()
+        .await?;
     if users <= BLOCKS_DEMO {
-        return Ok(Report { blocks: 0, mutes: 0 });
+        return Ok(Report {
+            blocks: 0,
+            mutes: 0,
+            reports: 0,
+        });
     }
 
     // One row per pair: who, whom, how many days ago, and whether it's a block or a mute.
@@ -107,11 +118,103 @@ pub async fn seed(users: u64, seed: u64) -> laravel::Result<Report> {
         connection.query(statement).statement().await?;
     }
 
+    reports(users).await?;
+
     let blocks = db::query!("SELECT count(*) FROM blocks").scalar::<i64>().await?;
     let mutes = db::query!("SELECT count(*) FROM mutes").scalar::<i64>().await?;
+    let reports = db::query!("SELECT count(*) FROM reports").scalar::<i64>().await?;
 
     Ok(Report {
         blocks: blocks.unwrap_or(0).max(0) as u64,
         mutes: mutes.unwrap_or(0).max(0) as u64,
+        reports: reports.unwrap_or(0).max(0) as u64,
     })
+}
+
+/// Open reports, chosen from ids so the same seed gives the same queue. Reporters are spread over
+/// every fan by a multiplier, and a report is skipped where it would be refused for real: about
+/// one's own thing, across a block, or about something staff already removed.
+async fn reports(users: u64) -> laravel::Result<()> {
+    let first = STAFF.len() as i64 + 1;
+    let span = (users as i64 - first + 1).max(1);
+    // Weighted the way reports arrive: mostly spoilers, spam and arguments, the urgent ones rare.
+    // Fans reporting the same thing mostly agree; a third or fourth reporter may see it differently.
+    let reasons = "spoiler,spam,spoiler,harassment,spam,copyright,spoiler,spam,harassment,privacy,\
+                   hate,spoiler,sexual,impersonation,spam,copyright,harassment,violence,self_harm,child_safety";
+
+    db::query!(
+        "INSERT INTO reports (reporter_id, target_type, target_id, target_user_id, reason, note, excerpt, created_at) \
+         SELECT r.reporter, 'post', t.id, t.owner, \
+                (string_to_array({reasons}, ','))[1 + ((t.id / 7 + (k / 3) * 5) % 20)::int], \
+                CASE WHEN k = 2 THEN 'Saw this in two threads today.' END, \
+                NULLIF(left(t.body, 1000), ''), least(now(), t.created_at + make_interval(hours => k)) \
+         FROM (SELECT id, user_id AS owner, body, created_at FROM posts WHERE id % 151 = 0 AND removed_at IS NULL) t \
+         CROSS JOIN LATERAL generate_series(1, 1 + (t.id % 4)::int) AS k \
+         CROSS JOIN LATERAL (SELECT {first} + ((t.id * 7919 + k * 104729) % {span}) AS reporter) r \
+         WHERE r.reporter <> t.owner \
+           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = r.reporter AND b.blocked_id = t.owner) \
+                                                   OR (b.blocker_id = t.owner AND b.blocked_id = r.reporter)) \
+         ON CONFLICT DO NOTHING"
+    )
+    .insert()
+    .await?;
+
+    db::query!(
+        "INSERT INTO reports (reporter_id, target_type, target_id, target_user_id, reason, excerpt, created_at) \
+         SELECT r.reporter, 'comment', t.id, t.owner, \
+                (string_to_array({reasons}, ','))[1 + ((t.id / 11) % 20)::int], \
+                left(t.body, 1000), least(now(), t.created_at + make_interval(hours => k)) \
+         FROM (SELECT id, user_id AS owner, body, created_at FROM comments WHERE id % 401 = 0 AND removed_at IS NULL) t \
+         CROSS JOIN LATERAL generate_series(1, 1 + (t.id % 2)::int) AS k \
+         CROSS JOIN LATERAL (SELECT {first} + ((t.id * 6151 + k * 92821) % {span}) AS reporter) r \
+         WHERE r.reporter <> t.owner \
+           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = r.reporter AND b.blocked_id = t.owner) \
+                                                   OR (b.blocker_id = t.owner AND b.blocked_id = r.reporter)) \
+         ON CONFLICT DO NOTHING"
+    )
+    .insert()
+    .await?;
+
+    db::query!(
+        "INSERT INTO reports (reporter_id, target_type, target_id, target_user_id, reason, excerpt, created_at) \
+         SELECT r.reporter, 'user', t.id, t.id, \
+                (ARRAY['impersonation', 'spam', 'harassment'])[1 + (t.id % 3)::int], \
+                left(t.name || ' (@' || t.handle || ')' || coalesce(E'\\n' || t.bio, ''), 1000), \
+                now() - make_interval(days => (t.id % 30)::int) \
+         FROM (SELECT id, name, handle, bio FROM users WHERE id >= {first} AND id % 233 = 0 AND banned_at IS NULL) t \
+         CROSS JOIN LATERAL (SELECT {first} + ((t.id * 3571) % {span}) AS reporter) r \
+         WHERE r.reporter <> t.id \
+           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = r.reporter AND b.blocked_id = t.id) \
+                                                   OR (b.blocker_id = t.id AND b.blocked_id = r.reporter)) \
+         ON CONFLICT DO NOTHING"
+    )
+    .insert()
+    .await?;
+
+    // The demo account's own three, on fans it has no block or mute with, so Settings → Safety
+    // has something to show.
+    let hidden = [
+        DEMO_BLOCKS[0],
+        DEMO_BLOCKS[1],
+        DEMO_MUTES[0],
+        DEMO_MUTES[1],
+        BLOCKS_DEMO,
+    ]
+    .map(|id| id.to_string())
+    .join(",");
+    db::query!(
+        "INSERT INTO reports (reporter_id, target_type, target_id, target_user_id, reason, note, excerpt, created_at) \
+         SELECT 1, 'post', t.id, t.user_id, (ARRAY['spoiler', 'spam', 'harassment'])[t.n], \
+                CASE WHEN t.n = 1 THEN 'Names who dies in the finale with no spoiler switch.' END, \
+                NULLIF(left(t.body, 1000), ''), now() - make_interval(days => (t.n * 4)::int) \
+         FROM (SELECT p.id, p.user_id, p.body, row_number() OVER (ORDER BY p.id)::int AS n FROM posts p \
+               WHERE p.user_id >= {first} AND p.removed_at IS NULL \
+                 AND p.user_id <> ALL(string_to_array({hidden}, ',')::bigint[]) \
+               ORDER BY p.id LIMIT 3) t \
+         ON CONFLICT DO NOTHING"
+    )
+    .insert()
+    .await?;
+
+    Ok(())
 }

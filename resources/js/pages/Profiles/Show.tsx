@@ -98,7 +98,7 @@ export default function Show({
                             </Link>
                         )}
                         {auth.user && !is_self ? (
-                            <ProfileSafetyMenu handle={profile.handle} relation={relation} />
+                            <ProfileSafetyMenu id={profile.id} handle={profile.handle} relation={relation} />
                         ) : null}
                     </div>
                 </div>

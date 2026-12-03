@@ -14,7 +14,7 @@ use crate::http::handlers::{
     watchlist_entries, watchlists,
 };
 // Track B (safety).
-use crate::http::handlers::{blocks, mutes};
+use crate::http::handlers::{blocks, mutes, reports};
 use crate::http::middleware::{desk_access, onboarded};
 use crate::routes::throttles;
 
@@ -120,6 +120,7 @@ pub fn routes(route: &mut Router) {
             .delete("/@{user:handle}/mute", mutes::destroy)
             .middleware(throttles::blocks());
         route.get("/settings/safety", settings::safety::show);
+        route.post("/reports", reports::store).middleware(throttles::reports());
         // End of track B.
 
         route.prefix("/settings").group(|route| {
@@ -202,6 +203,10 @@ pub fn routes(route: &mut Router) {
                 "/catalogue/{series:slug}/places/{place}",
                 desk::catalogue_places::destroy,
             );
+
+            // Track B (safety): the Proof desk.
+            route.get("/proofs", desk::proofs::index);
+            // End of track B.
         });
     });
 

@@ -1,10 +1,11 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Avatar, Button, EmptyState, Icon, formatCount, seriesTheme } from '@koma/ui';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
+import { Reporting } from '@/components/Report';
 import VerifiedBadge from '@/components/VerifiedBadge';
-import type { Post, PostPicture } from '@/types';
+import type { Post, PostPicture, SharedProps } from '@/types';
 
 /** "now", "5m", "3h", "2d", then a date: short enough for a post's header. */
 export function timeAgo(iso: string, now = Date.now()): string {
@@ -118,7 +119,7 @@ export function PostCard({ post, large = false }: { post: Post; large?: boolean 
                             </time>
                         </Link>
                     </span>
-                    {post.is_own && !post.removed ? <OwnMenu post={post} /> : null}
+                    {post.is_own ? !post.removed ? <OwnMenu post={post} /> : null : <ReportPost post={post} />}
                 </header>
 
                 {post.removed ? (
@@ -259,6 +260,28 @@ function Pictures({ pictures }: { pictures: PostPicture[] }) {
                 </form>
             </dialog>
         </>
+    );
+}
+
+/** Someone else's post, for a signed-in fan: a flag that opens the report sheet. */
+function ReportPost({ post }: { post: Post }) {
+    const signedIn = usePage<SharedProps>().props.auth.user !== null;
+    if (!signedIn) return null;
+
+    return (
+        <Reporting target={{ type: 'post', id: post.id, label: 'this post' }}>
+            {(open) => (
+                <button
+                    type="button"
+                    className="k-post__menu"
+                    onClick={open}
+                    aria-label="Report this post"
+                    title="Report"
+                >
+                    <Icon name="flag" size={16} />
+                </button>
+            )}
+        </Reporting>
     );
 }
 

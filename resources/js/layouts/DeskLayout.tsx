@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Avatar, Icon, Logomark } from '@koma/ui';
+import { Avatar, Icon, Logomark, revealCurrent } from '@koma/ui';
 import type { IconName } from '@koma/ui';
 import type { ReactNode } from 'react';
 
@@ -11,6 +11,8 @@ const sections: { href: string; label: string; icon: IconName; exact?: boolean }
     { href: '/desk/people', label: 'People', icon: 'users' },
     { href: '/desk/posts', label: 'Posts', icon: 'message' },
     { href: '/desk/comments', label: 'Comments', icon: 'list' },
+    // Track B (safety): the Proof desk, where reports wait.
+    { href: '/desk/proofs', label: 'Proof desk', icon: 'flag' },
     { href: '/desk/catalogue', label: 'Catalogue', icon: 'tv' },
     { href: '/desk/roles', label: 'Roles', icon: 'shield' },
     { href: '/desk/audit', label: 'Audit log', icon: 'history' },
@@ -62,7 +64,9 @@ export default function DeskLayout({
                     <span className="k-badge ml-auto">Staff</span>
                 </div>
 
+                {/* Track B (safety): eight sections overflow a phone, so scroll the current one into view. */}
                 <nav
+                    ref={revealCurrent}
                     aria-label="The Desk"
                     className="flex gap-1 overflow-x-auto px-3 pb-2.5 [scrollbar-width:none] md:grid md:content-start md:gap-0.5 md:overflow-visible md:px-3 md:pt-2 md:pb-0"
                 >

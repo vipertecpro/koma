@@ -1,21 +1,27 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Avatar, Button, EmptyState } from '@koma/ui';
+import { Avatar, Button, EmptyState, REPORT_REASONS } from '@koma/ui';
+import { useState } from 'react';
 
 import SettingsLayout, { SettingsBody, SettingsSection } from '@/layouts/SettingsLayout';
-import type { ListedPerson } from '@/types';
+import type { ListedPerson, MyReport } from '@/types';
 
 /**
- * Settings → Safety: everyone you've blocked or muted. Blocking works both ways and ends any
- * follow between you; muting only quiets them for you. Neither tells the other person.
+ * Settings → Safety: everyone you've blocked or muted, and what you've reported. Blocking works
+ * both ways and ends any follow between you; muting only quiets them for you. Neither tells the
+ * other person, and nobody is told who reported them.
  */
 export default function Safety({
     blocked,
     muted,
     limit,
+    reports,
+    older_reports,
 }: {
     blocked: ListedPerson[];
     muted: ListedPerson[];
     limit: number;
+    reports: MyReport[];
+    older_reports: number | null;
 }) {
     return (
         <SettingsLayout>
@@ -45,6 +51,13 @@ export default function Safety({
                     path="mute"
                     empty="You haven't muted anyone. Mute someone from the menu on their profile."
                 />
+            </SettingsSection>
+
+            <SettingsSection
+                title="Your reports"
+                description="What you've reported and where each one stands. Staff read every report; the person you reported isn't told it was you."
+            >
+                <ReportList reports={reports} older={older_reports} />
             </SettingsSection>
         </SettingsLayout>
     );
@@ -99,6 +112,72 @@ function PeopleList({
             </ul>
             {people.length >= limit ? (
                 <p className="m-0 pt-3 text-xs text-subtle">Showing the {limit} most recent.</p>
+            ) : null}
+        </SettingsBody>
+    );
+}
+
+const WHAT = { post: 'A post', comment: 'A comment', user: 'The profile of' } as const;
+
+/** Your reports, newest first: what, whose, why, and whether it's still open. */
+function ReportList({ reports, older }: { reports: MyReport[]; older: number | null }) {
+    const [loading, setLoading] = useState(false);
+
+    if (reports.length === 0) {
+        return (
+            <SettingsBody>
+                <EmptyState title="No reports">
+                    If something breaks the guidelines, report it from the flag on a post or comment, or the menu on a
+                    profile.
+                </EmptyState>
+            </SettingsBody>
+        );
+    }
+
+    return (
+        <SettingsBody className="gap-0 pt-2 sm:pt-3">
+            <ul className="m-0 grid list-none divide-y divide-line p-0">
+                {reports.map((report) => (
+                    <li key={report.id} className="flex items-center gap-3 py-3">
+                        <div className="grid min-w-0 flex-1">
+                            <span className="truncate text-sm font-semibold">
+                                {WHAT[report.target_type]}
+                                {report.about
+                                    ? report.target_type === 'user'
+                                        ? ` @${report.about}`
+                                        : ` by @${report.about}`
+                                    : ''}
+                            </span>
+                            <span className="truncate text-xs text-muted">
+                                {REPORT_REASONS.find((reason) => reason.key === report.reason)?.label ?? report.reason}{' '}
+                                ·{' '}
+                                <time dateTime={report.filed}>
+                                    {new Date(report.filed).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                                </time>
+                            </span>
+                        </div>
+                        <span className={report.status === 'open' ? 'k-chip' : 'k-chip k-chip--accent'}>
+                            {report.status === 'open' ? 'Waiting' : 'Closed'}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            {older ? (
+                <Button
+                    className="mt-3 justify-self-center"
+                    size="sm"
+                    disabled={loading}
+                    onClick={() =>
+                        router.reload({
+                            only: ['reports', 'older_reports'],
+                            data: { before: older },
+                            onStart: () => setLoading(true),
+                            onFinish: () => setLoading(false),
+                        })
+                    }
+                >
+                    {loading ? 'Loading…' : 'Older reports'}
+                </Button>
             ) : null}
         </SettingsBody>
     );

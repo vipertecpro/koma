@@ -2324,6 +2324,27 @@ a:focus-visible > .k-portrait img {
     white-space: nowrap;
 }
 
+/* Track B (safety): the report sheet. Its reasons are chips that wrap, so twelve fit on a phone
+   without scrolling; the line under them explains whichever is picked. */
+.k-report {
+    display: grid;
+    gap: 18px;
+}
+.k-report .k-chip {
+    height: 34px;
+    font-size: 13px;
+}
+.k-report__hint {
+    min-height: 2lh;
+    margin: 10px 0 0;
+}
+.k-report__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+/* End of track B. */
+
 /* The system setting, or Koma's own "Reduce motion" choice in Appearance settings. */
 @media (prefers-reduced-motion: reduce) {
     *,

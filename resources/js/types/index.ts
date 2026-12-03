@@ -262,3 +262,30 @@ export interface ListedPerson {
     avatar_url: string | null;
     since: string;
 }
+
+/** One of your own reports, as Settings → Safety lists it: never who decided. */
+export interface MyReport {
+    id: number;
+    target_type: 'post' | 'comment' | 'user';
+    reason: string;
+    about: string | null;
+    status: 'open' | 'closed';
+    filed: string;
+}
+
+/** One thing waiting in the Proof desk: every open report about it, grouped. */
+export interface QueuedReport {
+    target_type: 'post' | 'comment' | 'user';
+    target_id: number;
+    target_user_id: number;
+    handle: string;
+    name: string;
+    reports: number;
+    reasons: string[];
+    urgent: boolean;
+    excerpt: string | null;
+    /** Where to see it in place; null once its author deleted it. */
+    link: string | null;
+    gone: boolean;
+    first_reported: string;
+}
