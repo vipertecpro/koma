@@ -147,6 +147,9 @@ A track lists any finding it leaves open here when it merges, with the reason.
 
 | Finding | Why it's open |
 |---|---|
+| **P1 (merge C, blocker):** reporting a page's post stores its writer as the target, so `/settings/safety` and `GET /me/reports` reveal a page manager | Found at the C merge gate on 3 Dec 2026; first fix of the next session |
+| **P2 (merge C, blocker):** a block doesn't reach a fan-hosted event: the blocked fan still sees it, keeps the address, reminders and counts, and the host can't remove them | Same; first fix of the next session |
+| P3–P12 (merge C, should-fix): manager consent and blocks, join-request blocks and re-rings, reminder re-sends and cost, live-count fan-out, comment reports in private clubs, the app's club picture address, club moderators deleting comments, B's rules on clubs and events, C's parity rows | Listed with fixes in the local `reports/Fable merge C.md`; fixed with P1 and P2 |
 | M8 (merge D-E-F): the app has no screen for D's or F's endpoints | Track G built them (koma-mobile 6d32b5b); closes at G's merge gate |
 | M12 (merge D-E-F): a typing signal is published inside the request | Nothing publishes in production yet; confirm the publish timeout or spawn the dispatch before realtime is switched on |
 | S6 (D, docs/23): an invalid body answers `422` to a non-member, `404` for a missing conversation | Ids are sequential, so it reveals nothing counting wouldn't; membership first means hand validation in every write |
