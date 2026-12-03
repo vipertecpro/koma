@@ -89,3 +89,23 @@ pub fn reactions() -> Throttle {
 pub fn saves() -> Throttle {
     Throttle::per_minute(30).and(Limit::per_day(500)).bucket("saves")
 }
+
+/// Opening notifications and asking how many are unread: the app polls the count, so this is
+/// sized for a poll every couple of seconds with room to spare.
+pub fn notifications() -> Throttle {
+    Throttle::per_minute(reads_per_minute(120)).bucket("notifications")
+}
+
+/// Marking notifications read, one or all.
+pub fn notification_reads() -> Throttle {
+    Throttle::per_minute(60)
+        .and(Limit::per_day(2000))
+        .bucket("notification-reads")
+}
+
+/// Switching kinds of notification on and off in Settings.
+pub fn notification_settings() -> Throttle {
+    Throttle::per_minute(30)
+        .and(Limit::per_day(300))
+        .bucket("notification-settings")
+}

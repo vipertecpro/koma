@@ -80,7 +80,7 @@ parse_args() {
 # posted about most, and {busy_post} the open post with the most comments, so each
 # discussion is measured at its fullest.
 resolve_path() {
-    local path="$1" url series character post busy busy_post mid_post busy_fan busy_tag
+    local path="$1" url series character post busy busy_post mid_post busy_fan busy_tag busy_inbox
     if [[ "$path" != *"{"* ]]; then
         echo "$path"
         return
@@ -105,6 +105,10 @@ resolve_path() {
     # Track A: {busy_tag} is the most used visible tag that needs no escaping in a URL.
     busy_tag="$(psql "$url" -Atc "SELECT name FROM hashtags WHERE hidden_at IS NULL AND name ~ '^[a-z0-9_]+$' \
         ORDER BY posts_count DESC, name LIMIT 1")"
+    # Track A: {busy_inbox} is the email of the fan with the most notification groups.
+    busy_inbox="$(psql "$url" -Atc "SELECT u.email FROM notifications n JOIN users u ON u.id = n.user_id \
+        WHERE u.banned_at IS NULL GROUP BY u.id, u.email ORDER BY count(*) DESC, u.id LIMIT 1")"
+    path="${path//\{busy_inbox\}/${busy_inbox:-none}}"
     path="${path//\{busy_tag\}/${busy_tag:-none}}"
     path="${path//\{mid_post\}/${mid_post:-0}}"
     path="${path//\{busy_fan\}/${busy_fan:-none}}"

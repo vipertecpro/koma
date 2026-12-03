@@ -14,12 +14,19 @@ impl inertia::Middleware for HandleInertiaRequests {
             Some(user) => Some(Me::new(user, !permission::of(user.id).await?.is_empty())),
             None => None,
         };
+        // Track A: the header's notifications badge (docs/14). Capped, so it costs the same for everyone.
+        let unread = match &user {
+            Some(user) => Some(crate::actions::notifications::unread(user.id).await?),
+            None => None,
+        };
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
             version => env!("CARGO_PKG_VERSION"),
             repository => "https://github.com/vipertecpro/koma",
             auth => serde_json::json!({ "user": me }),
+            // Track A.
+            unread => unread,
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
             // The header's Browse menu. It never changes between pages, so the client keeps it.
             browse => inertia::once(async || crate::actions::browse::menu()),

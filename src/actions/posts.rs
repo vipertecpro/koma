@@ -12,9 +12,10 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::actions::notifications::About;
 use crate::actions::reactions::{self, On, Tally};
 use crate::actions::spoilers::{self, Progress};
-use crate::actions::{avatars, hashtags, post_pictures};
+use crate::actions::{avatars, hashtags, mentions, post_pictures};
 use crate::models::{Episode, Post, Series, User};
 
 pub const MAX_BODY: usize = 2_000;
@@ -111,6 +112,8 @@ pub async fn publish(author: &User, draft: Draft) -> laravel::Result<i64> {
             .await?;
         }
         hashtags::attach(id, &hashtags::parse(body)).await?;
+        // Track A: fans named in the post hear about it (docs/14).
+        mentions::notify(author, body, About::PostMention { post_id: id }).await?;
 
         Ok(id)
     })

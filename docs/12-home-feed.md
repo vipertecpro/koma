@@ -383,6 +383,13 @@ fail the budgets in `budgets.json` (p95 60 ms, 40 ms for `home_older`), and the 
 on a quiet machine before the track merges. For comparison, other signed-out pages measured earlier
 today at a load of 6 had p95s of 3 to 7 ms.
 
+**Update, same day, on a quiet machine (load 2):** `home_busy` again had a long tail (905 requests
+a second, p50 2.9 ms, p95 242 ms), so the load wasn't the cause. The cause is the rate limiter:
+`/home` is throttled, the counter lives in the `database` cache store, and fifty connections
+signed in as one fan all update that fan's one counter row. With `CACHE_STORE=memory` the same run
+gives 3,227 requests a second, p50 15 ms, p95 19 ms, inside the budget. Chapter 14, section 10,
+explains it and why production wants Redis for the cache.
+
 **Tests.** [`tests/feed.rs`](../tests/feed.rs) covers each way in and each way out (removed, banned,
 dropped, unfollowed), a post that arrives twice, a hidden author's newer posts never hiding an older
 visible one, 45 posts paging as 20, 20 and 5, odd cursors, both shield rules, the statement having

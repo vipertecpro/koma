@@ -14,7 +14,7 @@ use crate::http::handlers::{
     watchlist_entries, watchlists,
 };
 // Track A: saved posts, hashtags, and the JSON handlers the website shares with the app.
-use crate::http::handlers::{api, saved_posts, tags};
+use crate::http::handlers::{api, notifications, saved_posts, tags};
 use crate::http::middleware::{desk_access, onboarded};
 use crate::routes::throttles;
 
@@ -80,6 +80,20 @@ pub fn routes(route: &mut Router) {
         route
             .delete("/p/{post}/save", api::saved_posts::destroy)
             .middleware(throttles::saves());
+        // Track A: notifications. The count and the writes answer JSON from the app's handlers.
+        route
+            .get("/notifications", notifications::index)
+            .middleware(throttles::notifications());
+        route
+            .get("/notifications/unread", api::unread_notifications::show)
+            .middleware(throttles::notifications());
+        route
+            .post("/notifications/read", api::notification_reads::store)
+            .middleware(throttles::notification_reads());
+        route.get("/settings/notifications", settings::notifications::edit);
+        route
+            .put("/settings/notifications", api::notification_settings::update)
+            .middleware(throttles::notification_settings());
 
         route.get("/create", posts::create);
         route.get("/create/series", series_lookup::index);

@@ -2,6 +2,7 @@ use laravel::db;
 use laravel::validation::invalid;
 
 use crate::actions::feed::MAX_FOLLOWS;
+use crate::actions::notifications::{self, About};
 use crate::models::User;
 
 /// Follows `followee` as `follower`. Following twice, or yourself, changes nothing. The counters
@@ -29,6 +30,8 @@ pub async fn follow(follower: &User, followee: &User) -> laravel::Result<bool> {
 
         if inserted.rows_affected() == 1 {
             adjust_counts(follower_id, followee_id, 1).await?;
+            // Track A: the fan followed hears about it (docs/14).
+            notifications::notify(followee_id, follower, About::Follow).await?;
         }
 
         Ok(inserted.rows_affected() == 1)

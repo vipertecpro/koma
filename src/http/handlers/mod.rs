@@ -24,6 +24,7 @@ pub mod settings;
 pub mod watched_episodes;
 pub mod watchlist_entries;
 pub mod watchlists;
-// Track A: saved posts and hashtags.
+// Track A: saved posts, hashtags and notifications.
+pub mod notifications;
 pub mod saved_posts;
 pub mod tags;

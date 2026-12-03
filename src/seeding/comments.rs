@@ -65,7 +65,10 @@ pub async fn seed(users: u64, per_post: f64, seed: u64) -> laravel::Result<Repor
     let connection = db::default_connection_for::<Postgres>()?;
     connection
         // Track A: comment reactions hang off comments; social::seed fills them again afterwards.
-        .query("TRUNCATE comments, comment_reactions, comment_reaction_counts RESTART IDENTITY")
+        .query(
+            "TRUNCATE comments, comment_reactions, comment_reaction_counts, notifications, notification_actors \
+             RESTART IDENTITY",
+        )
         .statement()
         .await?;
     connection

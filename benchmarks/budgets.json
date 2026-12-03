@@ -117,6 +117,14 @@
         "tag": {
             "p95_ms": 60,
             "min_rps": 1000
+        },
+        "notifications": {
+            "p95_ms": 60,
+            "min_rps": 1000
+        },
+        "unread": {
+            "p95_ms": 30,
+            "min_rps": 3000
         }
     }
 }

@@ -42,6 +42,10 @@ export function PostText({ text, className = 'k-post__text' }: { text: string; c
                     >
                         {shorten(part.text)}
                     </a>
+                ) : part.kind === 'mention' ? (
+                    <Link key={index} href={`/@${part.handle}`} className="k-link k-hashtag">
+                        {part.text}
+                    </Link>
                 ) : part.kind === 'tag' ? (
                     <Link key={index} href={`/tags/${encodeURIComponent(part.tag)}`} className="k-link k-hashtag">
                         {part.text}

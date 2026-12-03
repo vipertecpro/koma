@@ -21,6 +21,8 @@ export interface SharedProps {
     status: string | null;
     /** Browse's menu, sent once per visit. */
     browse?: BrowseMenu;
+    /** Track A: unread notifications, capped at 100; null for guests. */
+    unread?: number | null;
     [key: string]: unknown;
 }
 
@@ -257,4 +259,28 @@ export interface Replies {
     thread: number;
     replies: Comment[];
     next: number | null;
+}
+
+// Track A: notifications (docs/14).
+export type NotificationKind = 'follow' | 'reaction' | 'comment' | 'reply' | 'mention' | 'oshi_birthday';
+
+export interface AppNotification {
+    id: number;
+    kind: NotificationKind;
+    read: boolean;
+    at: string;
+    actor: Post['author'] | null;
+    others: number;
+    summary: string;
+    /** The fan's own words the group is about; never someone else's. */
+    excerpt: string | null;
+    post_id: number | null;
+    comment_id: number | null;
+    character: { slug: string; name: string; image_url: string | null } | null;
+    url: string;
+}
+
+export interface NotificationSetting {
+    kind: NotificationKind;
+    enabled: boolean;
 }

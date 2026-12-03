@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use laravel::db;
 use serde::Serialize;
 
+use crate::actions::notifications::{self, About};
 use crate::models::User;
 
 /// ドキドキ, 尊い, ワクワク, ｗｗｗ, ぐすん and ゴゴゴ. The website draws them from `REACTIONS` in
@@ -89,6 +90,9 @@ pub async fn react(fan: &User, subject: Subject, kind: &str) -> laravel::Result<
         let Some(Replaced { was }) = replaced.into_iter().next() else {
             return Ok(false);
         };
+        if was.is_none() {
+            tell_author(fan, subject).await?;
+        }
 
         let mut changes = vec![(kind.to_owned(), 1)];
         changes.extend(was.map(|was| (was, -1)));
@@ -97,6 +101,36 @@ pub async fn react(fan: &User, subject: Subject, kind: &str) -> laravel::Result<
         Ok(true)
     })
     .await
+}
+
+/// A new reaction tells the post's or comment's author; changing a reaction's kind doesn't.
+async fn tell_author(fan: &User, subject: Subject) -> laravel::Result<()> {
+    let (author, about) = match subject {
+        Subject::Post(post_id) => (
+            db::query!("SELECT user_id FROM posts WHERE id = {post_id}")
+                .scalar::<i64>()
+                .await?,
+            About::PostReaction { post_id },
+        ),
+        Subject::Comment(comment_id) => {
+            let rows = db::query!("SELECT user_id, post_id FROM comments WHERE id = {comment_id}")
+                .select()
+                .await?;
+            let Some(row) = rows.first() else {
+                return Ok(());
+            };
+            let post_id = row.try_get::<i64>(1)?;
+            (
+                Some(row.try_get::<i64>(0)?),
+                About::CommentReaction { post_id, comment_id },
+            )
+        }
+    };
+
+    match author {
+        Some(author) => notifications::notify(author, fan, about).await,
+        None => Ok(()),
+    }
 }
 
 /// Takes the fan's reaction back, if they had one.

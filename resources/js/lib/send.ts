@@ -14,7 +14,11 @@ export class SendError extends Error {
  * Sends through Inertia's own client, which carries the XSRF token, and parses the answer.
  * Throws `SendError` for anything but a 2xx, with the wait a 429 asked for.
  */
-export async function send<T>(method: 'post' | 'delete', url: string, data?: Record<string, unknown>): Promise<T> {
+export async function send<T>(
+    method: 'post' | 'put' | 'delete',
+    url: string,
+    data?: Record<string, unknown>,
+): Promise<T> {
     let response;
     try {
         response = await http.getClient().request({ method, url, data, headers: { Accept: 'application/json' } });

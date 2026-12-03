@@ -9,5 +9,6 @@ pub mod comments;
 pub mod fans;
 mod names;
 pub mod posts;
-// Track A: hashtags, reactions and saved posts.
+// Track A: hashtags, reactions, saved posts and notifications.
+pub mod notifications;
 pub mod social;

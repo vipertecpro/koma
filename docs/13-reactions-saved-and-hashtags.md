@@ -230,11 +230,11 @@ written; the link leads to the 404.
   `#sakuga`, `#rewatch`, `#推し活` and so on), adds skewed reactions and about one fan in four
   saving a few posts. The demo fan saves six. The same seed gives the same rows (tested).
 - **Benchmarks:** `saved` (`/saved` as the demo fan) and `tag` (`/tags/{busiest tag}` as a
-  guest), budget p95 60 ms and 1,000 requests a second, results in
-  `benchmarks/results/2026-12-03-saved+tag/`. That run is **not a fair measure**: other tracks
-  were benchmarking at the same moment and the load average climbed from 15 to 53, so the medians
-  (231 and 163 requests a second) are what was left of ten cores. One request at a time, at that
-  same load, the tag page answers in 1.6 ms (median of 15) and `/series` in 1.2 ms. Rerun both on
-  a quiet machine before judging them against the budget.
+  guest), budget p95 60 ms and 1,000 requests a second. A first run with other tracks
+  benchmarking at the same time (load 15 to 53) is in `benchmarks/results/2026-12-03-saved+tag/`
+  and isn't a fair measure. The rerun on a quiet machine (load 2), in
+  `benchmarks/results/2026-12-03-notifications+unread+saved+tag+home_busy/`, is: `saved` 7,304
+  requests a second, p50 6.3 ms, p95 9.8 ms; `tag` 7,595, p50 6.3 ms, p95 8.7 ms. Both are well
+  inside the budget.
 - **Plans on the showcase data:** the tag page reads 108 buffers and the saved page 37, both
   index-only or index scans with no heap fetches. The counts for a page of 20 posts read 20.

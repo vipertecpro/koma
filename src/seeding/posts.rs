@@ -134,7 +134,8 @@ pub async fn seed(users: u64, per_fan: f64, seed: u64) -> laravel::Result<Report
         // Track A's tables hang off posts and comments; social::seed fills them again afterwards.
         .query(
             "TRUNCATE posts, post_images, comments, post_hashtags, hashtags, post_reactions, post_reaction_counts, \
-             comment_reactions, comment_reaction_counts, saved_posts RESTART IDENTITY",
+             comment_reactions, comment_reaction_counts, saved_posts, notifications, notification_actors \
+             RESTART IDENTITY",
         )
         .statement()
         .await?;

@@ -18,6 +18,7 @@ Read them in order, or jump to what you need. Each chapter points at the exact f
 | [11 Browse](11-browse.md) | One page with seven ways in, generated columns for A to Z, a statement per list instead of `OR`, a disclosure menu and a filter sheet built on `<dialog>` |
 | [12 The home feed](12-home-feed.md) | Pull instead of fan-out, one statement in three branches, partial indexes a cached plan can prove, a check that must sit before the `LIMIT`, a stricter shield for posts that come to you, infinite scroll that stays accessible |
 | [13 Reactions, saved posts and hashtags](13-reactions-saved-and-hashtags.md) | One upsert that reports what it replaced, counts locked in a fixed order, a saved list keyed by the save, a tag rule written twice and tested once, hiding without confirming |
+| [14 Notifications](14-notifications.md) | One row per group, one upsert that opens or bumps it, a partial unique index that starts a new group once read, visibility applied when read so a restore brings things back, a capped unread count, mentions read the same way twice |
 | [Benchmarks](../benchmarks/README.md) | How to measure honestly, and the latest results |
 | [Security](../security/README.md) | What each scanner checks, and the latest reports |
 | [Mobile](https://github.com/vipertecpro/koma-mobile#readme) | The NativePHP app and how it shares the design system |

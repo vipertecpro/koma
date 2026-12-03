@@ -344,3 +344,49 @@ async fn tags_reactions_and_saves_are_the_same_every_time_and_counted_exactly(
         .unwrap();
     assert_eq!(tags_fixed, 0);
 }
+
+// Track A: notifications grouped from the seeded activity.
+#[laravel::test]
+async fn notifications_are_grouped_from_the_seeded_activity_the_same_every_time(
+    _app: laravel::testing::prelude::Application,
+) {
+    use app::seeding::{comments, social};
+
+    let count = |sql: &'static str| async move {
+        laravel::db::default_connection_for::<laravel::db::sqlx::Postgres>()
+            .unwrap()
+            .query(sql)
+            .scalar::<i64>()
+            .await
+            .unwrap()
+            .unwrap_or(0)
+    };
+    let summary = || async {
+        vec![
+            count("SELECT count(*) FROM notifications").await,
+            count("SELECT count(*) FROM notifications WHERE read_at IS NULL").await,
+            count("SELECT count(*) FROM notification_actors").await,
+            count(
+                "SELECT count(*) FROM (SELECT user_id, group_key FROM notifications WHERE read_at IS NULL \
+                 GROUP BY user_id, group_key HAVING count(*) > 1) twice",
+            )
+            .await,
+        ]
+    };
+
+    seed_small().await;
+    comments::seed(60, 2.0, 2026).await.unwrap();
+    social::seed(60, 2026).await.unwrap();
+    app::seeding::notifications::seed().await.unwrap();
+    let first = summary().await;
+    seed_small().await;
+    comments::seed(60, 2.0, 2026).await.unwrap();
+    social::seed(60, 2026).await.unwrap();
+    app::seeding::notifications::seed().await.unwrap();
+    let second = summary().await;
+
+    assert_eq!(first, second);
+    assert!(first[0] > 0 && first[1] > 0, "some groups, some unread: {first:?}");
+    assert!(first[2] >= first[0], "every group has someone in it");
+    assert_eq!(first[3], 0, "one open group per key, as notify keeps it");
+}

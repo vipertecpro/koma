@@ -94,6 +94,32 @@ pub fn routes(route: &mut Router) {
                     .delete("/posts/{post}/save", crate::http::handlers::api::saved_posts::destroy)
                     .middleware(throttles::saves());
                 route.get("/tags/{tag}", crate::http::handlers::api::tags::show);
+                // Track A: notifications, with a cheap unread count for the app to poll.
+                route
+                    .get("/notifications", crate::http::handlers::api::notifications::index)
+                    .middleware(throttles::notifications());
+                route
+                    .get(
+                        "/notifications/unread",
+                        crate::http::handlers::api::unread_notifications::show,
+                    )
+                    .middleware(throttles::notifications());
+                route
+                    .post(
+                        "/notifications/read",
+                        crate::http::handlers::api::notification_reads::store,
+                    )
+                    .middleware(throttles::notification_reads());
+                route.get(
+                    "/notification-settings",
+                    crate::http::handlers::api::notification_settings::index,
+                );
+                route
+                    .put(
+                        "/notification-settings",
+                        crate::http::handlers::api::notification_settings::update,
+                    )
+                    .middleware(throttles::notification_settings());
                 route.get("/series", series::index);
                 route.get("/series/{series:slug}", series::show);
                 route.get("/characters/{character:slug}", characters::show);

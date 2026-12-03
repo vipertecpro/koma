@@ -5,6 +5,7 @@ import type { IconName } from '@koma/ui';
 import type { ReactNode } from 'react';
 
 import Flash from '@/components/Flash';
+import { NotificationBell } from '@/components/Notifications';
 import type { SharedProps } from '@/types';
 
 /**
@@ -98,6 +99,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                     <Icon name="edit" size={15} />
                                     Post
                                 </Link>
+                                {/* Track A: notifications. */}
+                                <NotificationBell current={isCurrent('/notifications')} />
                                 <AccountMenu />
                             </>
                         ) : (

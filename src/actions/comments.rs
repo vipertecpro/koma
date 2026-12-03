@@ -10,6 +10,8 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::actions::mentions;
+use crate::actions::notifications::{self, About};
 use crate::actions::posts::{self, Author, PostCard, Reader, Removal};
 use crate::actions::reactions::{self, On, Tally};
 use crate::models::{Comment, User};
@@ -133,6 +135,34 @@ pub async fn write(author: &User, post_id: i64, thread: Option<&Comment>, form: 
         if let Some(thread) = parent_id {
             add_replies(thread, 1).await?;
         }
+
+        // Track A: who hears about it (docs/14).
+        match thread {
+            Some(thread) => {
+                let about = About::Reply {
+                    post_id,
+                    thread_id: thread.id,
+                };
+                notifications::notify(thread.user_id, author, about).await?;
+            }
+            None => {
+                if let Some(post_author) = db::query!("SELECT user_id FROM posts WHERE id = {post_id}")
+                    .scalar::<i64>()
+                    .await?
+                {
+                    notifications::notify(post_author, author, About::Comment { post_id }).await?;
+                }
+            }
+        }
+        mentions::notify(
+            author,
+            &body,
+            About::CommentMention {
+                post_id,
+                comment_id: id,
+            },
+        )
+        .await?;
 
         Ok(id)
     })

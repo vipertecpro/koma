@@ -75,7 +75,7 @@ fn joins(c: char) -> bool {
 
 /// How many characters of a web address start here: the same rule as the website's link finder,
 /// which stops before trailing punctuation.
-fn url_length(rest: &[char]) -> usize {
+pub(crate) fn url_length(rest: &[char]) -> usize {
     let starts = |prefix: &str| rest.len() >= prefix.len() && prefix.chars().zip(rest).all(|(a, b)| a == *b);
     let scheme = match (starts("https://"), starts("http://")) {
         (true, _) => 8,

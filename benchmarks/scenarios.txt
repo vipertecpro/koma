@@ -58,3 +58,7 @@ home_older   GET  /home?before={mid_post}   200  Home:feed  demo@koma.test
 home_busy    GET  /home                     200  -          {busy_fan}
 saved        GET  /saved                    200  -          demo@koma.test
 tag          GET  /tags/{busy_tag}          200  -          -
+# Track A: notifications for the fan with the most groups ({busy_inbox}), and the unread count
+# the header and the app ask for.
+notifications GET /notifications           200  -          {busy_inbox}
+unread       GET  /notifications/unread     200  -          demo@koma.test

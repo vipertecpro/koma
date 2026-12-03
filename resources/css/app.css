@@ -162,3 +162,120 @@
 .k-hashtag:hover {
     text-decoration: underline;
 }
+
+/* ---------- Track A: notifications ----------
+   The bell's count sits on its corner; an unread group carries a soft accent wash and a dot.
+   Nothing here animates, so both motion switches have nothing to turn off. */
+.k-bell {
+    position: relative;
+}
+.k-bell__count {
+    position: absolute;
+    top: 2px;
+    right: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--k-accent-fill);
+    color: var(--k-on-accent);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--k-bg);
+}
+.k-notices {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--k-line);
+    border-radius: var(--k-r-lg);
+    background: var(--k-surface);
+    overflow: hidden;
+}
+.k-notice + .k-notice {
+    border-top: 1px solid var(--k-line);
+}
+.k-notice[data-unread] {
+    background: var(--k-accent-soft);
+}
+.k-notice__link {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+    padding: 14px 16px;
+    color: var(--k-text);
+    text-decoration: none;
+}
+.k-notice__link:hover {
+    background: var(--k-surface-2);
+}
+.k-notice__link:focus-visible {
+    outline: none;
+    box-shadow: inset var(--k-focus);
+}
+.k-notice__face {
+    position: relative;
+    width: 40px;
+    height: 40px;
+}
+.k-notice__portrait,
+.k-notice__glyph {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    object-fit: cover;
+    background: var(--k-surface-3);
+    color: var(--k-accent);
+}
+.k-notice__kind {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--k-accent-fill);
+    color: var(--k-on-accent);
+    box-shadow: 0 0 0 2px var(--k-surface);
+}
+.k-notice__body {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+.k-notice__text {
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.k-notice__excerpt {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: var(--k-text-2);
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.k-notice__time {
+    color: var(--k-text-3);
+    font-size: 12px;
+}
+.k-notice[data-unread] .k-notice__time::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 999px;
+    background: var(--k-accent);
+    vertical-align: 1px;
+}
