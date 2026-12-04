@@ -41,6 +41,17 @@ B's and C's rows (✗) have their API but no native screens yet; they need a tra
 
 ## Being built: the parallel tracks
 
+**Paused on 4 December 2026 by the owner; resumes only when the owner says so.** Where each track
+stopped:
+
+- A, B (areas 1–4), C (friends, clubs, pages, events), D, E, F and G are merged on main, with CI
+  passing in both repositories.
+- B2 (appeals, legal and error pages, staff two-step) has not started.
+- C2 (market) has not started. Track C's drafts for it were never committed.
+- The app screens for A's, B's and C's areas have not started.
+- First on resuming: the C merge gate's blockers P1 and P2, then P3–P12 (see "Open Fable findings").
+- No track session is running, and nothing unfinished is on main.
+
 Each track works in its own copy, ends with a Fable track review, and is merged by the coordinator,
 who then runs the Fable merge gate.
 
